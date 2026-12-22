@@ -19,6 +19,7 @@ Godot 4.7에서 `project.godot`을 열고 F5. 처음 열 때 리소스 임포트
 |---|---|
 | `Resources/Tables/*.csv` | 기물·적·웨이브·상점 확률·시너지·타일 수치. **밸런스는 여기만 고친다** |
 | `Resources/Unit`, `Resources/Enemy` | 임시 스프라이트. 같은 파일 이름으로 덮어쓰면 교체된다 |
+| `Resources/Sounds`, `Scripts/Audio` | 배경 음악·효과음과 볼륨 설정 |
 | `Resources/VFX/PixelFX` | PixelFX가 만든 시트. 직접 고치지 않는다 |
 | `Scripts/Run` | 한 판의 규칙(상점·합성·타일·저장점)과 게임 흐름 |
 | `Scripts/Battle`, `Board`, `Unit`, `VFX`, `UI` | 전투, 보드, 기물 표시, 이펙트, 화면 |
@@ -41,4 +42,5 @@ godot --path . res://Scenes/Test/capture.tscn -- <저장 폴더> input
 
 ## 출처
 - 이펙트 라이브러리: [PixelFX](https://github.com/patch-gg/pixelfx) (MIT)
+- 배경 음악·효과음: 같은 제작자의 이전 프로젝트에서 가져옴 (효과음은 대부분 ElevenLabs로 생성)
 - 글꼴: Noto Sans KR (SIL OFL 1.1, `asset/fonts/OFL.txt`)

@@ -76,23 +76,50 @@ func _test_input() -> void:
 	await _mouse(Vector2(88, 1080), true)
 	await _mouse(Vector2(88, 1080), false)
 	_check(state.units.size() == count + 1 and state.shop[0] == null, "상점 카드 눌러 구매")
+	gold = state.gold
+	await _mouse(Vector2(570, 1234), true)
+	await _mouse(Vector2(570, 1234), false)
+	_check(state.gold == gold - 1, "맨 오른쪽 새로고침")
+	await _mouse(Vector2(120, 1234), true)
+	await _mouse(Vector2(120, 1234), false)
+	_check(state.gold == gold - 5 and state.experience + state.level > 1, "맨 왼쪽 레벨업")
+	gold = state.gold
+	await _mouse(Vector2(120, 1010), true)
+	await _mouse(Vector2(120, 1010), false)
+	_check(state.gold == gold and state.tile_rerolls_left == 2, "명당 재배치 무료")
+	await _shot("prep")
 	# 전투 중 이동 금지, 전투 재시작
 	_main.start_battle()
 	gold = state.gold
 	await _wait(2.0)
 	await _drag(2, _cell(14))
 	_check(state.units.has(2), "전투 중 이동 금지")
+	_check(not _main.hud._start_button.visible and not _main.hud._tile_button.visible, "전투 중 정비 버튼 숨김")
+	await _shot("battle")
 	_main.config.move_in_battle = true
 	await _drag(2, _cell(14))
 	_check(state.units.has(14), "허용 스위치를 켜면 전투 중 이동")
 	_main.restart_battle()
 	_check(state.units.has(2) and not _main.battle.is_running and _main.battle.enemies.is_empty() and state.gold == gold, "전투 재시작")
+	await _test_bgm()
 	_main.hud._lab.show()
 	await _shot("lab")
 	_main.hud._lab.hide()
 	_main.config.board = RunConfig.Board.DOUBLE
 	_main.start_run(5)
 	_check(_main.state.layout.cells.size() == 30 and _main.board.views.is_empty(), "보드 2개로 새 판")
+
+
+func _test_bgm() -> void:
+	var bgm := _main.bgm
+	_check(bgm.track == 0, "첫 곡")
+	bgm.play_for_battle(3)
+	await _wait(Bgm.FADE + 0.5)
+	_check(bgm.track == 1 and bgm._players.filter(func(p: AudioStreamPlayer) -> bool: return p.playing).size() == 1, "3번째 전투에서 곡 전환")
+	bgm._players[bgm._active].seek(Bgm.TRACKS[1].loop_end - Bgm.FADE - 0.3)
+	await _wait(Bgm.FADE + 1.5)
+	var now := bgm._players[bgm._active]
+	_check(now.playing and now.get_playback_position() < 10.0 and is_equal_approx(now.volume_linear, Bgm.VOLUME), "곡 반복")
 
 
 func _check(ok: bool, what: String) -> void:

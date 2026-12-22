@@ -9,7 +9,8 @@ signal new_run_pressed
 signal speed_changed(speed: float)
 signal config_changed(needs_new_run: bool)
 
-const BOTTOM_TOP := 1000.0
+## 하단 영역(판매 구역)의 위쪽 끝. 위에서부터 정비 버튼 줄 / 상점 카드 / 레벨업·골드·새로고침
+const BOTTOM_TOP := 988.0
 
 var state: RunState
 var battle: BattleManager
@@ -87,26 +88,26 @@ func _build_top() -> void:
 func _build_bottom() -> void:
 	var shop := HBoxContainer.new()
 	shop.add_theme_constant_override(&"separation", 8)
-	_place(shop, Rect2(24, BOTTOM_TOP, 672, 160))
+	_place(shop, Rect2(24, 1042, 672, 154))
 	for i in RunState.SHOP_SIZE:
 		var card := ShopCard.new()
 		card.pressed.connect(func() -> void: state.buy(i))
 		shop.add_child(card)
 		_cards.append(card)
 	_exp_button = UiStyle.button("", UiStyle.BLUE, 18, func() -> void: state.buy_exp())
-	_place(_exp_button, Rect2(24, 1172, 150, 92))
-	_place(_gold, Rect2(182, 1172, 134, 42))
+	_place(_exp_button, Rect2(24, 1204, 250, 60))
+	_place(_gold, Rect2(280, 1204, 160, 60))
 	_reroll_button = UiStyle.button("", UiStyle.GREEN, 18, func() -> void: state.reroll_shop())
-	_place(_reroll_button, Rect2(182, 1218, 134, 46))
+	_place(_reroll_button, Rect2(446, 1204, 250, 60))
 	_tile_button = UiStyle.button("", UiStyle.PURPLE, 17, func() -> void: state.reroll_tiles())
-	_place(_tile_button, Rect2(324, 1172, 130, 92))
+	_place(_tile_button, Rect2(24, BOTTOM_TOP, 200, 48))
 	_start_button = UiStyle.button("", UiStyle.RED, 19, start_pressed.emit)
-	_start_button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_place(_start_button, Rect2(462, 1172, 234, 92))
+	_start_button.clip_text = true
+	_place(_start_button, Rect2(232, BOTTOM_TOP, 464, 48))
 	_sell_text.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_sell_zone.add_child(_sell_text)
 	_sell_zone.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_place(_sell_zone, Rect2(24, BOTTOM_TOP, 672, 264))
+	_place(_sell_zone, Rect2(24, BOTTOM_TOP, 672, 276))
 	_sell_zone.hide()
 
 
@@ -123,7 +124,7 @@ func _build_detail() -> void:
 	_detail_sell.custom_minimum_size = Vector2(110, 0)
 	row.add_child(_detail_sell)
 	_detail.add_child(row)
-	_place(_detail, Rect2(24, 884, 672, 108))
+	_place(_detail, Rect2(24, 872, 672, 108))
 	_detail.hide()
 
 
@@ -168,6 +169,7 @@ func bind_config(config: RunConfig) -> void:
 	_add_choice(box, "황금 타일 (다음 전투부터)", ["확률대로", "항상 등장"], int(config.force_gold_tile), func(i: int) -> void:
 		config.force_gold_tile = i == 1
 		config_changed.emit(false))
+	_add_choice(box, "소리", ["켬", "끔"], 0, func(i: int) -> void: AudioServer.set_bus_mute(0, i == 1))
 	box.add_child(UiStyle.button("새 판 시작", UiStyle.RED, 20, new_run_pressed.emit))
 
 
@@ -204,26 +206,26 @@ func refresh() -> void:
 				owned += 1
 		_cards[i].show_unit(row, row != null and state.can_buy(i), owned)
 	var need := state.get_exp_needed()
-	_exp_button.text = "LV %d (최대)" % state.level if need == 0 else "LV %d\n경험치 %d/%d\n+%d · %d골드" % [state.level, state.experience, need, RunState.EXP_GAIN, RunState.EXP_COST]
+	_exp_button.text = "LV %d · 최대" % state.level if need == 0 else "LV %d   EXP %d/%d\n레벨업 %d골드 (+%d)" % [state.level, state.experience, need, RunState.EXP_COST, RunState.EXP_GAIN]
 	_exp_button.disabled = need == 0 or state.gold < RunState.EXP_COST
 	_exp_button.tooltip_text = "일반 %d%% · 희귀 %d%% · 영웅 %d%% · 전설 %d%%" % DataTables.shop_odds[state.level - 1].odds
 	_gold.text = "%d 골드" % state.gold
-	_reroll_button.text = "새로고침 %d" % state.get_reroll_cost()
+	_reroll_button.text = "새로고침\n%d골드" % state.get_reroll_cost()
 	_reroll_button.disabled = state.gold < state.get_reroll_cost()
-	_tile_button.text = "명당 이동\n%d골드 · 남은 %d회" % [RunState.TILE_REROLL_COST, state.tile_rerolls_left]
-	_tile_button.disabled = battle.is_running or state.tile_rerolls_left <= 0 or state.gold < RunState.TILE_REROLL_COST
-	_start_button.disabled = battle.is_running or is_result_open() or state.units.is_empty()
-	if battle.is_running:
-		_start_button.text = "전투 중"
-	elif state.battle <= DataTables.get_battle_count():
+	_tile_button.text = "명당 재배치 (%d회)" % state.tile_rerolls_left
+	_tile_button.disabled = state.tile_rerolls_left <= 0
+	# 정비 때만 쓰는 버튼은 전투 중과 결과 화면에서 숨긴다
+	var preparing := not battle.is_running and not is_result_open()
+	_tile_button.visible = preparing
+	_start_button.visible = preparing
+	_start_button.disabled = state.units.is_empty()
+	if preparing:
 		var names: Array[StringName] = []
 		for wave in DataTables.get_battle_waves(state.battle):
 			for id in wave.spawns:
 				if not names.has(DataTables.enemies[id].name):
 					names.append(DataTables.enemies[id].name)
-		_start_button.text = "전투 시작\n%s" % " · ".join(names)
-	else:
-		_start_button.text = "돌파"
+		_start_button.text = "전투 시작 (%s)" % " · ".join(names)
 	_refresh_synergies()
 	if _detail.visible:
 		show_detail(board.selected)

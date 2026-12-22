@@ -296,6 +296,7 @@ func _damage(enemy: EnemyUnit, shot: Dictionary) -> void:
 func _show_fx(row: UnitRow, at: Vector2) -> void:
 	if fx_parent != null:
 		PixelFxSprite.spawn(fx_parent, row.fx, at)
+		GameSfx.attack(row.fx)
 
 
 func _remove_dead() -> void:
@@ -310,6 +311,7 @@ func _remove_dead() -> void:
 					shot.target = null
 			if fx_parent != null:
 				PixelFxSprite.spawn(fx_parent, &"ink_pop", enemy.position, enemy.row.size / 32.0)
+				GameSfx.enemy_down()
 			Pools.release(enemy)
 	if enemies.size() != before:
 		kills += before - enemies.size()

@@ -6,13 +6,14 @@ extends RefCounted
 signal changed
 signal unit_placed(cell: int)
 signal unit_merged(cell: int)
+signal unit_sold
+signal leveled_up
 
 const SHOP_SIZE := 5
 const START_GOLD := 8
 const EXP_COST := 4
 const EXP_GAIN := 4
 const EXP_PER_BATTLE := 4
-const TILE_REROLL_COST := 1
 const TILE_REROLL_MAX := 3
 const ENEMY_LIMIT := 100
 
@@ -102,6 +103,7 @@ func buy(slot: int) -> bool:
 func sell(cell: int) -> void:
 	gold += units[cell].get_sell_price()
 	units.erase(cell)
+	unit_sold.emit()
 	changed.emit()
 
 
@@ -122,6 +124,7 @@ func _gain_exp(amount: int) -> void:
 	while get_exp_needed() > 0 and experience >= get_exp_needed():
 		experience -= get_exp_needed()
 		level += 1
+		leveled_up.emit()
 	if get_exp_needed() == 0:
 		experience = 0
 
@@ -204,7 +207,7 @@ func _merge(piece: UnitPiece, extra: bool = false) -> void:
 
 
 func reroll_tiles() -> bool:
-	if tile_rerolls_left <= 0 or not _pay(TILE_REROLL_COST):
+	if tile_rerolls_left <= 0:
 		return false
 	tile_rerolls_left -= 1
 	tiles = tile_roller.reroll(tiles, layout, rng)

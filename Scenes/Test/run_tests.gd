@@ -98,7 +98,7 @@ func _test_tiles() -> void:
 		_check(s.reroll_tiles(), "명당 새로고침")
 		_check(s.tiles.size() == 2 and s.tiles.has(3) and s.tiles[3].is_gold(), "황금 타일은 남는다")
 		_check(s.tiles.values().filter(func(t: TileRow) -> bool: return t.is_gold()).size() == 1, "새로고침으로 황금 타일이 나오지 않는다")
-	_check(not s.reroll_tiles() and s.gold == 7, "명당 새로고침은 전투당 3회")
+	_check(not s.reroll_tiles() and s.gold == 10, "명당 재배치는 무료, 전투당 3회")
 	# 황금 타일 확률 실측
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1

@@ -13,7 +13,7 @@ var _owned := UiStyle.label("", 15, Color("#7affb0"), HORIZONTAL_ALIGNMENT_LEFT)
 func _init() -> void:
 	focus_mode = Control.FOCUS_NONE
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	custom_minimum_size = Vector2(0, 160)
+	custom_minimum_size = Vector2(0, 154)
 	_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE

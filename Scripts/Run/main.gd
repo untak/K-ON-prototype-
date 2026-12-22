@@ -12,6 +12,7 @@ extends Node2D
 
 var config := RunConfig.new()
 var state: RunState
+var bgm := Bgm.new()
 
 var _snapshot: Dictionary = {}
 ## 이전 전투에서 못 잡고 넘어온 적 (재시작할 때 되살린다)
@@ -20,6 +21,7 @@ var _kills_before := 0
 
 
 func _ready() -> void:
+	add_child(bgm)
 	battle.fx_parent = fx_layer
 	battle.damage_text = damage_text
 	battle.on_attack = func(cell: int, at: Vector2) -> void: board.views[cell].play_attack(at)
@@ -54,9 +56,16 @@ func start_run(seed_value: int = 0) -> void:
 	board.setup(state)
 	# 1개 보드는 상단 정보와 상점 사이 가운데에 놓는다
 	board.position = Vector2((720.0 - state.layout.size.x) / 2.0, 146.0 if state.layout.is_double else 330.0)
-	state.unit_placed.connect(func(cell: int) -> void: PixelFxSprite.spawn(fx_layer, &"summon", state.layout.cells[cell] + Vector2(0, 38)))
-	state.unit_merged.connect(func(cell: int) -> void: PixelFxSprite.spawn(fx_layer, &"star_up", state.layout.cells[cell] + Vector2(0, 38)))
+	state.unit_placed.connect(func(cell: int) -> void:
+		PixelFxSprite.spawn(fx_layer, &"summon", state.layout.cells[cell] + Vector2(0, 38))
+		GameSfx.place())
+	state.unit_merged.connect(func(cell: int) -> void:
+		PixelFxSprite.spawn(fx_layer, &"star_up", state.layout.cells[cell] + Vector2(0, 38))
+		GameSfx.star_up())
+	state.unit_sold.connect(GameSfx.coin)
+	state.leveled_up.connect(GameSfx.level_up)
 	hud.setup(state)
+	bgm.play_for_battle(state.battle)
 
 
 func start_battle() -> void:
@@ -66,6 +75,7 @@ func start_battle() -> void:
 	_leftover = battle.save_enemies()
 	_kills_before = battle.kills
 	battle.start()
+	GameSfx.battle_start()
 	hud.refresh()
 
 
@@ -91,7 +101,10 @@ func _on_battle_finished(won: bool) -> void:
 	else:
 		_snapshot = {}
 		state.finish_battle()
+		bgm.play_for_battle(state.battle)
 		var got_gold := state.tiles.values().any(func(t: TileRow) -> bool: return t.is_gold())
+		if got_gold:
+			GameSfx.gold_tile()
 		hud.toast("황금 명당 출현!" if got_gold else "전투 승리", UiStyle.GOLD)
 	hud.refresh()
 
