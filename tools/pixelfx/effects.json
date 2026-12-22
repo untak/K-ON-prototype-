@@ -1,0 +1,22 @@
+[
+  {"id": "kon/club-hit", "out": "club_hit"},
+  {"id": "kon/club-hit", "out": "club_heavy", "opts": {"power": 1.35, "seed": 9, "palette": ["#200a3a", "#4a1a8c", "#8a3ae0", "#c47aff", "#ecc8ff", "#ffffff"]}},
+  {"id": "kon/fox-fire", "out": "fox_fire", "opts": {"radius": 15}},
+  {"id": "kon/fox-fire", "out": "crow_fire", "opts": {"radius": 22, "petals": 7, "seed": 12, "palette": ["#3a0a12", "#8a1420", "#e0341c", "#ff8a1e", "#ffe27a", "#ffffff"]}},
+  {"id": "kon/fox-fire", "out": "gumiho_fire", "opts": {"radius": 24, "petals": 9, "seed": 19, "palette": ["#2a0a3a", "#6a1a78", "#d03aa8", "#ff7ac8", "#ffd2f0", "#ffffff"]}},
+  {"id": "kon/sun-burst", "out": "sun_burst"},
+  {"id": "kon/sun-burst", "out": "haetae_fire", "opts": {"radius": 27, "seed": 5, "palette": ["#06243a", "#0c5a8c", "#1c94d8", "#5cd0ff", "#b8f4ff", "#ffffff"]}},
+  {"id": "kon/ink-splash", "out": "ink_splash"},
+  {"id": "kon/ink-splash", "out": "ink_heavy", "opts": {"radius": 19, "seed": 4}},
+  {"id": "kon/ink-splash", "out": "water_splash", "opts": {"radius": 14, "seed": 2, "palette": ["#0a2440", "#14508c", "#1c76bc", "#36a2e0", "#78ccf4", "#e4f8ff"]}},
+  {"id": "kon/frost-shell", "out": "frost_shell"},
+  {"id": "kon/frost-shell", "out": "iron_shell", "opts": {"cell": 11, "seed": 6, "palette": ["#2a1a10", "#5a3a20", "#b07a3a", "#e8b868", "#ffecc0", "#ffffff"]}},
+  {"id": "kon/thunder", "out": "thunder"},
+  {"id": "kon/claw", "out": "claw"},
+  {"id": "kon/talisman", "out": "talisman"},
+  {"id": "kon/star-up", "out": "star_up"},
+  {"id": "kon/summon", "out": "summon"},
+  {"id": "kon/ink-pop", "out": "ink_pop"},
+  {"id": "kon/wisp", "out": "wisp"},
+  {"id": "kon/gold-tile", "out": "gold_tile"}
+]

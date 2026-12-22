@@ -1,0 +1,6 @@
+Id,Name,HpPct,Def,Speed,Size,CcResist
+japgwi,잡귀,100,0,90,32,0
+yagwang,야광귀,70,0,135,32,0
+changgwi,창귀,170,6,75,32,0
+elite,탈귀신,900,8,70,48,40
+boss,백귀대장,1700,12,55,64,60

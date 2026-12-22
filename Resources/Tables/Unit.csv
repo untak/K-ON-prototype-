@@ -1,0 +1,17 @@
+Id,Name,Grade,Role,Lineage,Keyword,Atk,Aps,Range,Attack,Radius,Count,Cc,CcValue,CcTime,DefDown,AuraAtk,AuraAps,Fx,Color,Desc
+dokkaebi,외다리도깨비,1,DEAL,도깨비,단일,12,100,22,SINGLE,0,1,NONE,0,0,0,0,0,club_hit,#ffb52e,방망이로 한 명을 때린다
+lantern_dokkaebi,등불도깨비,1,SUP,도깨비,공격버프,6,80,22,SINGLE,0,1,NONE,0,0,0,20,0,club_hit,#ffe27a,인접한 아군 공격력 +20%
+white_fox,흰여우,1,DEAL,영물,단일,8,150,24,SINGLE,0,1,NONE,0,0,0,0,0,fox_fire,#46dcd8,여우불을 빠르게 던진다
+water_ghost,물귀신,1,CC,원혼,감속,5,70,24,SPLASH,7,1,SLOW,40,20,0,0,0,water_splash,#36a2e0,물을 튀겨 이동속도를 40% 늦춘다
+jangseung,장승,1,SUP,석수,방깎,6,70,24,SINGLE,0,1,NONE,0,0,4,0,0,talisman,#e8b43a,부적을 붙여 방어력을 4 깎는다
+samjogo,삼족오,2,DEAL,영물,광역,14,80,26,SPLASH,9,1,NONE,0,0,0,0,0,crow_fire,#ff8a1e,태양의 불씨를 터뜨린다
+maiden_ghost,처녀귀신,2,CC,원혼,넉백,6,50,26,SINGLE,0,1,KNOCKBACK,14,0,0,0,0,ink_splash,#ae8cff,적을 놀래 뒤로 밀어낸다
+haetae,해태,2,DEAL,석수,광역,13,80,24,SPLASH,10,1,NONE,0,0,0,0,0,haetae_fire,#5cd0ff,푸른 심판의 불을 뿜는다
+baekho,백호,2,DEAL,사신,단일,22,130,22,SINGLE,0,1,NONE,0,0,0,0,0,claw,#eaf6ff,발톱으로 연달아 할퀸다
+duoksini,두억시니,3,DEAL,도깨비,광역,44,60,24,SPLASH,9,1,SLOW,15,10,0,0,0,club_heavy,#c47aff,내려친 자리의 적이 잠깐 비틀거린다
+eoduksini,어둑시니,3,CC,원혼,기절,8,40,28,SPLASH,11,1,STUN,0,12,0,0,0,ink_heavy,#6d4cc0,어둠으로 덮어 기절시킨다
+bulgasari,불가사리,3,SUP,석수,방깎,12,60,26,SPLASH,11,1,NONE,0,0,8,0,0,iron_shell,#e8b868,쇠를 먹어 범위 안의 방어력을 8 깎는다
+hyeonmu,현무,3,CC,사신,빙결,10,35,26,SPLASH,14,1,STUN,0,15,0,0,0,frost_shell,#86d8ff,빙갑으로 넓은 범위를 얼린다
+gumiho,구미호,4,DEAL,영물,연쇄,46,120,30,CHAIN,18,5,SLOW,20,10,0,0,0,gumiho_fire,#ff7ac8,여우불이 다섯까지 옮겨 붙는다
+cheongryong,청룡,4,DEAL,사신,연쇄,70,90,32,CHAIN,20,4,STUN,0,3,0,0,0,thunder,#5fd0ff,낙뢰가 넷을 때리고 짧게 경직시킨다
+jujak,주작,4,DEAL,사신,광역,64,70,30,SPLASH,16,1,SLOW,20,10,0,0,0,sun_burst,#ff7a1e,날개를 펼쳐 넓게 불태운다

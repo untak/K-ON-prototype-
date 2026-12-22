@@ -1,0 +1,16 @@
+Wave,Battle,Hp,Gold,Time,Spawns
+1,1,26,3,12,japgwi:14
+2,1,32,3,12,japgwi:20
+3,1,38,6,16,japgwi:16|yagwang:10
+4,2,50,3,12,yagwang:26
+5,2,62,3,12,japgwi:24|changgwi:6
+6,2,76,7,16,japgwi:18|changgwi:12
+7,3,92,4,12,yagwang:30|japgwi:6
+8,3,112,4,13,changgwi:26|japgwi:8
+9,3,130,8,20,elite:1|japgwi:32
+10,4,155,4,14,yagwang:38
+11,4,180,4,14,japgwi:26|changgwi:14
+12,4,205,8,20,elite:2|yagwang:32
+13,5,220,5,14,changgwi:34
+14,5,245,5,14,yagwang:26|japgwi:14
+15,5,275,0,70,boss:1|japgwi:30
