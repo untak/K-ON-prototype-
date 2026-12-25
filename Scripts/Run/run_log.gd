@@ -15,11 +15,23 @@ var events: Array[String] = []
 var answers: Array[int] = [0, 0, 0]
 var ending: String
 
+## 이 판에서 쓴 합성 방식. 도중에 바꾸면 바꾼 때와 함께 이어 적는다.
+var merge_modes: Array[String] = [get_merge_name()]
+
 var _state: WeakRef
 
 
 func _init(state: RunState) -> void:
 	_state = weakref(state)
+
+
+static func get_merge_name() -> String:
+	return "자동" if RunState.auto_merge else "직접"
+
+
+func add_merge_mode() -> void:
+	var state: RunState = _state.get_ref()
+	merge_modes.append("%s(구간 %d부터)" % [get_merge_name(), state.segment + 1])
 
 
 func add_buy(row: UnitRow) -> void:
@@ -54,7 +66,7 @@ func end_battle(result: Dictionary, lost: int, slow: float) -> void:
 func to_text() -> String:
 	var state: RunState = _state.get_ref()
 	var lines: Array[String] = ["[K-ON 시험 기록] %s · %s" % ["후반 체험" if state.mode == &"TRIAL" else "1막", ending],
-		"생명력 %d · 레벨 %d · 남은 엽전 %d · 새로고침 %d번" % [state.hp, state.level, state.coins, rerolls], ""]
+		"생명력 %d · 레벨 %d · 남은 엽전 %d · 새로고침 %d번 · 합성 %s" % [state.hp, state.level, state.coins, rerolls, " → ".join(merge_modes)], ""]
 	for b in battles:
 		lines.append("%s: %s · %d초 · 최대 %d마리 · 남은 적 %d · 생명력 -%d" % [b.name, "승" if b.won else "패", roundi(b.time), b.peak, b.left, b.lost])
 		lines.append("  이동 %d번 · 느려진 시간 %.1f초 · 최고 단계 %s" % [b.moves, b.slow, _join(b.top)])

@@ -320,6 +320,13 @@ func show_title(on_start: Callable) -> void:
 	popup.add_text("1막 여섯 구간. 처음부터 빌드를 쌓는다.", 11, UiStyle.TEXT_DIM)
 	popup.add_button("후반 체험", UiStyle.PURPLE, on_start.bind(&"TRIAL"))
 	popup.add_text("화 8 · 저승 7에서 9단계를 켜고 목야유광 잡기", 11, UiStyle.TEXT_DIM)
+	_add_merge_button(func() -> void:
+		RunState.auto_merge = not RunState.auto_merge
+		show_title(on_start))
+
+
+func _add_merge_button(on_toggle: Callable) -> void:
+	popup.add_button("합성 방식: %s" % ("자동 (모이면 저절로)" if RunState.auto_merge else "직접 (끌어서 겹치기)"), UiStyle.BLUE, on_toggle)
 
 
 func show_result(result: Dictionary, lost: int, on_next: Callable) -> void:
@@ -393,6 +400,9 @@ func show_menu(on_quit: Callable, on_close: Callable) -> void:
 	var muted := AudioServer.is_bus_mute(0)
 	popup.add_button("소리 켜기" if muted else "소리 끄기", UiStyle.BLUE, func() -> void:
 		AudioServer.set_bus_mute(0, not muted)
+		show_menu(on_quit, on_close))
+	_add_merge_button(func() -> void:
+		state.set_auto_merge(not RunState.auto_merge)
 		show_menu(on_quit, on_close))
 	popup.add_button("이번 판 그만두고 기록 보기", UiStyle.RED, on_quit)
 

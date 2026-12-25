@@ -115,6 +115,11 @@ func _press(text: String) -> void:
 
 
 func _test_input() -> void:
+	_check(not RunState.auto_merge, "기본은 직접 합성")
+	await _press("합성 방식: 직접")
+	_check(RunState.auto_merge, "처음 화면에서 자동 합성으로")
+	await _press("합성 방식: 자동")
+	_check(not RunState.auto_merge, "다시 직접 합성으로")
 	await _press("새로 시작")
 	var s := main.state
 	_check(s != null and s.mode == &"ACT1", "새로 시작")
@@ -190,6 +195,10 @@ func _test_input() -> void:
 	before = main.battle.time_left
 	await _wait(0.5)
 	_check(main.battle.time_left == before and get_tree().paused, "메뉴를 열면 멈춘다")
+	await _press("합성 방식: 직접")
+	_check(RunState.auto_merge and s.log.to_text().contains("합성 직접 → 자동"), "판 도중 자동 합성으로")
+	await _shot("i_menu")
+	await _press("합성 방식: 자동")
 	await _press("계속하기")
 	await _wait(0.2)
 	_check(main.battle.time_left < before, "이어서 진행")

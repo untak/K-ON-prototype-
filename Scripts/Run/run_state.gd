@@ -6,6 +6,9 @@ extends RefCounted
 
 signal changed
 signal unit_placed(cell: int)
+## 합성 방식 비교 시험용. 끄면 직접 겹쳐야 합성되고, 켜면 짝이 모이는 대로 합쳐진다. 앱을 켜 둔 동안 다음 판에도 이어진다.
+static var auto_merge: bool = false
+
 signal unit_merged(cell: int)
 signal unit_moved(piece: UnitPiece)
 signal unit_sold
@@ -195,7 +198,7 @@ func can_buy(slot: int, cell: int = -1) -> bool:
 	if row == null or coins < row.get_cost():
 		return false
 	if cell < 0:
-		return has_free_cell()
+		return has_free_cell() or (auto_merge and _find_twin(row, 1) >= 0)
 	return not units.has(cell) or (units[cell].row == row and units[cell].star == 1)
 
 
@@ -211,9 +214,11 @@ func buy(slot: int, cell: int = -1) -> bool:
 	return true
 
 
-## 기물을 받아 놓는다. 빈칸을 고르지 않으면 무작위이고, 같은 기물이 있는 칸이면 합성한다.
+## 기물을 받아 놓는다. 칸을 고르지 않으면 무작위 빈칸(자동 합성이면 짝이 있는 칸)이고, 같은 기물이 있는 칸이면 합성한다.
 func receive(row: UnitRow, star: int, cell: int = -1) -> void:
 	var piece := UnitPiece.new(row, star)
+	if cell < 0 and auto_merge:
+		cell = _find_twin(row, star)
 	if cell < 0:
 		cell = find_free_cell(row)
 	if units.has(cell):
@@ -221,7 +226,39 @@ func receive(row: UnitRow, star: int, cell: int = -1) -> void:
 	elif cell >= 0:
 		units[cell] = piece
 		unit_placed.emit(cell)
+	if auto_merge:
+		_merge_pairs()
 	_update()
+
+
+func set_auto_merge(on: bool) -> void:
+	auto_merge = on
+	log.add_merge_mode()
+	if on:
+		_merge_pairs()
+	_update()
+
+
+## 먼저 놓인 같은 기물의 칸. 없으면 -1.
+func _find_twin(row: UnitRow, star: int) -> int:
+	var found := -1
+	for cell in units:
+		var piece := units[cell]
+		if piece.row == row and piece.star == star and star < UnitRow.MAX_STAR and (found < 0 or piece.order < units[found].order):
+			found = cell
+	return found
+
+
+## 자동 합성: 짝이 남지 않을 때까지, 먼저 놓인 쪽 자리에서 합친다.
+func _merge_pairs() -> void:
+	for cell: int in units.keys():
+		var piece := units[cell]
+		var twin := _find_twin(piece.row, piece.star)
+		if twin >= 0 and twin != cell:
+			units.erase(cell)
+			_merge(piece, twin)
+			_merge_pairs()
+			return
 
 
 func sell(cell: int) -> void:

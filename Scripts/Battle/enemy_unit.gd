@@ -141,13 +141,10 @@ func _refresh() -> void:
 	_sprite.scale = Vector2.ONE * row.scale
 	_sprite.flip_h = false
 	_sprite.rotation = 0.0
-	_sprite.offset = Vector2.ZERO
 	match row.view:
 		&"TURN":
 			_sprite.rotation = dir.angle() + PI / 2
 		&"WHALE":
-			# 그림이 위쪽에 치우쳐 있어 몸통 중심(높이 11.5)을 길 가운데에 맞춘다
-			_sprite.offset = Vector2(0, 6)
 			_sprite.flip_h = dir == Vector2.RIGHT
 			_sprite.rotation = dir.y * -PI / 2
 	_sprite.position.y = -absf(sin(_bob)) * 3.0 if hold.is_empty() else 0.0

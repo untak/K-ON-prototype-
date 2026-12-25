@@ -2,7 +2,7 @@ extends Node
 
 ## 헤드리스 테스트.
 ##   godot --headless --path . res://Scenes/Test/run_tests.tscn                  규칙 테스트
-##   godot --headless --path . res://Scenes/Test/run_tests.tscn -- 20 ACT1 tags  봇 자동 플레이 (판 수, 모드, 봇 종류는 bot.gd 참고)
+##   godot --headless --path . res://Scenes/Test/run_tests.tscn -- 20 ACT1 tags  봇 자동 플레이 (판 수, 모드, 봇 종류는 bot.gd 참고. 뒤에 적 체력 배율과 보스 체력 배율을 붙일 수 있다)
 
 var _failed := 0
 
@@ -10,10 +10,15 @@ var _failed := 0
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.is_empty():
-		for test: Callable in [_test_track, _test_tables, _test_shop, _test_merge, _test_synergy, _test_top_tier, _test_tiles, _test_hp, _test_enemy, _test_battle, _test_skills, _test_passives, _test_events, _test_trial, _test_log]:
+		for test: Callable in [_test_track, _test_tables, _test_shop, _test_merge, _test_auto_merge, _test_synergy, _test_top_tier, _test_tiles, _test_hp, _test_enemy, _test_battle, _test_skills, _test_passives, _test_events, _test_trial, _test_log]:
 			test.call()
 		print("규칙 테스트: %s" % ("전부 통과" if _failed == 0 else "%d개 실패" % _failed))
 	else:
+		var scale := float(args[3]) if args.size() > 3 else 1.0
+		var boss_scale := float(args[4]) if args.size() > 4 else scale
+		for battle: Dictionary in DataTables.battles.values():
+			battle.hp *= scale
+			battle.boss_hp *= boss_scale
 		_simulate(int(args[0]), args[1], args[2])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -131,6 +136,28 @@ func _test_merge() -> void:
 	_check(s.coins == coins + 1, "도깨비불 환급 1")
 	s.receive(_unit(&"dokkaebibul"), 2, 0)
 	_check(s.coins == coins + 6, "도깨비불 3성 5엽전, 환급은 전투마다 1번")
+
+
+func _test_auto_merge() -> void:
+	var s := _new_state({20: [&"jangseung", 1], 3: [&"jangseung", 1], 4: [&"jangseung", 2], 9: [&"bulgae", 1]})
+	s.set_auto_merge(true)
+	_check(s.units.size() == 2 and s.units[20].star == 3, "자동으로 바꾸면 남은 짝이 이어서 합쳐진다")
+	s.receive(_unit(&"bulgae"), 1)
+	_check(s.units.size() == 2 and s.units[9].star == 2, "자동 합성은 먼저 놓인 자리")
+	s.receive(_unit(&"bulgae"), 1, 15)
+	_check(s.units.size() == 3 and s.units[15].star == 1, "별이 다르면 고른 칸에 놓인다")
+	s.receive(_unit(&"bulgae"), 1, 16)
+	_check(s.units.size() == 2 and s.units[9].star == 3, "연달아 합성")
+	_check(s.log.to_text().contains("합성 직접 → 자동(구간 1부터)"), "기록에 합성 방식")
+	var full := {}
+	for i in 30:
+		full[i] = [&"hwarang", 3]
+	full[4] = [&"jangseung", 1]
+	s = _new_state(full)
+	s.coins = 9
+	s.shop[0] = _unit(&"jangseung")
+	_check(s.buy(0) and s.units[4].star == 2 and s.units.size() == 30, "가득 차도 짝이 있으면 산다")
+	RunState.auto_merge = false
 
 
 func _test_synergy() -> void:
