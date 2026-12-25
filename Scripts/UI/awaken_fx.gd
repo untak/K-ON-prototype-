@@ -1,0 +1,73 @@
+class_name AwakenFx
+extends Control
+
+## 최고 단계가 켜지는 순간의 전체 화면 연출. 빌드가 완성되는 쾌감을 보여 주는 장면이라 다른 이펙트보다 크게 만든다.
+## 화면이 태그 색으로 번쩍이고, 붓 고리와 빛살이 퍼지고, 큰 글자가 내리꽂힌다. 입력은 막지 않는다.
+
+const SECONDS := 1.9
+
+var _queue: Array[Dictionary] = []
+var _time := SECONDS
+var _title: String
+var _desc: String
+var _color: Color
+var _fx := PixelFxSprite.new()
+
+
+func _init() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fx.show_behind_parent = true
+	add_child(_fx)
+	_fx.hide()
+	hide()
+
+
+func play(tag: StringName, tier: int) -> void:
+	var info: Dictionary = DataTables.synergies[tag][tier - 1]
+	_queue.append({title = "%s %d" % [tag, info.count], desc = ("아군 전체 · " if RunState.is_for_all(tag, tier) else "") + info.desc, color = BoardView.get_tag_color(tag)})
+	if _time >= SECONDS:
+		_next()
+
+
+func _next() -> void:
+	var item: Dictionary = _queue.pop_front()
+	_title = item.title
+	_desc = item.desc
+	_color = item.color
+	_time = 0.0
+	show()
+	_fx.show()
+	_fx.position = Vector2(180, 262)
+	_fx.setup(&"awaken", 2.0)
+	_fx.modulate = _color.lerp(Color.WHITE, 0.25)
+	GameSfx.awaken()
+
+
+func _process(delta: float) -> void:
+	if _time >= SECONDS:
+		return
+	_time += delta / Engine.time_scale
+	if _time >= SECONDS:
+		if _queue.is_empty():
+			hide()
+		else:
+			_next()
+	queue_redraw()
+
+
+func _draw() -> void:
+	var fade := clampf((SECONDS - _time) / 0.4, 0.0, 1.0)
+	draw_rect(Rect2(Vector2.ZERO, size), Color(_color, 0.75 * maxf(1.0 - _time / 0.22, 0.0)))
+	draw_rect(Rect2(0, 196, 360, 132), Color(0.03, 0.02, 0.05, 0.5 * fade))
+	# 글자: 크게 나타나 0.16초에 제 크기로 내리꽂히고 살짝 흔들린다
+	var punch := clampf(_time / 0.16, 0.0, 1.0)
+	var font_size := int(lerpf(150.0, 74.0, 1.0 - (1.0 - punch) ** 3))
+	var shake := Vector2(sin(_time * 90.0), cos(_time * 77.0)) * 5.0 * maxf(1.0 - _time / 0.45, 0.0)
+	var font := UiStyle.get_font()
+	var at := Vector2(0, 256 + font_size * 0.36) + shake
+	draw_string_outline(font, at, _title, HORIZONTAL_ALIGNMENT_CENTER, 360, font_size, 14, Color(UnitShape.INK, punch * fade))
+	draw_string(font, at, _title, HORIZONTAL_ALIGNMENT_CENTER, 360, font_size, Color(_color.lerp(Color.WHITE, 0.55), punch * fade))
+	if _time > 0.3:
+		draw_string_outline(font, Vector2(0, 316), _desc, HORIZONTAL_ALIGNMENT_CENTER, 360, 12, 5, Color(UnitShape.INK, fade))
+		draw_string(font, Vector2(0, 316), _desc, HORIZONTAL_ALIGNMENT_CENTER, 360, 12, Color(UiStyle.TEXT, fade))

@@ -1,0 +1,60 @@
+class_name UnitShape
+extends RefCounted
+
+## 기물 도형 그리기 (정적 함수만). 색 = 오행, 모양 = 직업, 테두리 = 등급. 보드·상점·시너지 창이 같이 쓴다.
+
+const COLORS: Dictionary[StringName, Color] = {&"목": Color("#45a05a"), &"화": Color("#dc4a38"), &"토": Color("#e6bc3c"), &"금": Color("#eceef4"), &"수": Color("#3f82dc")}
+const INK := Color("#14101e")
+## 모양마다 이름을 적을 높이 (반지름 기준)
+const TEXT_Y: Dictionary[StringName, float] = {&"신궁": 0.28, &"저승": -0.2}
+
+static var _points: Dictionary[StringName, PackedVector2Array] = {}
+
+
+## 반지름 1짜리 모양
+static func get_points(job: StringName) -> PackedVector2Array:
+	if not _points.has(job):
+		match job:
+			&"장수":
+				_points[job] = [Vector2(-0.88, -0.88), Vector2(0.88, -0.88), Vector2(0.88, 0.88), Vector2(-0.88, 0.88)]
+			&"신궁":
+				_points[job] = [Vector2(0, -1.12), Vector2(1.18, 0.88), Vector2(-1.18, 0.88)]
+			&"저승":
+				_points[job] = [Vector2(0, 1.12), Vector2(-1.18, -0.88), Vector2(1.18, -0.88)]
+			&"무당":
+				_points[job] = [Vector2(0, -1.18), Vector2(1.18, 0), Vector2(0, 1.18), Vector2(-1.18, 0)]
+			_:
+				var sides := 6 if job == &"도깨비" else 28
+				var list := PackedVector2Array()
+				for i in sides:
+					list.append(Vector2.from_angle(TAU * i / sides) * 1.03)
+				_points[job] = list
+	return _points[job]
+
+
+static func draw(ci: CanvasItem, row: UnitRow, center: Vector2, radius: float, star: int, font_size: int = 10) -> void:
+	var points := PackedVector2Array()
+	for p in get_points(row.job):
+		points.append(center + p * radius)
+	var color := COLORS[row.element]
+	ci.draw_colored_polygon(points, color)
+	points.append(points[0])
+	ci.draw_polyline(points, INK, 5.0)
+	ci.draw_polyline(points, DataTables.grades[row.grade].color, 2.5)
+	var font := UiStyle.get_font()
+	var at := center + Vector2(-radius * 1.5, font_size * 0.38 + TEXT_Y.get(row.job, 0.0) * radius)
+	var dark := row.element == &"금" or row.element == &"토"
+	ci.draw_string_outline(font, at, row.short_name, HORIZONTAL_ALIGNMENT_CENTER, radius * 3.0, font_size, 3, Color(color.lightened(0.5) if dark else INK, 0.9))
+	ci.draw_string(font, at, row.short_name, HORIZONTAL_ALIGNMENT_CENTER, radius * 3.0, font_size, INK if dark else Color.WHITE)
+	for i in star:
+		draw_star(ci, center + Vector2((i - (star - 1) / 2.0) * 9.0, -radius - 4.0), 4.5)
+
+
+static func draw_star(ci: CanvasItem, at: Vector2, radius: float) -> void:
+	var points := PackedVector2Array()
+	for i in 10:
+		points.append(at + Vector2.UP.rotated(i * TAU / 10.0) * (radius if i % 2 == 0 else radius * 0.45))
+	points.append(points[0])
+	ci.draw_polyline(points, INK, 3.0)
+	points.remove_at(10)
+	ci.draw_colored_polygon(points, Color("#ffe066"))

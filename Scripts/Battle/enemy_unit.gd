@@ -1,112 +1,192 @@
 class_name EnemyUnit
 extends Node2D
 
-## 트랙을 도는 적 하나. 이동·CC·방어 감소를 스스로 관리하고, 언제 움직일지는 BattleManager가 정한다.
+## 길을 도는 적 하나. 이동·행동 방해·화상·약화를 스스로 관리하고, 언제 움직일지는 BattleManager가 정한다.
 
-const PIXEL_SCALE := 2.0
-const DEF_DOWN_SECONDS := 4.0
+## 화상 피해를 모아서 주는 간격(초)
+const BURN_TICK := 0.5
 
 var row: EnemyRow
-var hp: int
-var max_hp: int
+var hp: float
+var max_hp: float
+var is_boss: bool
 var distance: float
-var stun_left: float
 var is_dead: bool
+## 멈춘 이유: 기절 STUN / 속박 ROOT / 빙결 FREEZE
+var hold: StringName
+var hold_left: float
+var burn_left: float
 
-var _layout: TrackLayout
-var _lane: float
-var _slow_pct: int
+var _hold_immune: float
+var _slow_pct: float
 var _slow_left: float
-var _def_down: int
-var _def_down_left: float
+var _weaken_left: float
+## 초당 최대 체력의 %
+var _burn_rate: float
+var _burn_tick: float
+var _lane: float
 var _flash: float
+var _bob: float
 var _sprite := Sprite2D.new()
+var _burn_fx: PixelFxSprite
 
 
 func _init() -> void:
-	_sprite.scale = Vector2.ONE * PIXEL_SCALE
 	add_child(_sprite)
 
 
-func setup(enemy_row: EnemyRow, base_hp: int, layout: TrackLayout, lane: float) -> void:
+func setup(enemy_row: EnemyRow, health: float, boss: bool, lane: float) -> void:
 	row = enemy_row
-	max_hp = maxi(base_hp * row.hp_pct / 100, 1)
-	hp = max_hp
+	max_hp = health
+	hp = health
+	is_boss = boss
 	distance = 0.0
-	stun_left = 0.0
 	is_dead = false
-	_layout = layout
-	_lane = lane
-	_slow_pct = 0
+	hold = &""
+	hold_left = 0.0
+	burn_left = 0.0
+	_hold_immune = 0.0
+	_slow_pct = 0.0
 	_slow_left = 0.0
-	_def_down = 0
-	_def_down_left = 0.0
+	_weaken_left = 0.0
+	_burn_rate = 0.0
+	_burn_tick = BURN_TICK
+	_lane = 0.0 if boss else lane
 	_flash = 0.0
-	_sprite.texture = row.texture
+	_bob = randf() * TAU
+	if _burn_fx != null:
+		_burn_fx.hide()
 	_refresh()
 
 
-func step(delta: float, global_slow: int) -> void:
-	_flash = maxf(_flash - delta, 0.0)
-	_def_down_left -= delta
-	if _def_down_left <= 0.0:
-		_def_down = 0
+## 움직이고, 이번에 들어온 화상 피해를 돌려준다 (0이면 없음).
+func step(delta: float, speed_mult: float) -> float:
+	_flash -= delta
+	_bob += delta * 7.0
+	_hold_immune -= delta
+	_weaken_left -= delta
 	_slow_left -= delta
 	if _slow_left <= 0.0:
-		_slow_pct = 0
-	if stun_left > 0.0:
-		stun_left -= delta
+		_slow_pct = 0.0
+	if hold_left > 0.0:
+		hold_left -= delta
 	else:
-		distance += row.speed * (100 - mini(_slow_pct + global_slow, 80)) / 100.0 * delta
+		hold = &""
+		distance += row.speed * TrackLayout.CELL * speed_mult * (1.0 - _slow_pct / 100.0) * delta
+	var burned := 0.0
+	if burn_left > 0.0:
+		burn_left -= delta
+		_burn_tick -= delta
+		if _burn_tick <= 0.0:
+			_burn_tick += BURN_TICK
+			burned = max_hp * _burn_rate / 100.0 * BURN_TICK
+			hp -= burned
+			is_dead = hp <= 0.0
 	_refresh()
+	return burned
 
 
-## 피해 = 공격력 - 방어력 (최소 1). 암산할 수 있게 뺄셈으로 둔다.
-func take_damage(atk: int, global_def_down: int) -> int:
-	var damage := maxi(atk - maxi(row.defense - _def_down - global_def_down, 0), 1)
-	hp -= damage
-	_flash = 0.08
-	is_dead = hp <= 0
-	return damage
+func take_damage(amount: float) -> void:
+	hp -= amount
+	_flash = 0.07
+	if hp <= 0.0:
+		is_dead = true
 
 
-func apply_def_down(amount: int) -> void:
-	_def_down = maxi(_def_down, amount)
-	_def_down_left = DEF_DOWN_SECONDS
+func is_weakened() -> bool:
+	return _weaken_left > 0.0
 
 
-func apply_cc(kind: StringName, value: int, seconds: float) -> void:
-	var keep := (100 - row.cc_resist) / 100.0
-	match kind:
-		&"SLOW":
-			_slow_pct = maxi(_slow_pct, value)
-			_slow_left = maxf(_slow_left, seconds * keep)
-		&"STUN":
-			stun_left = maxf(stun_left, seconds * keep)
-		&"KNOCKBACK":
-			distance = maxf(distance - value * TrackLayout.UNIT_PX * keep, 0.0)
+func apply_weaken() -> void:
+	_weaken_left = DataTables.config(&"WeakenSeconds")
+
+
+## seconds 동안 최대 체력의 pct%를 태운다. 겹치지 않고, 더 센 쪽으로 시간만 새로 시작한다.
+func apply_burn(pct: float, seconds: float) -> void:
+	var rate := pct / seconds
+	if is_boss:
+		rate *= DataTables.config(&"BossBurnPct") / 100.0
+	_burn_rate = maxf(_burn_rate, rate) if burn_left > 0.0 else rate
+	burn_left = maxf(burn_left, seconds)
+
+
+## 가장 큰 느려짐 하나만 적용한다.
+func apply_slow(pct: float, seconds: float) -> void:
+	if is_boss:
+		pct *= DataTables.config(&"BossSlowPct") / 100.0
+	if pct >= _slow_pct:
+		_slow_pct = pct
+		_slow_left = seconds
+
+
+## 보스는 멈추지 않고, 한 번 걸린 적은 잠시 다시 걸리지 않는다.
+func apply_hold(kind: StringName, seconds: float) -> bool:
+	if is_boss or _hold_immune > 0.0:
+		return false
+	hold = kind
+	hold_left = seconds
+	_hold_immune = DataTables.config(&"HoldImmune")
+	return true
+
+
+func knock_back(cells: float) -> void:
+	if not is_boss:
+		distance = maxf(distance - cells * TrackLayout.CELL, 0.0)
 
 
 func _refresh() -> void:
-	position = _layout.sample(distance) + _layout.get_side(distance) * _lane
-	_sprite.flip_h = _layout.sample(distance + 1.0).x < _layout.sample(distance).x
-	_sprite.position.y = -absf(sin(distance * 0.07)) * 5.0
+	var dir := TrackLayout.get_direction(distance)
+	position = TrackLayout.sample(distance) + dir.orthogonal() * _lane
+	_sprite.texture = row.textures[dir]
+	_sprite.scale = Vector2.ONE * row.scale
+	_sprite.flip_h = false
+	_sprite.rotation = 0.0
+	_sprite.offset = Vector2.ZERO
+	match row.view:
+		&"TURN":
+			_sprite.rotation = dir.angle() + PI / 2
+		&"WHALE":
+			# 그림이 위쪽에 치우쳐 있어 몸통 중심(높이 11.5)을 길 가운데에 맞춘다
+			_sprite.offset = Vector2(0, 6)
+			_sprite.flip_h = dir == Vector2.RIGHT
+			_sprite.rotation = dir.y * -PI / 2
+	_sprite.position.y = -absf(sin(_bob)) * 3.0 if hold.is_empty() else 0.0
 	var tint := Color.WHITE
 	if _flash > 0.0:
-		tint = Color(2.2, 2.2, 2.2)
-	elif stun_left > 0.0:
-		tint = Color("#7ec8ff")
-	elif _slow_pct > 0:
-		tint = Color("#b4d4ff")
+		tint = Color(1.9, 1.9, 1.9)
+	elif not hold.is_empty():
+		tint = {&"STUN": Color("#ffe27a"), &"ROOT": Color("#7ade7a"), &"FREEZE": Color("#7ec8ff")}[hold]
+	elif burn_left > 0.0:
+		tint = Color("#ffb090")
+	elif _slow_pct > 0.0:
+		tint = Color("#a8ccff")
 	_sprite.modulate = tint
+	_refresh_burn()
 	queue_redraw()
 
 
+func _refresh_burn() -> void:
+	if burn_left > 0.0 and _burn_fx == null:
+		_burn_fx = PixelFxSprite.new()
+		add_child(_burn_fx)
+		_burn_fx.setup(&"burn")
+		_burn_fx.modulate.a = 0.8  # 적의 모습이 비쳐 보이게
+		_burn_fx.set_glow(0.15)
+	if _burn_fx != null:
+		_burn_fx.visible = burn_left > 0.0
+		# 화 9처럼 센 화상일수록 불길이 크다
+		_burn_fx.scale = Vector2.ONE * clampf(0.45 + _burn_rate * 0.13, 0.5, 0.9) * (1.5 if is_boss else 1.0)
+		_burn_fx.position.y = 18.0
+
+
 func _draw() -> void:
-	var top := -row.size - 4.0
-	if hp < max_hp:
-		var width := row.size * 1.4
-		draw_rect(Rect2(-width / 2 - 1, top - 1, width + 2, 7), Color("#14101e"))
-		draw_rect(Rect2(-width / 2, top, width * hp / max_hp, 5), Color("#ff5a4a") if row.cc_resist == 0 else Color("#ffb52e"))
-	if _def_down > 0:  # 방어 감소: 깨진 방패 대신 노란 역삼각형
-		draw_colored_polygon([Vector2(-6, top - 12), Vector2(6, top - 12), Vector2(0, top - 4)], Color("#ffd84a"))
+	var width := 60.0 if is_boss else 26.0
+	var top := -24.0 * row.scale - 1.0
+	if row.view == &"WHALE":
+		top = -23.0 if is_zero_approx(_sprite.rotation) else -53.0  # 세로 길에서는 몸이 길게 선다
+	top = maxf(top, 2.0 - position.y)  # 맨 윗길에서 화면 위 정보 줄에 가리지 않게
+	if hp < max_hp or is_boss:
+		draw_rect(Rect2(-width / 2 - 1, top - 1, width + 2, 5), Color("#14101e"))
+		draw_rect(Rect2(-width / 2, top, width * maxf(hp / max_hp, 0.0), 3), Color("#ffb52e") if is_boss else Color("#ff5a4a"))
+	if is_weakened():
+		draw_colored_polygon([Vector2(-4, top - 8), Vector2(4, top - 8), Vector2(0, top - 3)], Color("#ff7ad0"))

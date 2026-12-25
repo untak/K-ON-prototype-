@@ -1,27 +1,29 @@
 # K-ON 프로토타입
 
-순환 트랙 위의 요괴를 막는 1스테이지 오토배틀 디펜스 프로토타입. Godot 4.7(GDScript), 세로 720×1280.
+8자 길을 도는 요괴를 30칸에 놓은 기물로 막는 오토배틀 디펜스 시험판. Godot 4.7(GDScript), 기준 해상도 360×640(정수배 확대).
 
 ## 실행
 Godot 4.7에서 `project.godot`을 열고 F5. 처음 열 때 리소스 임포트가 한 번 돈다.
 
-| 조작 | |
-|---|---|
-| 카드 누르기 | 구매 (자동 배치, 같은 기물 3개면 ★ 승급) |
-| 기물 드래그 | 이동·교환. 상점에 놓으면 판매 |
-| 기물 누르기 | 능력치·사거리 |
-| Space / 1·2·3 / R | 전투 시작 / 배속 / 전투 재시작 |
+- **새로 시작**: 1막 여섯 구간 (전투 → 전투 → 이벤트 → 전투 → 보물 → 보스)
+- **후반 체험**: 화 8·저승 7에서 시작해 전투 11과 목야유광
 
-오른쪽 위 **실험실**에서 규칙을 바꿔 비교한다: 보드 1개·2개, 새로고침 비용, 전투 중 이동, 황금 타일 강제 등장.
+| 조작 (마우스·터치 같음) | |
+|---|---|
+| 상점 카드 누르기 / 길게 누르기 | 구매 (같은 기물 2개면 자동 합성) / 설명 |
+| 기물 끌기 | 이동·교환. 아래쪽에 놓으면 판매. 전투 중에는 끄는 동안 느려진다 |
+| 기물 누르기 | 능력치·스킬·사거리 |
+| 위쪽 태그 줄 누르기 | 시너지 창, 최고 단계 켜고 끄기 |
+| Space / 1·2 (PC) | 전투 시작 / 배속 |
 
 ## 폴더
 | | |
 |---|---|
-| `Resources/Tables/*.csv` | 기물·적·웨이브·상점 확률·시너지·타일 수치. **밸런스는 여기만 고친다** |
-| `Resources/Unit`, `Resources/Enemy` | 임시 스프라이트. 같은 파일 이름으로 덮어쓰면 교체된다 |
+| `Resources/Tables/*.csv` | 기물·스킬·적·전투·구간·상점 확률·시너지·보물·이벤트 수치. **밸런스는 여기만 고친다** |
+| `Resources/Enemy` | 적 그림 (기물은 도형을 코드로 그린다) |
 | `Resources/Sounds`, `Scripts/Audio` | 배경 음악·효과음과 볼륨 설정 |
 | `Resources/VFX/PixelFX` | PixelFX가 만든 시트. 직접 고치지 않는다 |
-| `Scripts/Run` | 한 판의 규칙(상점·합성·타일·저장점)과 게임 흐름 |
+| `Scripts/Run` | 한 판의 규칙(상점·합성·시너지·음양)과 게임 흐름, 시험 기록 |
 | `Scripts/Battle`, `Board`, `Unit`, `VFX`, `UI` | 전투, 보드, 기물 표시, 이펙트, 화면 |
 | `tools/pixelfx` | 이펙트 원본 코드와 내보내기 ([설명](tools/pixelfx/README.md)) |
 | `docs/devlog.md` | 작업 기록 (기능마다 4줄, 맨 아래에 추가) |
@@ -31,13 +33,17 @@ Godot 4.7에서 `project.godot`을 열고 F5. 처음 열 때 리소스 임포트
 ```bash
 godot --headless --path . res://Scenes/Test/run_tests.tscn
 ```
-봇 자동 플레이 (판 수, 보드 수, `smart` 또는 `casual`):
+봇 자동 플레이 (판 수, `ACT1`+`tags`/`random` 또는 `TRIAL`+`idle`/`fire`/`both`):
 ```bash
-godot --headless --path . res://Scenes/Test/run_tests.tscn -- 20 1 smart
+godot --headless --path . res://Scenes/Test/run_tests.tscn -- 20 ACT1 tags
 ```
-마우스 입력 테스트 (스크린샷도 저장):
+입력 시험 (`mouse` 또는 `touch`):
 ```bash
-godot --path . res://Scenes/Test/capture.tscn -- <저장 폴더> input
+godot --path . res://Scenes/Test/capture.tscn -- <저장 폴더> input touch
+```
+단추로 한 판 끝까지 (`ACT1` 또는 `TRIAL`):
+```bash
+godot --path . res://Scenes/Test/capture.tscn -- <저장 폴더> flow ACT1
 ```
 
 ## 출처

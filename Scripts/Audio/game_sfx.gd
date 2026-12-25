@@ -16,23 +16,42 @@ const SLASH := preload(DIR + "basic_slash.mp3")
 const FLAME := preload(DIR + "three_legged_crow_flame.wav")
 const WIND := preload(DIR + "dash_wind_gust.wav")
 
-## 공격 이펙트 이름 -> [소리, dB, 최소 간격, 음높이]. 없는 이펙트는 짧은 '틱'.
-const ATTACKS: Dictionary[StringName, Array] = {
-	&"club_hit": [SLASH, -9.0, 0.12, 0.9],
+## 스킬 이펙트 이름 -> [소리, dB, 최소 간격, 음높이]. 없는 이펙트는 짧은 '틱'.
+const SKILLS: Dictionary[StringName, Array] = {
+	&"club_hit": [SLASH, -9.0, 0.12, 1.1],
 	&"club_heavy": [SLASH, -4.0, 0.12, 0.7],
-	&"claw": [SLASH, -9.0, 0.12, 1.25],
+	&"claw": [SLASH, -7.0, 0.12, 1.25],
+	&"bite": [SLASH, -9.0, 0.12, 0.9],
+	&"wood_hit": [SLASH, -9.0, 0.12, 1.4],
 	&"crow_fire": [FLAME, -22.0, 0.25, 1.2],
-	&"haetae_fire": [FLAME, -22.0, 0.25, 1.0],
-	&"sun_burst": [FLAME, -16.0, 0.3, 0.8],
+	&"red_roar": [FLAME, -20.0, 0.25, 0.9],
+	&"sun_burst": [FLAME, -15.0, 0.3, 0.8],
 	&"thunder": [THUNDER, -10.0, 0.5, 1.0],
-	&"iron_shell": [METAL, -10.0, 0.3, 0.8],
+	&"quake": [THUNDER, -12.0, 0.5, 0.6],
+	&"iron_shell": [METAL, -13.0, 0.3, 0.8],
 	&"frost_shell": [METAL, -10.0, 0.3, 1.4],
+	&"ring_wood": [METAL, -14.0, 0.3, 1.9],
 }
 
 
-static func attack(fx: StringName) -> void:
-	var s: Array = ATTACKS.get(fx, [TICK, -16.0, 0.08, 1.0])
+static func skill(fx: StringName) -> void:
+	var s: Array = SKILLS.get(fx, [TICK, -13.0, 0.08, 1.0])
 	Pools.play_sound(s[0], s[1], s[3] * randf_range(0.95, 1.05), s[2])
+
+
+## 기본 공격은 30칸이 쉬지 않고 때리므로 아주 작게
+static func hit() -> void:
+	Pools.play_sound(TICK, -24.0, randf_range(0.8, 1.2), 0.07)
+
+
+## 최고 단계가 켜지는 순간
+static func awaken() -> void:
+	Pools.play_sound(THUNDER, -4.0, 0.8)
+	Pools.play_sound(LEVEL_UP, -3.0, 0.9)
+
+
+static func gaze() -> void:
+	Pools.play_sound(METAL, -6.0, 0.45)
 
 
 static func enemy_down() -> void:
@@ -55,7 +74,7 @@ static func coin() -> void:
 	Pools.play_sound(PICKUP, -12.0)
 
 
-static func gold_tile() -> void:
+static func treasure() -> void:
 	Pools.play_sound(FLUTE, -5.0)
 
 

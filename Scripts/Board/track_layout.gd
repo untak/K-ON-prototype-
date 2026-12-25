@@ -1,105 +1,100 @@
 class_name TrackLayout
 extends RefCounted
 
-## 5x3 보드와 그 둘레를 도는 트랙의 좌표 계산. 원점은 보드 구역의 왼쪽 위.
-## 보드 2개일 때는 가운데 통로를 두 번 지나는 8자 트랙이라, 가운데에서 위아래 화력이 겹친다.
+## 8자 길과 30칸의 좌표 계산 (정적 함수만). 원점은 전장의 왼쪽 위, 한 칸 48픽셀, 가로 7칸 x 세로 9칸.
 
+const CELL := 48.0
+const SIZE := Vector2(7, 9) * CELL
 const COLS := 5
 const ROWS := 3
-const CELL := 104.0
-const TRACK := 70.0
-## 사거리 10 = 한 칸
-const UNIT_PX := CELL / 10.0
+const CELL_COUNT := COLS * ROWS * 2
+## 기획서의 꼭짓점 (왼쪽 길이 x = -1). 가운데 길은 한 바퀴에 두 번 지난다.
+const CORNERS: Array[Vector2] = [Vector2(-1, 0), Vector2(5, 0), Vector2(5, 4), Vector2(-1, 4), Vector2(-1, 8), Vector2(5, 8), Vector2(5, 4), Vector2(-1, 4)]
 
-var is_double: bool
-var size: Vector2
-var cells: Array[Vector2] = []
-var path: PackedVector2Array
-var length: float
+static var cells: PackedVector2Array
+static var path: PackedVector2Array
+## 한 바퀴 길이(픽셀)
+static var length: float
 
-var _starts: PackedFloat32Array = []
-var _coverage_cache: Dictionary[int, Array] = {}
+static var _starts: PackedFloat32Array
+static var _coverage: Dictionary[int, Array] = {}
+static var _neighbors: Array[Array] = []
 
 
-func _init(double_board: bool = false) -> void:
-	is_double = double_board
-	var boards := 2 if is_double else 1
-	size = Vector2(COLS * CELL + TRACK * 2, boards * (ROWS * CELL + TRACK) + TRACK)
-	for board in boards:
-		for row in ROWS:
-			for col in COLS:
-				cells.append(Vector2(TRACK + (col + 0.5) * CELL, TRACK + board * (ROWS * CELL + TRACK) + (row + 0.5) * CELL))
-	var left := TRACK / 2
-	var right := size.x - TRACK / 2
-	var top := TRACK / 2
-	var middle := top + ROWS * CELL + TRACK
-	if is_double:
-		var bottom := middle + ROWS * CELL + TRACK
-		path = [Vector2(left, middle), Vector2(left, top), Vector2(right, top), Vector2(right, middle),
-			Vector2(left, middle), Vector2(left, bottom), Vector2(right, bottom), Vector2(right, middle)]
-	else:
-		path = [Vector2(left, top), Vector2(right, top), Vector2(right, middle), Vector2(left, middle)]
+static func _static_init() -> void:
+	for i in CELL_COUNT:
+		cells.append(to_point(get_grid(i)))
+	for corner in CORNERS:
+		path.append(to_point(corner))
 	for i in path.size():
 		_starts.append(length)
 		length += path[i].distance_to(path[(i + 1) % path.size()])
+	for i in CELL_COUNT:
+		var near: Array[int] = []
+		for j in CELL_COUNT:
+			var gap := (get_grid(i) - get_grid(j)).abs()
+			if i != j and maxf(gap.x, gap.y) <= 1.0:
+				near.append(j)
+		_neighbors.append(near)
 
 
-## 트랙을 distance만큼 따라간 위치 (한 바퀴를 넘으면 이어서 돈다)
-func sample(distance: float) -> Vector2:
-	var d := fposmod(distance, length)
-	var i := path.size() - 1
-	while _starts[i] > d:
-		i -= 1
-	return path[i].move_toward(path[(i + 1) % path.size()], d - _starts[i])
+static func to_point(grid: Vector2) -> Vector2:
+	return (grid + Vector2(1.5, 0.5)) * CELL
 
 
-## 그 지점에서 트랙의 옆 방향 (적을 살짝 흩어 놓을 때 쓴다)
-func get_side(distance: float) -> Vector2:
-	return (sample(distance + 1.0) - sample(distance)).normalized().orthogonal()
+## 칸 번호 -> 기획서 좌표 (x 0~4, y 1~3 또는 5~7)
+@warning_ignore("integer_division")
+static func get_grid(cell: int) -> Vector2:
+	var row := cell / COLS
+	return Vector2(cell % COLS, row + 1 + row / ROWS)
 
 
-func get_cell_at(point: Vector2) -> int:
+static func get_cell_at(point: Vector2) -> int:
 	for i in cells.size():
 		if Rect2(cells[i] - Vector2.ONE * CELL / 2, Vector2.ONE * CELL).has_point(point):
 			return i
 	return -1
 
 
-## 주변 8칸 (다른 보드는 이웃이 아니다)
-func get_neighbors(cell: int) -> Array[int]:
-	var result: Array[int] = []
-	var per_board := COLS * ROWS
-	@warning_ignore("integer_division")
-	var board := cell / per_board
-	var local := cell % per_board
-	@warning_ignore("integer_division")
-	var row := local / COLS
-	var col := local % COLS
-	for r in range(maxi(row - 1, 0), mini(row + 2, ROWS)):
-		for c in range(maxi(col - 1, 0), mini(col + 2, COLS)):
-			if r != row or c != col:
-				result.append(board * per_board + r * COLS + c)
-	return result
+## 인접 8칸 (길 건너 다른 판은 이웃이 아니다)
+static func get_neighbors(cell: int) -> Array[int]:
+	return _neighbors[cell]
 
 
-## 이 칸에서 사거리 안에 들어오는 트랙 길이(px). 두 번 지나는 통로는 두 번 센다.
-func get_coverage(cell: int, range_units: int) -> int:
-	var reach := range_units * UNIT_PX
-	var covered := 0
-	for d in range(0, int(length), 8):
-		if sample(d).distance_to(cells[cell]) <= reach:
-			covered += 8
-	return covered
+static func _get_segment(distance: float) -> int:
+	var i := path.size() - 1
+	while _starts[i] > distance:
+		i -= 1
+	return i
 
 
-## 트랙이 많이 닿는 순서로 정렬한 칸 목록
-func get_cells_by_coverage(range_units: int) -> Array[int]:
-	if not _coverage_cache.has(range_units):
-		var score := {}
+## 입구에서 distance만큼 간 위치 (한 바퀴를 넘으면 이어서 돈다)
+static func sample(distance: float) -> Vector2:
+	var d := fposmod(distance, length)
+	var i := _get_segment(d)
+	return path[i].move_toward(path[(i + 1) % path.size()], d - _starts[i])
+
+
+static func get_direction(distance: float) -> Vector2:
+	var i := _get_segment(fposmod(distance, length))
+	return (path[(i + 1) % path.size()] - path[i]).sign()
+
+
+static func get_reach(range_cells: int) -> float:
+	return (range_cells + DataTables.config(&"RangeExtra")) * CELL
+
+
+## 길이 사거리에 많이 들어오는 순서로 정렬한 칸 목록 (자동 배치용). 두 번 지나는 길은 두 번 센다.
+static func get_cells_by_coverage(range_cells: int) -> Array[int]:
+	if not _coverage.has(range_cells):
+		var score: Dictionary[int, int] = {}
 		var order: Array[int] = []
-		for i in cells.size():
-			score[i] = get_coverage(i, range_units)
+		for i in CELL_COUNT:
+			score[i] = 0
+			for d in range(0, int(length), 8):
+				if sample(d).distance_to(cells[i]) <= get_reach(range_cells):
+					score[i] += 1
 			order.append(i)
 		order.sort_custom(func(a: int, b: int) -> bool: return score[a] > score[b] or (score[a] == score[b] and a < b))
-		_coverage_cache[range_units] = order
-	return _coverage_cache[range_units]
+		_coverage[range_cells] = order
+	return _coverage[range_cells]

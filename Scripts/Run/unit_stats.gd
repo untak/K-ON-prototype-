@@ -1,27 +1,28 @@
 class_name UnitStats
 extends RefCounted
 
-## 버프까지 합친 최종 능력치 (전부 정수).
+## 별·칸·시너지를 합친 능력치. 같은 능력치의 %는 서로 더한다. 전투 중 강화는 BattleManager가 따로 더한다.
 
-var atk: int
-var aps: int
-var range_units: int
-## 표시용: 버프로 붙은 %
-var bonus_atk: int
-var bonus_aps: int
-
-
-func _init(piece: UnitPiece, atk_pct: int, aps_pct: int, total_range: int) -> void:
-	bonus_atk = atk_pct
-	bonus_aps = aps_pct
-	atk = maxi(piece.get_atk() * (100 + atk_pct) / 100, 1)
-	aps = maxi(piece.row.aps * (100 + aps_pct) / 100, 1)
-	range_units = total_range
+var base_atk: float
+var atk_pct: float
+var aps: float
+var aps_pct: float
+var range_cells: int
+var targets: int
+var energy_mult: float = 1.0
+var is_yang: bool
+var is_yin: bool
+## 이 기물에 적용되는 시너지: 태그 -> 단계 정보
+var effects: Dictionary[StringName, Dictionary] = {}
 
 
-func get_interval() -> float:
-	return 100.0 / aps
+func get_atk(extra_pct: float = 0.0) -> float:
+	return base_atk * maxf(1.0 + (atk_pct + extra_pct) / 100.0, 0.1)
 
 
-func get_range_px() -> float:
-	return range_units * TrackLayout.UNIT_PX
+func get_interval(extra_pct: float = 0.0) -> float:
+	return 1.0 / (aps * (1.0 + (aps_pct + extra_pct) / 100.0))
+
+
+func get_reach() -> float:
+	return TrackLayout.get_reach(range_cells)

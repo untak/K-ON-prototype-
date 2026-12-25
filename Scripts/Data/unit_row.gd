@@ -1,67 +1,75 @@
 class_name UnitRow
 extends RefCounted
 
-## Resources/Tables/Unit.csv 한 줄. 수치는 전부 정수다.
-##   Aps   공속. 100 = 1초에 1번
-##   Range / Radius   10 = 한 칸 (어느 칸에서든 트랙에 닿으려면 사거리 20 이상)
-##   CcTime   10 = 1초
-##   CcValue   SLOW는 %, KNOCKBACK은 10 = 한 칸
+## Unit.csv 한 줄. 스킬·고유 효과의 수치는 Params("키=값;키=값")에, 3성에서 바뀌는 값은 Star3에 적는다.
 
-const GRADE_NAMES: Array[String] = ["", "일반", "희귀", "영웅", "전설"]
-const GRADE_COLORS: Array[Color] = [Color.WHITE, Color("#aeb6c4"), Color("#4aa0ff"), Color("#b46aff"), Color("#ffc23c")]
-const COSTS: Array[int] = [0, 1, 2, 3, 5]
-const ROLE_NAMES := {&"DEAL": "딜링", &"CC": "CC", &"SUP": "서포팅"}
+const MAX_STAR := 3
 
 var id: StringName
 var name: String
+var short_name: String
 var grade: int
-var role: StringName
-var lineage: StringName
-var keyword: String
-var atk: int
-var aps: int
-var range_units: int
-var attack: StringName
-var radius: int
-var count: int
-var cc: StringName
-var cc_value: int
-var cc_time: int
-var def_down: int
-var aura_atk: int
-var aura_aps: int
+var element: StringName
+var job: StringName
+var atk: float
+var aps: float
+var range_cells: int
+var targets: int
+var max_energy: float
+var skill: String
 var fx: StringName
-var color: Color
+var fx_scale: float
 var desc: String
-var texture: Texture2D
+var passive_desc: String
+var star3_desc: String
+
+var _params: Dictionary[StringName, float]
+var _params_star3: Dictionary[StringName, float]
 
 
 static func from_csv(r: Dictionary) -> UnitRow:
 	var u := UnitRow.new()
 	u.id = r.Id
 	u.name = r.Name
+	u.short_name = r.Short
 	u.grade = int(r.Grade)
-	u.role = r.Role
-	u.lineage = r.Lineage
-	u.keyword = r.Keyword
-	u.atk = int(r.Atk)
-	u.aps = int(r.Aps)
-	u.range_units = int(r.Range)
-	u.attack = r.Attack
-	u.radius = int(r.Radius)
-	u.count = int(r.Count)
-	u.cc = r.Cc
-	u.cc_value = int(r.CcValue)
-	u.cc_time = int(r.CcTime)
-	u.def_down = int(r.DefDown)
-	u.aura_atk = int(r.AuraAtk)
-	u.aura_aps = int(r.AuraAps)
+	u.element = r.Element
+	u.job = r.Job
+	u.atk = float(r.Atk)
+	u.aps = float(r.Aps)
+	u.range_cells = int(r.Range)
+	u.targets = int(r.Targets)
+	u.max_energy = float(r.Energy)
+	u.skill = r.Skill
 	u.fx = r.Fx
-	u.color = Color(r.Color)
+	u.fx_scale = float(r.FxScale)
 	u.desc = r.Desc
-	u.texture = load("res://Resources/Unit/%s.png" % u.id)
+	u.passive_desc = r.Passive
+	u.star3_desc = r.Star3Desc
+	_parse(r.Params, u._params)
+	u._params_star3 = u._params.duplicate()
+	_parse(r.Star3, u._params_star3)
 	return u
 
 
+static func _parse(text: String, into: Dictionary[StringName, float]) -> void:
+	for part in text.split(";", false):
+		var pair := part.split("=")
+		into[StringName(pair[0].strip_edges())] = float(pair[1])
+
+
+func get_params(star: int) -> Dictionary[StringName, float]:
+	return _params_star3 if star >= MAX_STAR else _params
+
+
+func has_tag(tag: StringName) -> bool:
+	return element == tag or job == tag
+
+
+## 도사와 무당은 기운이 차는 방식이 다르다
+func is_caster() -> bool:
+	return job == &"도사" or job == &"무당"
+
+
 func get_cost() -> int:
-	return COSTS[grade]
+	return DataTables.grades[grade].cost

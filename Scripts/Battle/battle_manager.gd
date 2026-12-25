@@ -1,50 +1,47 @@
 class_name BattleManager
 extends Node2D
 
-## 전투 1번(3웨이브)의 진행: 스폰, 적 이동, 기물 공격, 승패 판정.
-##
-## 규칙
-##  - 적은 출구로 나가지 않고 계속 돈다. 살아 있는 적이 RunState.ENEMY_LIMIT에 닿으면 패배.
-##  - 마지막 웨이브의 시간이 끝나면 전투 승리로 치고, 못 잡은 적은 트랙에 남아 다음 전투로 넘어간다.
-##  - 마지막 전투(보스)는 전부 잡아야 하고, 시간이 끝나면 패배.
+## 전투 하나의 진행: 스폰, 적 이동, 기본 공격과 기운, 장판, 승패 판정. 스킬의 내용은 SkillCaster에 있다.
+## 연출(fx)이 없어도 돌아가므로 테스트에서는 step()만 부른다.
 
-signal wave_started(index: int)
-signal finished(won: bool)
-signal enemies_changed
+signal finished(result: Dictionary)
 
-const SPAWN_GAP := 0.35
-const PROJECTILE_SPEED := 1100.0
-const GROW_SECONDS := 10.0
-## 손에서 날아가는 이펙트. 나머지는 맞는 자리에서 바로 터진다.
-const FLYING_FX: Array[StringName] = [&"fox_fire", &"crow_fire", &"gumiho_fire", &"water_splash", &"haetae_fire", &"ink_splash", &"sun_burst"]
+const FLOOR_TICK := 0.5
 
 var state: RunState
 var enemies: Array[EnemyUnit] = []
 var is_running: bool = false
-var wave_index: int = 0
-var wave_time_left: float = 0.0
+var time_left: float = 0.0
+var elapsed: float = 0.0
+var total: int = 0
 var kills: int = 0
+var peak: int = 0
+var stats: Dictionary[int, UnitStats] = {}
+var fx: BattleFx
+var floor_layer := Node2D.new()
 
-var _waves: Array[WaveRow] = []
-var _queue: Array[StringName] = []
-var _spawn_left: float = 0.0
-var _grow_left: float = 0.0
-var _cooldowns: Dictionary[UnitPiece, float] = {}
-var _stats: Dictionary[int, UnitStats] = {}
-var _enemy_slow: int = 0
-var _def_down: int = 0
-var _shots: Array[Dictionary] = []
+var _info: Dictionary
+## 나올 적: [{time, row, hp, boss}] 시간순
+var _spawns: Array[Dictionary] = []
+var _zones: Array[Dictionary] = []
+var _king_coins: int = 0
+var _gaze_next: float
+var _gaze_off: float
 
-## 연출용 (없어도 전투는 돌아간다)
-var fx_parent: Node2D
-var damage_text: DamageText
-var on_attack: Callable
+
+func _init() -> void:
+	add_child(floor_layer)
 
 
 func setup(run_state: RunState) -> void:
 	clear()
+	if state == run_state:
+		_refresh_stats()
+		return
 	state = run_state
 	state.changed.connect(_refresh_stats)
+	state.unit_moved.connect(_on_unit_moved)
+	state.unit_merged.connect(_on_unit_merged)
 	_refresh_stats()
 
 
@@ -53,35 +50,39 @@ func clear() -> void:
 	for enemy in enemies:
 		Pools.release(enemy)
 	enemies.clear()
-	_queue.clear()
-	_clear_shots()
-	_cooldowns.clear()
-	enemies_changed.emit()
-
-
-## 전투 재시작용: 트랙에 남은 적의 상태를 저장하고 되살린다.
-func save_enemies() -> Array[Dictionary]:
-	var saved: Array[Dictionary] = []
-	for e in enemies:
-		saved.append({row = e.row, hp = e.hp, max_hp = e.max_hp, distance = e.distance})
-	return saved
-
-
-func restore_enemies(saved: Array[Dictionary]) -> void:
-	for data in saved:
-		var enemy := _add_enemy(data.row, 1)
-		enemy.max_hp = data.max_hp
-		enemy.hp = data.hp
-		enemy.distance = data.distance
-		enemy.step(0.0, 0)
-	enemies_changed.emit()
+	_spawns.clear()
+	while not _zones.is_empty():
+		_remove_zone(0)
 
 
 func start() -> void:
-	_waves = DataTables.get_battle_waves(state.battle)
-	_grow_left = GROW_SECONDS
+	_info = state.get_battle()
+	time_left = DataTables.config(&"BattleSeconds")
+	elapsed = 0.0
+	kills = 0
+	peak = 0
+	_king_coins = 0
+	_gaze_next = DataTables.config(&"GazeEvery")
+	_gaze_off = INF
+	_make_spawns()
+	total = _spawns.size()
 	is_running = true
-	_start_wave(0)
+
+
+## 일반 적은 정해진 시간 동안 고른 간격으로, 섞인 순서로 나온다.
+func _make_spawns() -> void:
+	var ids: Array[StringName] = []
+	for id in DataTables.ENEMY_IDS:
+		for i: int in _info.counts[id]:
+			ids.append(id)
+	state._shuffle(ids)
+	_spawns.clear()
+	for i in ids.size():
+		var row := DataTables.enemies[ids[i]]
+		_spawns.append({time = DataTables.config(&"SpawnSeconds") * i / ids.size(), row = row, hp = _info.hp * row.hp_mult, boss = false})
+	if not _info.boss.is_empty():
+		_spawns.append({time = DataTables.config(&"BossSpawnAt"), row = DataTables.enemies[_info.boss], hp = _info.boss_hp, boss = true})
+	_spawns.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.time < b.time)
 
 
 func _process(delta: float) -> void:
@@ -93,237 +94,305 @@ func _process(delta: float) -> void:
 
 
 func step(delta: float) -> void:
-	_step_wave(delta)
-	if not is_running:
+	elapsed += delta
+	time_left -= delta
+	while not _spawns.is_empty() and _spawns[0].time <= elapsed:
+		_spawn(_spawns.pop_front())
+	peak = maxi(peak, enemies.size())
+	if enemies.size() >= DataTables.config_int(&"EnemyLimit"):
+		_finish(false, true)
 		return
+	var speed := 1.0
+	if state.treasures.has(&"map"):
+		speed -= DataTables.treasures[&"map"].value / 100.0
 	for enemy in enemies:
-		enemy.step(delta, _enemy_slow)
-	_step_shots(delta)
+		var burned := enemy.step(delta, speed)
+		if burned > 0.0 and fx != null:
+			fx.burn(enemy, burned)
+	_step_zones(delta)
 	_step_units(delta)
 	_remove_dead()
-	_grow_left -= delta
-	if _grow_left <= 0.0:
-		_grow_left += GROW_SECONDS
-		_pay_grow_tiles()
+	_step_gaze()
+	if _spawns.is_empty() and enemies.is_empty():
+		_finish(true, false)
+	elif time_left <= 0.0:
+		_finish(false, false)
 
 
-#region 웨이브
-
-func _start_wave(index: int) -> void:
-	wave_index = index
-	wave_time_left = _waves[index].time
-	_queue = _waves[index].spawns.duplicate()
-	_spawn_left = 0.0
-	wave_started.emit(index)
-
-
-func _step_wave(delta: float) -> void:
-	_spawn_left -= delta
-	if not _queue.is_empty() and _spawn_left <= 0.0:
-		_spawn_left += SPAWN_GAP
-		_spawn(_queue.pop_front())
-		if enemies.size() >= RunState.ENEMY_LIMIT:
-			_finish(false)
-			return
-	wave_time_left -= delta
-	if not _queue.is_empty() or (wave_time_left > 0.0 and not enemies.is_empty()):
-		return
-	# 웨이브 끝: 전멸시켰거나 시간이 다 됐다
-	var is_last := wave_index == _waves.size() - 1
-	if is_last and state.battle == DataTables.get_battle_count() and not enemies.is_empty():
-		_finish(false)
-		return
-	state.add_gold(_waves[wave_index].gold + state.get_synergy(&"WAVE_GOLD"))
-	if is_last:
-		_finish(true)
-	else:
-		_start_wave(wave_index + 1)
-
-
-func _spawn(id: StringName) -> void:
-	_add_enemy(DataTables.enemies[id], _waves[wave_index].hp)
-	enemies_changed.emit()
-
-
-func _add_enemy(row: EnemyRow, base_hp: int) -> EnemyUnit:
+func _spawn(data: Dictionary) -> void:
 	var enemy := Pools.acquire(&"enemy", EnemyUnit.new, self) as EnemyUnit
-	enemy.setup(row, base_hp, state.layout, randf_range(-14.0, 14.0))
+	enemy.setup(data.row, data.hp, data.boss, randf_range(-6.0, 6.0))
 	enemies.append(enemy)
-	return enemy
 
 
-func _finish(won: bool) -> void:
-	is_running = false
-	_clear_shots()
-	finished.emit(won)
-
-#endregion
-
-
-#region 공격
-
-func _refresh_stats() -> void:
-	_stats.clear()
-	for cell in state.units:
-		_stats[cell] = state.get_stats(cell)
-	_enemy_slow = state.get_synergy(&"ENEMY_SLOW")
-	_def_down = state.get_synergy(&"DEF_DOWN")
-
-
-func _step_units(delta: float) -> void:
-	for cell in _stats:
-		var piece := state.units[cell]
-		var left: float = _cooldowns.get(piece, 0.0) - delta
-		if left <= 0.0:
-			var target := _find_target(cell, piece.row)
-			if target != null:
-				left += _stats[cell].get_interval()
-				_attack(cell, piece, target)
-			else:
-				left = 0.0
-		_cooldowns[piece] = left
-
-
-## 사거리 안에서 가장 앞선 적. CC 기물은 아직 멈추지 않은 적을 먼저 고른다.
-func _find_target(cell: int, row: UnitRow) -> EnemyUnit:
-	var origin := state.layout.cells[cell]
-	var reach_sq := _stats[cell].get_range_px() ** 2
-	var best: EnemyUnit = null
-	var best_score := -INF
+func get_boss() -> EnemyUnit:
 	for enemy in enemies:
-		if enemy.is_dead or enemy.position.distance_squared_to(origin) > reach_sq:
-			continue
-		var score := enemy.distance
-		if row.cc == &"STUN" and row.role == &"CC" and enemy.stun_left > 0.0:
-			score -= 1000000.0
-		if score > best_score:
-			best_score = score
-			best = enemy
-	return best
+		if enemy.is_boss and not enemy.is_dead:
+			return enemy
+	return null
 
 
-func _attack(cell: int, piece: UnitPiece, target: EnemyUnit) -> void:
-	if on_attack.is_valid():
-		on_attack.call(cell, target.position)
-	var shot := {piece = piece, atk = _stats[cell].atk, target = target, goal = target.position, pos = state.layout.cells[cell] + Vector2(0, -20), view = null}
-	if not FLYING_FX.has(piece.row.fx):
-		_hit(shot)
-		return
-	if fx_parent != null:
-		var view := Pools.acquire(&"wisp", PixelFxSprite.new, fx_parent) as PixelFxSprite
-		view.setup(&"wisp")
-		view.modulate = piece.row.color
-		view.position = shot.pos
-		shot.view = view
-	_shots.append(shot)
-
-
-func _step_shots(delta: float) -> void:
-	for i in range(_shots.size() - 1, -1, -1):
-		var shot := _shots[i]
-		# 날아가는 동안 대상이 죽었으면(풀로 돌아감) 마지막 위치에서 터진다
-		if shot.target != null and shot.target.is_dead:
-			shot.target = null
-		if shot.target != null:
-			shot.goal = shot.target.position
-		var next: Vector2 = shot.pos.move_toward(shot.goal, PROJECTILE_SPEED * delta)
-		if shot.view != null:
-			shot.view.position = next
-			shot.view.rotation = (shot.goal - shot.pos).angle()
-		shot.pos = next
-		if next.is_equal_approx(shot.goal):
-			if shot.view != null:
-				Pools.release(shot.view)
-			_shots.remove_at(i)
-			_hit(shot)
-
-
-func _clear_shots() -> void:
-	for shot in _shots:
-		if shot.view != null:
-			Pools.release(shot.view)
-	_shots.clear()
-
-
-func _hit(shot: Dictionary) -> void:
-	var row: UnitRow = shot.piece.row
-	var at: Vector2 = shot.target.position if shot.target != null else shot.pos
-	match row.attack:
-		&"SPLASH":
-			_show_fx(row, at)
-			for enemy in _get_in_radius(at, row.radius):
-				_damage(enemy, shot)
-		&"CHAIN":
-			var hit: Array[EnemyUnit] = []
-			for i in row.count:
-				var next := _get_nearest(at, row.radius, hit)
-				if next == null:
-					break
-				hit.append(next)
-				at = next.position
-				_show_fx(row, at)
-				_damage(next, shot)
-		_:
-			_show_fx(row, at)
-			if shot.target != null:
-				_damage(shot.target, shot)
-
-
-func _get_in_radius(at: Vector2, radius: int) -> Array[EnemyUnit]:
-	var reach_sq := (radius * TrackLayout.UNIT_PX) ** 2
-	return enemies.filter(func(e: EnemyUnit) -> bool: return not e.is_dead and e.position.distance_squared_to(at) <= reach_sq)
-
-
-func _get_nearest(at: Vector2, radius: int, skip: Array[EnemyUnit]) -> EnemyUnit:
-	var best: EnemyUnit = null
-	for enemy in _get_in_radius(at, radius):
-		if not skip.has(enemy) and (best == null or enemy.position.distance_squared_to(at) < best.position.distance_squared_to(at)):
-			best = enemy
-	return best
-
-
-func _damage(enemy: EnemyUnit, shot: Dictionary) -> void:
-	var piece: UnitPiece = shot.piece
-	if piece.row.def_down > 0:
-		enemy.apply_def_down(piece.get_def_down())
-	var damage := enemy.take_damage(shot.atk, _def_down)
-	if damage_text != null:
-		damage_text.add(enemy.position, damage, UnitRow.GRADE_COLORS[piece.row.grade])
-	if piece.row.cc != &"NONE":
-		enemy.apply_cc(piece.row.cc, piece.row.cc_value, piece.get_cc_seconds())
-
-
-func _show_fx(row: UnitRow, at: Vector2) -> void:
-	if fx_parent != null:
-		PixelFxSprite.spawn(fx_parent, row.fx, at)
-		GameSfx.attack(row.fx)
+func _finish(won: bool, overrun: bool) -> void:
+	is_running = false
+	var result := {won = won, overrun = overrun, left = enemies.size() + _spawns.size(), total = total, boss_alive = get_boss() != null, time = elapsed, peak = peak}
+	clear()
+	finished.emit(result)
 
 
 func _remove_dead() -> void:
-	var before := enemies.size()
 	for i in range(enemies.size() - 1, -1, -1):
 		var enemy := enemies[i]
-		if enemy.is_dead:
-			enemies.remove_at(i)
-			for shot in _shots:
-				if shot.target == enemy:
-					shot.goal = enemy.position
-					shot.target = null
-			if fx_parent != null:
-				PixelFxSprite.spawn(fx_parent, &"ink_pop", enemy.position, enemy.row.size / 32.0)
-				GameSfx.enemy_down()
-			Pools.release(enemy)
-	if enemies.size() != before:
-		kills += before - enemies.size()
-		enemies_changed.emit()
+		if not enemy.is_dead:
+			continue
+		enemies.remove_at(i)
+		kills += 1
+		if fx != null:
+			fx.enemy_down(enemy)
+		Pools.release(enemy)
+		# 처치 보상: 전체의 1/n을 잡을 때마다 1엽전
+		var rewards: int = DataTables.acts[_info.act].kill_rewards
+		@warning_ignore("integer_division")
+		if kills * rewards / total > (kills - 1) * rewards / total:
+			state.add_coins(1)
+
+
+## 목야유광의 눈빛: 주기마다 무작위 칸을 잠깐 음 칸으로 바꾼다.
+func _step_gaze() -> void:
+	if elapsed >= _gaze_off:
+		_gaze_off = INF
+		state.set_gaze([])
+	if not _info.is_final or elapsed < _gaze_next:
+		return
+	_gaze_next += DataTables.config(&"GazeEvery")
+	var boss := get_boss()
+	if boss == null:
+		return
+	var cells: Array[int] = []
+	while cells.size() < DataTables.config_int(&"GazeCells"):
+		var cell := state.rng.randi_range(0, TrackLayout.CELL_COUNT - 1)
+		if not cells.has(cell):
+			cells.append(cell)
+	_gaze_off = elapsed + DataTables.config(&"GazeSeconds")
+	state.set_gaze(cells)
+	if fx != null:
+		fx.gaze(boss.position, cells)
+
+
+#region 기물
+
+func _refresh_stats() -> void:
+	stats.clear()
+	for cell in state.units:
+		stats[cell] = state.get_stats(cell)
+
+
+func _step_units(delta: float) -> void:
+	var tiger: Dictionary = DataTables.treasures[&"tiger"]
+	var rush: float = tiger.value if state.treasures.has(&"tiger") and elapsed <= 10.0 else 0.0
+	for cell: int in stats.keys():
+		if not state.units.has(cell):
+			continue
+		var piece := state.units[cell]
+		_step_timers(cell, piece, delta)
+		piece.cooldown -= delta
+		if piece.cooldown <= 0.0:
+			if _attack(cell, piece):
+				piece.cooldown = maxf(piece.cooldown, -delta) + stats[cell].get_interval(piece.get_haste() + rush)
+			else:
+				piece.cooldown = 0.0
+		if piece.energy >= piece.row.max_energy and SkillCaster.cast(self, cell, piece):
+			piece.energy = 0.0
+			piece.energy_lock = DataTables.config(&"EnergyLock")
+
+
+func _step_timers(cell: int, piece: UnitPiece, delta: float) -> void:
+	var s := stats[cell]
+	piece.energy_lock -= delta
+	var per_sec := DataTables.config(&"EnergyPerSecCaster") if piece.row.is_caster() else 0.0
+	if s.effects.has(&"수"):
+		per_sec += s.effects[&"수"].b
+	piece.add_energy(per_sec * s.energy_mult * delta)
+	for source: StringName in piece.hastes.keys():
+		piece.hastes[source].left -= delta
+		if piece.hastes[source].left <= 0.0:
+			piece.hastes.erase(source)
+	piece.aura_burn_left -= delta
+	piece.move_cooldown -= delta
+	var p := piece.get_params()
+	if p.has(&"OrbEvery") and piece.orbs < int(p[&"OrbMax"]):
+		piece.orb_left -= delta
+		if piece.orb_left <= 0.0:
+			piece.orb_left += p[&"OrbEvery"]
+			piece.orbs += 1
+	if piece.end_energy_left > 0.0:
+		piece.end_energy_left -= delta
+		if piece.end_energy_left <= 0.0:
+			var near := get_near(cell)
+			if not near.is_empty():
+				near[state.rng.randi_range(0, near.size() - 1)].add_energy(p.get(&"EndEnergy", 0.0))
+
+
+## 인접 8칸의 아군
+func get_near(cell: int) -> Array[UnitPiece]:
+	var near: Array[UnitPiece] = []
+	for c in TrackLayout.get_neighbors(cell):
+		if state.units.has(c):
+			near.append(state.units[c])
+	return near
+
+
+func _attack(cell: int, piece: UnitPiece) -> bool:
+	var s := stats[cell]
+	var targets := get_targets(TrackLayout.cells[cell], s.get_reach(), s.targets)
+	if targets.is_empty():
+		return false
+	if s.effects.has(&"신궁") and _roll(s.effects[&"신궁"].chance):
+		targets.append(targets[0])
+	if fx != null:
+		fx.attack(cell, piece, targets)
+	for target in targets:
+		if piece.stun_next > 0.0:
+			target.apply_hold(&"STUN", piece.stun_next)
+			piece.stun_next = 0.0
+		hit(cell, piece, target, 1.0, false)
+	var gain := DataTables.config(&"EnergyPerAttackCaster") if piece.row.is_caster() else DataTables.config(&"EnergyPerAttack")
+	piece.add_energy(gain * s.energy_mult)
+	return true
+
+
+## 범위 안에서 가장 멀리 나아간 적부터 amount마리
+func get_targets(at: Vector2, reach: float, amount: int) -> Array[EnemyUnit]:
+	var reach_sq := reach * reach
+	var found: Array[EnemyUnit] = []
+	for enemy in enemies:
+		if not enemy.is_dead and enemy.position.distance_squared_to(at) <= reach_sq:
+			found.append(enemy)
+	found.sort_custom(func(a: EnemyUnit, b: EnemyUnit) -> bool: return a.distance > b.distance)
+	return found.slice(0, amount)
+
+
+func _roll(chance: float) -> bool:
+	return state.rng.randf() * 100.0 < chance
+
+
+## 한 대 때리고 시너지 효과까지 적용한다. 기본 공격과 스킬이 같이 쓴다.
+func hit(cell: int, piece: UnitPiece, enemy: EnemyUnit, mult: float, is_skill: bool) -> void:
+	if enemy.is_dead:
+		return
+	var s := stats[cell]
+	var p := piece.get_params()
+	var damage := s.get_atk(piece.atk_bonus) * mult
+	var is_crit := false
+	if s.effects.has(&"금") and _roll(s.effects[&"금"].chance):
+		is_crit = true
+		damage *= s.effects[&"금"].a
+	if enemy.is_weakened():
+		damage *= 1.0 + DataTables.config(&"WeakenPct") / 100.0
+	if enemy.hold == &"STUN" and s.effects.has(&"토"):
+		damage *= 1.0 + s.effects[&"토"].b / 100.0
+	if enemy.is_boss and s.effects.has(&"저승"):
+		damage *= 1.0 + s.effects[&"저승"].b / 100.0 * (1.0 - enemy.hp / enemy.max_hp)
+	damage *= 1.0 + piece.merges_seen * p.get(&"MergeDamage", 0.0) / 100.0
+	enemy.take_damage(damage)
+	if fx != null:
+		fx.damage(enemy, damage, piece, is_skill, is_crit)
+	if enemy.is_dead:
+		return
+	_apply_tags(s, piece, enemy)
+	var execute: float = p.get(&"ExecPlus", 0.0) + (s.effects[&"저승"].a if s.effects.has(&"저승") else 0.0)
+	if not enemy.is_boss and enemy.hp / enemy.max_hp * 100.0 <= execute:
+		enemy.take_damage(enemy.hp)
+		if fx != null:
+			fx.execute(enemy)
+		if p.has(&"ExecAtk") and piece.exec_count < int(p[&"ExecAtkMax"]):
+			piece.exec_count += 1
+			piece.atk_bonus += p[&"ExecAtk"]
+
+
+func _apply_tags(s: UnitStats, piece: UnitPiece, enemy: EnemyUnit) -> void:
+	if s.effects.has(&"화"):
+		enemy.apply_burn(s.effects[&"화"].a, s.effects[&"화"].b)
+	if piece.aura_burn_left > 0.0:
+		enemy.apply_burn(piece.aura_burn_pct, 3.0)
+	if s.effects.has(&"수"):
+		enemy.apply_slow(s.effects[&"수"].a, s.effects[&"수"].c)
+	if s.effects.has(&"목") and _roll(s.effects[&"목"].chance):
+		enemy.apply_hold(&"ROOT", s.effects[&"목"].a)
+	if s.effects.has(&"토") and _roll(s.effects[&"토"].chance):
+		enemy.apply_hold(&"STUN", s.effects[&"토"].a)
+	if s.effects.has(&"장수") and _roll(s.effects[&"장수"].chance):
+		enemy.knock_back(s.effects[&"장수"].a)
+
+
+func _on_unit_moved(piece: UnitPiece) -> void:
+	if not is_running:
+		return
+	var p := piece.get_params()
+	piece.moves += 1
+	if piece.moves <= int(p.get(&"MoveCoins", 0.0)):
+		state.add_coins(1)
+		if fx != null:
+			state.notice.emit("%s 이동 +1엽전" % piece.row.name)
+	if p.has(&"MoveEnergy") and piece.move_cooldown <= 0.0:
+		piece.move_cooldown = p[&"MoveCooldown"]
+		piece.add_energy(p[&"MoveEnergy"])
+	piece.stun_next = p.get(&"MoveStun", 0.0)
+
+
+func _on_unit_merged(_cell: int) -> void:
+	if not is_running:
+		return
+	for piece: UnitPiece in state.units.values():
+		var p := piece.get_params()
+		if p.has(&"MergeDamage"):
+			piece.merges_seen = mini(piece.merges_seen + 1, int(p[&"MergeDamageMax"]))
+		if p.has(&"MergeFill") and _king_coins < int(p[&"MergeCoinsMax"]):
+			_king_coins += 1
+			piece.energy = piece.row.max_energy
+			state.coins += 1
 
 #endregion
 
 
-func _pay_grow_tiles() -> void:
-	var total := 0
-	for cell in state.tiles:
-		if state.units.has(cell):
-			total += state.tiles[cell].gold
-	if total > 0:
-		state.add_gold(total)
+#region 장판
+
+## data: pos, radius, left, mult, cell, piece, fx + (웅덩이) max_hits, slow, slow_sec / (불장판) tick
+func add_zone(data: Dictionary) -> void:
+	data.hit = []
+	if fx != null:
+		data.view = fx.add_zone_view(floor_layer, data)
+	_zones.append(data)
+
+
+func _remove_zone(index: int) -> void:
+	var zone := _zones[index]
+	if zone.has("view"):
+		zone.view.queue_free()
+	_zones.remove_at(index)
+
+
+func _step_zones(delta: float) -> void:
+	for i in range(_zones.size() - 1, -1, -1):
+		var zone := _zones[i]
+		zone.left -= delta
+		var cell: Variant = state.units.find_key(zone.piece)
+		if zone.left <= 0.0 or cell == null:
+			_remove_zone(i)
+			continue
+		if zone.has("tick"):
+			zone.tick -= delta
+			if zone.tick > 0.0:
+				continue
+			zone.tick += FLOOR_TICK
+			for enemy in get_targets(zone.pos, zone.radius, 99):
+				hit(cell, zone.piece, enemy, zone.mult * FLOOR_TICK, true)
+		elif zone.hit.size() < zone.max_hits:
+			for enemy in get_targets(zone.pos, zone.radius, 99):
+				if zone.hit.size() >= zone.max_hits:
+					break
+				if not zone.hit.has(enemy):
+					zone.hit.append(enemy)
+					hit(cell, zone.piece, enemy, zone.mult, true)
+					enemy.apply_slow(zone.slow, zone.slow_sec)
+
+#endregion

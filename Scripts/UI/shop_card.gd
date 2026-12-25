@@ -1,55 +1,64 @@
 class_name ShopCard
 extends Button
 
-## 상점 기물 카드 한 장. 이미 가진 기물이면 합성까지 몇 개인지 점으로 보여 준다.
+## 상점 기물 카드 한 장. 누르면 사고, 길게 누르면 설명을 본다. 바로 합성되는 기물은 테두리가 빛난다.
 
-var _icon := TextureRect.new()
-var _name := UiStyle.label("", 18, UiStyle.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-var _tag := UiStyle.label("", 15, UiStyle.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
-var _cost := UiStyle.label("", 19, UiStyle.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-var _owned := UiStyle.label("", 15, Color("#7affb0"), HORIZONTAL_ALIGNMENT_LEFT)
+signal buy_pressed
+signal info_requested(row: UnitRow)
+
+const HOLD_SECONDS := 0.35
+
+var _row: UnitRow
+var _affordable: bool
+var _mergeable: bool
+var _held := -1.0
+var _info_shown := false
 
 
 func _init() -> void:
 	focus_mode = Control.FOCUS_NONE
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	custom_minimum_size = Vector2(0, 154)
-	_icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	for node: Control in [_icon, _name, _tag, _cost, _owned]:
-		add_child(node)
-	_put(_icon, 4, 86)
-	_put(_name, 88, 112)
-	_put(_tag, 111, 131)
-	_put(_cost, 131, 156)
-	_put(_owned, 4, 24, 8)
+	button_down.connect(func() -> void:
+		_held = 0.0
+		_info_shown = false)
+	button_up.connect(func() -> void: _held = -1.0)
+	pressed.connect(func() -> void:
+		if not _info_shown and _affordable:
+			buy_pressed.emit())
 
 
-func _put(node: Control, top: float, bottom: float, left: float = 0) -> void:
-	node.set_anchors_preset(Control.PRESET_TOP_WIDE)
-	node.offset_left = left
-	node.offset_top = top
-	node.offset_bottom = bottom
+func show_unit(row: UnitRow, affordable: bool, mergeable: bool) -> void:
+	_row = row
+	_affordable = affordable
+	_mergeable = mergeable
+	disabled = row == null
+	var color: Color = UiStyle.LINE if row == null else DataTables.grades[row.grade].color
+	var bg := color.darkened(0.8)
+	add_theme_stylebox_override(&"normal", UiStyle.box(bg, color))
+	add_theme_stylebox_override(&"hover", UiStyle.box(bg.lightened(0.06), color.lightened(0.3)))
+	add_theme_stylebox_override(&"pressed", UiStyle.box(bg.darkened(0.3), color))
+	add_theme_stylebox_override(&"disabled", UiStyle.box(Color("#12141c"), UiStyle.LINE.darkened(0.4)))
+	modulate.a = 1.0 if affordable or row == null else 0.5
+	queue_redraw()
 
 
-func show_unit(row: UnitRow, affordable: bool, owned: int) -> void:
-	disabled = row == null or not affordable
-	for node: Control in [_icon, _name, _tag, _cost, _owned]:
-		node.visible = row != null
-	var color := UiStyle.LINE if row == null else UnitRow.GRADE_COLORS[row.grade]
-	var bg := color.darkened(0.78)
-	add_theme_stylebox_override(&"normal", UiStyle.box(bg, color, 3))
-	add_theme_stylebox_override(&"hover", UiStyle.box(bg.lightened(0.08), color.lightened(0.3), 3))
-	add_theme_stylebox_override(&"pressed", UiStyle.box(bg.darkened(0.3), color, 3))
-	add_theme_stylebox_override(&"disabled", UiStyle.box(bg.darkened(0.35), color.darkened(0.5), 2))
-	if row == null:
+func _process(delta: float) -> void:
+	if _held >= 0.0 and not _info_shown:
+		_held += delta / Engine.time_scale
+		if _held >= HOLD_SECONDS:
+			_info_shown = true
+			info_requested.emit(_row)
+
+
+func _draw() -> void:
+	if _row == null:
 		return
-	_icon.texture = row.texture
-	_name.text = row.name
-	_name.add_theme_color_override(&"font_color", color.lightened(0.25))
-	_tag.text = "%s · %s" % [row.lineage, row.keyword]
-	_cost.text = "%d골드" % row.get_cost()
-	_owned.text = "●".repeat(owned)
-	modulate.a = 1.0 if affordable else 0.6
+	var font := UiStyle.get_font()
+	UnitShape.draw(self, _row, Vector2(size.x / 2, 25), 15.0, 0)
+	draw_string(font, Vector2(0, 54), _row.name, HORIZONTAL_ALIGNMENT_CENTER, size.x, 10, UiStyle.TEXT)
+	draw_string(font, Vector2(0, 66), "%s · %s" % [_row.element, _row.job], HORIZONTAL_ALIGNMENT_CENTER, size.x, 9, UiStyle.TEXT_DIM)
+	draw_string(font, Vector2(0, 80), "%d엽전" % _row.get_cost(), HORIZONTAL_ALIGNMENT_CENTER, size.x, 10, UiStyle.GOLD)
+	if _mergeable:
+		draw_rect(Rect2(Vector2.ONE, size - Vector2.ONE * 2), Color("#7affb0"), false, 2.0)
+		draw_string_outline(font, Vector2(3, 11), "합성", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, 3, UnitShape.INK)
+		draw_string(font, Vector2(3, 11), "합성", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color("#7affb0"))

@@ -1,0 +1,40 @@
+Key,Value,Desc
+MaxHp,100,플레이어 생명력
+BattleSeconds,120,전투 제한 시간(초)
+SpawnSeconds,60,일반 적이 나오는 시간(초)
+BossSpawnAt,5,보스가 나오는 시각(초)
+EnemyLimit,100,이만큼 쌓이면 즉시 패배
+DragTimeScale,0.2,전투 중 기물을 끄는 동안의 속도(배)
+DragSlowSeconds,20,한 전투에서 느려질 수 있는 실제 시간 합계(초)
+ShopSize,5,상점 칸
+StartCoins,2,시작 엽전
+RerollCost,1,새로고침 비용
+ExpCost,4,레벨업 버튼 비용
+ExpGain,4,레벨업 버튼 경험치
+ExpPerBattle,2,전투마다 얻는 경험치
+Star2Atk,2.2,2성 공격력(배)
+Star3Atk,5,3성 공격력(배)
+RangeExtra,0.5,사거리에 더하는 거리(칸)
+YangCount,2,양 칸 수
+YinCount,2,음 칸 수
+YangAtk,30,양 칸 공격력(%)
+YinAtk,-15,음 칸 공격력(%)
+YinEnergy,50,음 칸 기운 회복(%)
+EnergyPerAttack,10,공격 1번마다 기운
+EnergyPerAttackCaster,7,도사·무당의 공격 1번마다 기운
+EnergyPerSecCaster,2,도사·무당의 초당 기운
+EnergyLock,1,스킬 뒤 기운이 차지 않는 시간(초)
+WeakenPct,25,약화: 받는 피해 증가(%)
+WeakenSeconds,4,약화 시간(초)
+HoldImmune,5,기절·속박·빙결에 다시 안 걸리는 시간(초)
+BossSlowPct,50,보스가 받는 느려짐(원래의 %)
+BossBurnPct,12.5,보스가 받는 화상(원래의 %)
+TopTierLimit,2,동시에 켜지는 최고 단계 수
+TreasureCost,4,보물 값
+TreasureChoices,3,보여 주는 보물 수
+GazeEvery,20,목야유광 눈빛 간격(초)
+GazeSeconds,8,눈빛으로 음 칸이 되는 시간(초)
+GazeCells,3,눈빛에 걸리는 칸 수
+TrialLevel,6,후반 체험 시작 레벨
+TrialCoins,40,후반 체험 시작 엽전
+TrialPastBattles,10,후반 체험의 지난 전투 수(목 시너지)

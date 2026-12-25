@@ -1,6 +1,7 @@
-Id,Name,HpPct,Def,Speed,Size,CcResist
-japgwi,잡귀,100,0,90,32,0
-yagwang,야광귀,70,0,135,32,0
-changgwi,창귀,170,6,75,32,0
-elite,탈귀신,900,8,70,48,40
-boss,백귀대장,1700,12,55,64,60
+Id,Name,HpMult,Speed,Folder,View,Scale
+fire_fox,불여우,1,1.0,fire_fox,DIR,1
+white_fox,백여우,0.45,1.1,white_fox,DIR,0.9
+bimok_eo,비목어,0.7,1.8,bimok_eo,TURN,0.75
+dark_goblin,도깨비,3.2,0.7,dark_goblin,DIR,0.857
+boss_fox,큰 불여우,1,0.6,fire_fox,DIR,1.5
+mokya_yugwang,목야유광,1,0.6,mokya_yugwang,WHALE,1

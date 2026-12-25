@@ -1,0 +1,130 @@
+class_name SkillCaster
+extends RefCounted
+
+## 스킬 21종 (정적 함수만). 기물마다 따로 짜지 않고 Unit.csv의 Params에 적힌 키를 읽어 조합한다.
+##
+## 피해      Count 대상 수 / Mult 배 / Repeat 반복 / TopHp 체력이 가장 높은 적(보스 우선) / Cross 십자 방향 끝까지
+##           LowHp·LowHpMult 체력 낮으면 추가 / RootMult 속박 중이면 추가 / BurnBossMult 화상 중인 보스면 추가
+##           Splash·SplashRadius·SplashCount 주변에 나눠 주는 피해(%) / Bounce 앞 대상에서 가까운 적으로 튕김
+## 상태      Knock 밀침(칸) / Weaken 약화 / Slow·SlowSec / Burn·BurnSec / Stun / Root / Freeze (초)
+## 아군      Haste·HasteSec·HasteNear(0 자신, 1 인접, 2 둘 다) / NearEnergy / BounceEnergy / AuraBurn·AuraBurnSec / EndEnergy
+## 장판      PuddleSec·Puddles / FloorSec·FloorMult·FloorRadius
+
+const BOUNCE_REACH := 3.0
+const PUDDLE_RADIUS := 0.6
+
+
+## 쓸 대상이 없으면 false를 돌려주고 기운을 아낀다.
+static func cast(battle: BattleManager, cell: int, piece: UnitPiece) -> bool:
+	var p := piece.get_params()
+	var s := battle.stats[cell]
+	var targets: Array[EnemyUnit] = []
+	if p.has(&"Count"):
+		targets = _pick(battle, cell, piece, p)
+		if targets.is_empty():
+			return false
+	elif battle.enemies.is_empty():
+		return false
+	var power: float = p.get(&"YangSkill", 1.0) if s.is_yang else 1.0
+	if battle.fx != null:
+		battle.fx.skill(cell, piece, targets)
+	if p.has(&"PuddleSec"):
+		for i in mini(int(p[&"Puddles"]), targets.size()):
+			battle.add_zone({pos = targets[i].position, radius = PUDDLE_RADIUS * TrackLayout.CELL, left = p[&"PuddleSec"], mult = p[&"Mult"], piece = piece,
+				max_hits = int(p[&"Count"]), slow = p[&"Slow"], slow_sec = p[&"SlowSec"], fx = &"puddle"})
+	else:
+		for i in int(p.get(&"Repeat", 1.0)):
+			for target in targets:
+				_hit(battle, cell, piece, target, p, power)
+				if p.has(&"BounceEnergy"):
+					for near in battle.get_near(cell):
+						near.add_energy(p[&"BounceEnergy"])
+	if p.has(&"FloorSec"):
+		battle.add_zone({pos = targets[0].position, radius = p[&"FloorRadius"] * TrackLayout.CELL, left = p[&"FloorSec"], mult = p[&"FloorMult"], piece = piece, tick = 0.0, fx = &"fire_floor"})
+	_support(battle, cell, piece, p, power)
+	return true
+
+
+static func _pick(battle: BattleManager, cell: int, piece: UnitPiece, p: Dictionary) -> Array[EnemyUnit]:
+	var at := TrackLayout.cells[cell]
+	var count := int(p[&"Count"]) + piece.orbs
+	if p.has(&"PuddleSec"):
+		count = int(p[&"Puddles"])
+	var found := battle.get_targets(at, battle.stats[cell].get_reach(), 999)
+	if p.has(&"Cross"):
+		for enemy in battle.enemies:
+			var gap := (enemy.position - at).abs()
+			if not enemy.is_dead and minf(gap.x, gap.y) <= TrackLayout.CELL / 2 and not found.has(enemy):
+				found.append(enemy)
+	if p.has(&"TopHp"):
+		found.sort_custom(func(a: EnemyUnit, b: EnemyUnit) -> bool: return a.hp > b.hp if a.is_boss == b.is_boss else a.is_boss)
+	elif p.has(&"Bounce") and not found.is_empty():
+		return _chain(battle, found[0], count)
+	return found.slice(0, count)
+
+
+## 첫 대상에서 가까운 적으로 옮겨 간다.
+static func _chain(battle: BattleManager, first: EnemyUnit, count: int) -> Array[EnemyUnit]:
+	var chain: Array[EnemyUnit] = [first]
+	while chain.size() < count:
+		var last := chain.back() as EnemyUnit
+		var best: EnemyUnit = null
+		for enemy in battle.get_targets(last.position, BOUNCE_REACH * TrackLayout.CELL, 999):
+			if not chain.has(enemy) and (best == null or enemy.position.distance_squared_to(last.position) < best.position.distance_squared_to(last.position)):
+				best = enemy
+		if best == null:
+			break
+		chain.append(best)
+	return chain
+
+
+static func _hit(battle: BattleManager, cell: int, piece: UnitPiece, target: EnemyUnit, p: Dictionary, power: float) -> void:
+	if target.is_dead:
+		return
+	var mult: float = p[&"Mult"] * power
+	if p.has(&"LowHp") and target.hp / target.max_hp * 100.0 <= p[&"LowHp"]:
+		mult *= p[&"LowHpMult"]
+	if p.has(&"BurnBossMult") and target.is_boss and target.burn_left > 0.0:
+		mult *= p[&"BurnBossMult"]
+	if p.has(&"RootMult") and target.hold == &"ROOT":
+		mult *= p[&"RootMult"]
+	var around: Array[EnemyUnit] = []
+	if p.has(&"Splash"):
+		around = battle.get_targets(target.position, p[&"SplashRadius"] * TrackLayout.CELL, int(p[&"SplashCount"]) + 1)
+		around.erase(target)
+	battle.hit(cell, piece, target, mult, true)
+	for enemy in around.slice(0, int(p.get(&"SplashCount", 0.0))):
+		battle.hit(cell, piece, enemy, mult * p[&"Splash"] / 100.0, true)
+	if target.is_dead:
+		return
+	if p.has(&"Weaken"):
+		target.apply_weaken()
+	if p.has(&"Knock"):
+		target.knock_back(p[&"Knock"])
+	if p.has(&"Slow"):
+		target.apply_slow(p[&"Slow"], p[&"SlowSec"])
+	if p.has(&"Burn"):
+		target.apply_burn(p[&"Burn"], p[&"BurnSec"])
+	for kind: StringName in [&"Stun", &"Root", &"Freeze"]:
+		if p.has(kind):
+			target.apply_hold(StringName(String(kind).to_upper()), p[kind])
+
+
+static func _support(battle: BattleManager, cell: int, piece: UnitPiece, p: Dictionary, power: float) -> void:
+	piece.atk_bonus += p.get(&"SkillAtk", 0.0)
+	var near := battle.get_near(cell)
+	if p.has(&"Haste"):
+		var who := int(p.get(&"HasteNear", 0.0))
+		if who != 1:
+			piece.add_haste(piece.row.id, p[&"Haste"], p[&"HasteSec"])
+		if who > 0:
+			for ally in near:
+				ally.add_haste(piece.row.id, p[&"Haste"] * (power if who == 1 else 1.0), p[&"HasteSec"])
+	if p.has(&"EndEnergy"):
+		piece.end_energy_left = p[&"HasteSec"]
+	for ally in near:
+		if p.has(&"NearEnergy"):
+			ally.add_energy(p[&"NearEnergy"])
+		if p.has(&"AuraBurn"):
+			ally.aura_burn_pct = p[&"AuraBurn"] * power
+			ally.aura_burn_left = p[&"AuraBurnSec"]

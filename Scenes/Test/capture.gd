@@ -1,170 +1,317 @@
 extends Node
 
-## 실제 게임 화면을 띄워 확인하는 씬. 스크린샷을 <저장 폴더>에 남긴다.
-##   godot --path . res://Scenes/Test/capture.tscn -- <저장 폴더> input        마우스로 드래그·교환·판매·재시작이 되는지 시험
-##   godot --path . res://Scenes/Test/capture.tscn -- <저장 폴더> boss [1|2]   보스전 (보드 수). --write-movie와 쓰면 영상이 된다
+## 실제 화면으로 하는 확인. 인자: <저장 폴더> <모드> [값]
+##   input mouse|touch  상점 구매, 끌어서 이동·교환·판매, 전투 중 느려지기, 메뉴를 진짜 입력으로 시험
+##   act1 / trial       화면마다 스크린샷
+##   movie              후반 체험: 화 9를 켜는 순간과 전투
 
-const MAIN := preload("res://Scenes/Main/main.tscn")
-const BOT := preload("res://Scenes/Test/run_tests.gd")
-
+var main: Main
+var hud: Hud
 var _dir: String
-var _main: Main
+var _touch := false
 var _failed := 0
 
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	_dir = args[0]
-	_main = MAIN.instantiate()
-	add_child(_main)
-	seed(5)
-	if args[1] == "input":
-		await _test_input()
-		print("입력 테스트: %s" % ("전부 통과" if _failed == 0 else "%d개 실패" % _failed))
-	else:
-		await _play_boss(args.size() > 2 and args[2] == "2")
-	get_tree().quit(1 if _failed > 0 else 0)
-
-
-func _play_boss(double: bool) -> void:
-	_main.config.board = RunConfig.Board.DOUBLE if double else RunConfig.Board.SINGLE
-	_main.config.force_gold_tile = true
-	_main.start_run(11)
-	var state := _main.state
-	state.battle = 5
-	state.level = 6
-	state.gold = 0
-	var team: Array[Array] = [[&"cheongryong", 2], [&"jujak", 1], [&"gumiho", 1], [&"hyeonmu", 1], [&"baekho", 2], [&"duoksini", 1],
-		[&"eoduksini", 1], [&"bulgasari", 1], [&"haetae", 2], [&"samjogo", 2], [&"white_fox", 2]]
-	for member in team:
-		var row := DataTables.units[member[0]]
-		state.units[state.find_free_cell(row)] = UnitPiece.new(row, member[1])
-	state.changed.emit()
-	await _wait(1.0)
-	_main.start_battle()
-	var time := 0
-	while _main.battle.is_running and time < 45:
-		await _wait(5.0)
-		time += 5
-		await _shot("boss%d_%02d" % [2 if double else 1, time])
-	await _wait(1.0)
-	await _shot("boss%d_result" % (2 if double else 1))
-
-
-func _test_input() -> void:
-	_main.start_run(5)
-	var state := _main.state
-	state.units = {0: UnitPiece.new(DataTables.units[&"dokkaebi"]), 7: UnitPiece.new(DataTables.units[&"gumiho"])}
-	state.changed.emit()
-	await _drag(0, _cell(12))
-	_check(state.units.has(12) and not state.units.has(0), "빈칸으로 이동")
-	await _drag(12, _cell(7))
-	_check(state.units[7].row.id == &"dokkaebi" and state.units[12].row.id == &"gumiho", "자리 교환")
-	await _mouse(_cell(12), true)
-	await _mouse(_cell(12), false)
-	_check(_main.board.selected == 12, "눌러서 선택")
-	await _shot("select")
-	await _drag(12, _cell(2), "drag")
-	_check(state.units.has(2), "선택 후 이동")
-	var gold := state.gold
-	await _drag(7, Vector2(360, 1100))
-	_check(not state.units.has(7) and state.gold == gold + 1, "상점으로 끌어 판매")
-	# 상점 구매 버튼
-	state.gold = 20
-	state.changed.emit()
-	var count := state.units.size()
-	await _mouse(Vector2(88, 1080), true)
-	await _mouse(Vector2(88, 1080), false)
-	_check(state.units.size() == count + 1 and state.shop[0] == null, "상점 카드 눌러 구매")
-	gold = state.gold
-	await _mouse(Vector2(570, 1234), true)
-	await _mouse(Vector2(570, 1234), false)
-	_check(state.gold == gold - 1, "맨 오른쪽 새로고침")
-	await _mouse(Vector2(120, 1234), true)
-	await _mouse(Vector2(120, 1234), false)
-	_check(state.gold == gold - 5 and state.experience + state.level > 1, "맨 왼쪽 레벨업")
-	gold = state.gold
-	await _mouse(Vector2(120, 1010), true)
-	await _mouse(Vector2(120, 1010), false)
-	_check(state.gold == gold and state.tile_rerolls_left == 2, "명당 재배치 무료")
-	await _shot("prep")
-	# 전투 중 이동 금지, 전투 재시작
-	_main.start_battle()
-	gold = state.gold
-	await _wait(2.0)
-	await _drag(2, _cell(14))
-	_check(state.units.has(2), "전투 중 이동 금지")
-	_check(not _main.hud._start_button.visible and not _main.hud._tile_button.visible, "전투 중 정비 버튼 숨김")
-	await _shot("battle")
-	_main.config.move_in_battle = true
-	await _drag(2, _cell(14))
-	_check(state.units.has(14), "허용 스위치를 켜면 전투 중 이동")
-	_main.restart_battle()
-	_check(state.units.has(2) and not _main.battle.is_running and _main.battle.enemies.is_empty() and state.gold == gold, "전투 재시작")
-	await _test_bgm()
-	_main.hud._lab.show()
-	await _shot("lab")
-	_main.hud._lab.hide()
-	_main.config.board = RunConfig.Board.DOUBLE
-	_main.start_run(5)
-	_check(_main.state.layout.cells.size() == 30 and _main.board.views.is_empty(), "보드 2개로 새 판")
-
-
-func _test_bgm() -> void:
-	var bgm := _main.bgm
-	_check(bgm.track == 0, "첫 곡")
-	bgm.play_for_battle(3)
-	await _wait(Bgm.FADE + 0.5)
-	_check(bgm.track == 1 and bgm._players.filter(func(p: AudioStreamPlayer) -> bool: return p.playing).size() == 1, "3번째 전투에서 곡 전환")
-	bgm._players[bgm._active].seek(Bgm.TRACKS[1].loop_end - Bgm.FADE - 0.3)
-	await _wait(Bgm.FADE + 1.5)
-	var now := bgm._players[bgm._active]
-	_check(now.playing and now.get_playback_position() < 10.0 and is_equal_approx(now.volume_linear, Bgm.VOLUME), "곡 반복")
-
-
-func _check(ok: bool, what: String) -> void:
-	if not ok:
-		_failed += 1
-		printerr("실패: ", what)
-
-
-func _cell(cell: int) -> Vector2:
-	return _main.board.to_global(_main.state.layout.cells[cell])
-
-
-func _drag(from: int, to: Vector2, shot_name: String = "") -> void:
-	await _mouse(_cell(from), true)
-	for i in range(1, 6):
-		await _move(_cell(from).lerp(to, i / 5.0))
-	if shot_name != "":
-		await _shot(shot_name)
-	await _mouse(to, false)
-
-
-func _move(at: Vector2) -> void:
-	get_window().warp_mouse(at)
-	var event := InputEventMouseMotion.new()
-	event.position = at
-	event.global_position = at
-	Input.parse_input_event(event)
-	await _wait(0.05)
-
-
-func _mouse(at: Vector2, pressed: bool) -> void:
-	await _move(at)
-	var event := InputEventMouseButton.new()
-	event.button_index = MOUSE_BUTTON_LEFT
-	event.position = at
-	event.global_position = at
-	event.pressed = pressed
-	Input.parse_input_event(event)
-	await _wait(0.05)
+	main = preload("res://Scenes/Main/main.tscn").instantiate()
+	add_child(main)
+	hud = main.hud
+	await _wait(0.2)
+	match args[1]:
+		"input":
+			_touch = args[2] == "touch"
+			await _test_input()
+			print("입력 시험(%s): %s" % [args[2], "전부 통과" if _failed == 0 else "%d개 실패" % _failed])
+		"flow":
+			await _test_flow(args[2])
+			print("입력 시험(%s 끝까지): %s" % [args[2], "전부 통과" if _failed == 0 else "%d개 실패" % _failed])
+		"act1":
+			await _shoot_act1()
+		"trial":
+			await _shoot_trial()
+		"movie":
+			await _movie()
+	get_tree().quit(_failed)
 
 
 func _wait(seconds: float) -> void:
-	await get_tree().create_timer(seconds).timeout
+	await get_tree().create_timer(seconds, true, false, true).timeout
 
 
 func _shot(shot_name: String) -> void:
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("%s/%s.png" % [_dir, shot_name])
+
+
+func _check(ok: bool, what: String) -> void:
+	if not ok:
+		_failed += 1
+		print("입력 실패: ", what)
+
+
+#region 입력 흉내
+
+func _send(kind: String, at: Vector2) -> void:
+	var event: InputEvent
+	var point := get_viewport().get_screen_transform() * at
+	if _touch:
+		if kind == "move":
+			event = InputEventScreenDrag.new()
+		else:
+			event = InputEventScreenTouch.new()
+			event.pressed = kind == "down"
+		event.position = point
+	else:
+		if kind == "move":
+			event = InputEventMouseMotion.new()
+			event.button_mask = MOUSE_BUTTON_MASK_LEFT
+		else:
+			event = InputEventMouseButton.new()
+			event.button_index = MOUSE_BUTTON_LEFT
+			event.pressed = kind == "down"
+		event.position = point
+		event.global_position = point
+	Input.parse_input_event(event)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+
+func _tap(at: Vector2, hold: float = 0.0) -> void:
+	await _send("down", at)
+	if hold > 0.0:
+		await _wait(hold)
+	await _send("up", at)
+
+
+func _drag(from: Vector2, to: Vector2, release: bool = true) -> void:
+	await _send("down", from)
+	for i in 6:
+		await _send("move", from.lerp(to, (i + 1) / 6.0))
+	if release:
+		await _send("up", to)
+
+
+func _cell(cell: int) -> Vector2:
+	return main.board.position + TrackLayout.cells[cell]
+
+
+func _find_button(text: String) -> Button:
+	for b: Button in hud.find_children("*", "Button", true, false):
+		if b.is_visible_in_tree() and b.text.contains(text):
+			return b
+	return null
+
+
+func _press(text: String) -> void:
+	await _wait(0.1)  # 새로 연 창의 배치가 끝난 뒤에 누른다
+	var b := _find_button(text)
+	_check(b != null, "단추가 없다: " + text)
+	if b != null:
+		await _tap(b.get_global_rect().get_center())
+
+#endregion
+
+
+func _test_input() -> void:
+	await _press("새로 시작")
+	var s := main.state
+	_check(s != null and s.mode == &"ACT1", "새로 시작")
+	s.coins = 60
+	s.shop.assign([DataTables.units[&"jangseung"], DataTables.units[&"bulgae"], DataTables.units[&"hwarang"], null, null])
+	s.changed.emit()
+	var card := hud._cards[0].get_global_rect().get_center()
+	await _tap(card, 0.5)
+	_check(hud._detail.visible and s.units.is_empty(), "길게 누르면 설명만")
+	await _press("닫기")
+	_check(not hud._detail.visible, "설명 닫기")
+	for i in 3:
+		await _tap(hud._cards[i].get_global_rect().get_center())
+	_check(s.units.size() == 3, "카드를 눌러 구매")
+	var cells: Array = s.units.keys()
+	var row: UnitRow = s.units[cells[0]].row
+	await _tap(_cell(cells[0]))
+	_check(main.board.selected == cells[0] and hud._detail.visible, "눌러서 선택")
+	await _tap(_cell(cells[0]))
+	_check(main.board.selected == -1, "다시 눌러 해제")
+	var free := range(30).filter(func(c: int) -> bool: return not s.units.has(c))[5] as int
+	await _drag(_cell(cells[0]), _cell(free))
+	_check(s.units.has(free) and s.units[free].row == row, "끌어서 빈칸으로")
+	var other: UnitRow = s.units[cells[1]].row
+	await _drag(_cell(free), _cell(cells[1]))
+	_check(s.units[cells[1]].row == row and s.units[free].row == other, "끌어서 교환")
+	var coins := s.coins
+	await _drag(_cell(free), Vector2(180, 560))
+	_check(s.units.size() == 2 and s.coins > coins, "아래로 끌어 판매")
+	coins = s.coins
+	await _press("새로고침")
+	_check(s.coins == coins - 1, "새로고침")
+	await _press("레벨업")
+	_check(s.level == 2, "레벨업")
+	await _tap(Vector2(180, 38))
+	_check(hud.synergy.visible, "시너지 줄을 눌러 창 열기")
+	await _press("닫기")
+	# 전투 중 끌기: 전투 시간이 함께 느려진다
+	await _press("시작")
+	_check(main.battle.is_running, "전투 시작")
+	await _wait(1.0)
+	await _press("배속")
+	_check(Engine.time_scale == 2.0, "2배속")
+	var from: int = s.units.keys()[0]
+	await _drag(_cell(from), _cell(27), false)
+	var before := main.battle.time_left
+	var ticks := Time.get_ticks_msec()
+	await _wait(1.5)
+	var real := (Time.get_ticks_msec() - ticks) / 1000.0
+	var game := before - main.battle.time_left
+	_check(game < 0.45 and game > 0.15, "끄는 동안 느려진다 (실제 %.1f초에 %.2f초)" % [real, game])
+	_check(main.slow_left < 19.0, "느려지기 시간이 준다")
+	await _send("up", _cell(27))
+	await _wait(0.1)
+	_check(Engine.time_scale == 2.0 and s.units.has(27) and s.log.battles.back().moves == 1, "놓으면 원래 속도로, 이동 기록")
+	await _press("메뉴")
+	before = main.battle.time_left
+	await _wait(0.5)
+	_check(main.battle.time_left == before and get_tree().paused, "메뉴를 열면 멈춘다")
+	await _press("계속하기")
+	await _wait(0.2)
+	_check(main.battle.time_left < before, "이어서 진행")
+	await _press("메뉴")
+	await _press("그만두고")
+	await _press("5")
+	_check(s.log.answers[0] == 5, "질문 답하기")
+	await _press("기록 복사")
+	await _press("처음 화면으로")
+	_check(_find_button("새로 시작") != null, "처음 화면으로")
+
+
+## 단추만 눌러 한 판을 끝까지 간다. 전투는 계산만 빨리 돌린다.
+func _test_flow(mode: String) -> void:
+	await _press("새로 시작" if mode == "ACT1" else "후반 체험")
+	var s := main.state
+	var visited: Array[StringName] = []
+	for i in 12:
+		visited.append(s.get_segment().kind)
+		match s.get_segment().kind:
+			&"BATTLE":
+				for k in 5:
+					await _tap(hud._cards[k].get_global_rect().get_center())
+				if mode == "TRIAL":
+					_give([&"dokkaebibul", &"amhaeng", &"gangrim"] if s.segment == 0 else [])
+				await _press("시작")
+				_check(main.battle.is_running, "전투 시작")
+				await _skip_battle()
+				await _press("다음")
+			&"EVENT":
+				await _press("그냥 지나간다")
+			&"TREASURE":
+				s.coins = maxi(s.coins, 4)
+				hud.show_treasures()
+				var bought := DataTables.treasures[s.treasure_offers[0]].name as String
+				await _press(bought)
+				if bought == "오방색 띠":
+					await _press("화 ")
+				_check(s.treasures.size() == 1, "보물 구매")
+				await _press("다음 구간으로")
+		if _find_button("기록 복사") != null:
+			break
+	_check(_find_button("기록 복사") != null, "기록 화면까지")
+	_check(visited.size() == s.segments.size(), "구간을 모두 지난다 %s" % [visited])
+	print(s.log.to_text())
+	await _shot("f_" + mode)
+
+
+func _give(ids: Array) -> void:
+	for id: StringName in ids:
+		main.state.receive(DataTables.units[id], 1)
+
+
+## 남은 전투를 빨리 넘긴다.
+func _skip_battle() -> void:
+	while main.battle.is_running:
+		main.battle.step(1.0 / 30.0)
+	await _wait(0.1)
+
+
+func _shoot_act1() -> void:
+	await _shot("a_title")
+	main.start_run(&"ACT1", 4)
+	_give([&"jangseung", &"hwarang", &"mulgwisin", &"bulgae"])
+	await _wait(0.5)
+	await _shot("a_prep")
+	main.board.select(main.state.units.keys()[0])
+	await _wait(0.1)
+	await _shot("a_detail")
+	main.go()
+	await _wait(9.0)
+	await _shot("a_battle")
+	await _skip_battle()
+	await _shot("a_result")
+	hud.show_event(&"shrine", func() -> void: pass)
+	await _wait(0.1)
+	await _shot("a_event")
+	while main.state.get_segment().kind != &"TREASURE":
+		main.state.advance()
+	main.state.coins = 9
+	main._enter_segment()
+	await _wait(0.1)
+	await _shot("a_treasure")
+	hud.popup.hide()
+	main.state.changed.emit()
+	await _wait(0.1)
+	await _shot("a_treasure_shop")
+	while not main.state.is_last_segment():
+		main.state.advance()
+	main._enter_segment()
+	main.state.receive(DataTables.units[&"baekho"], 2)
+	main.go()
+	await _wait(12.0)
+	await _shot("a_boss")
+	await _skip_battle()
+	main.finish_run("1막 돌파")
+	await _wait(0.1)
+	await _shot("a_record")
+
+
+func _shoot_trial() -> void:
+	main.start_run(&"TRIAL", 5)
+	await _wait(0.6)
+	await _shot("t_prep")
+	hud.synergy.open(&"화")
+	await _wait(0.1)
+	await _shot("t_synergy")
+	hud.synergy.hide()
+	main.state.move(main.state.units.keys()[0], main.state.yang[0])
+	await _drag(_cell(main.state.units.keys()[2]), _cell(main.state.yin[0]), false)
+	await _shot("t_drag")
+	await _send("up", _cell(main.state.yin[0]))
+	_give([&"dokkaebibul"])
+	for t: float in [0.05, 0.12, 0.2, 0.4]:
+		await _wait(t)
+		await _shot("t_awaken_%d" % (t * 100))
+	_give([&"amhaeng", &"gangrim"])
+	await _wait(3.0)
+	main.go()
+	await _wait(14.0)
+	await _shot("t_battle")
+	await _skip_battle()
+	main.state.advance()
+	main._enter_segment()
+	main.go()
+	await _wait(13.0)
+	await _shot("t_boss")
+	await _wait(9.0)
+	await _shot("t_gaze")
+
+
+func _movie() -> void:
+	main.start_run(&"TRIAL", 5)
+	await _wait(1.0)
+	main.go()
+	await _wait(9.0)
+	# 화 9 전과 후를 한 전투에서 비교한다
+	_give([&"dokkaebibul"])
+	await _wait(9.0)
+	_give([&"amhaeng", &"gangrim"])
+	await _wait(7.0)

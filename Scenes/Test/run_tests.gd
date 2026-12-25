@@ -1,27 +1,20 @@
 extends Node
 
-## 규칙 테스트 + 자동 플레이 밸런스 점검. 화면 없이 돌린다.
-##   godot --headless --path . res://Scenes/Test/run_tests.tscn                규칙 테스트만
-##   godot --headless --path . res://Scenes/Test/run_tests.tscn -- 20 1 smart   봇 20판 (보드 1|2, smart|casual)
+## 헤드리스 테스트.
+##   godot --headless --path . res://Scenes/Test/run_tests.tscn                  규칙 테스트
+##   godot --headless --path . res://Scenes/Test/run_tests.tscn -- 20 ACT1 tags  봇 자동 플레이 (판 수, 모드, 봇 종류는 bot.gd 참고)
 
 var _failed := 0
 
 
 func _ready() -> void:
-	DataTables.load_all()
 	var args := OS.get_cmdline_user_args()
-	if args.size() == 3:
-		_autoplay(int(args[0]), int(args[1]) - 1 as RunConfig.Board, args[2] == "smart")
-		get_tree().quit()
-		return
-	_test_layout()
-	_test_shop_and_merge()
-	_test_tiles()
-	_test_synergy_and_stats()
-	_test_snapshot()
-	_test_enemy()
-	_test_limit()
-	print("규칙 테스트: %s" % ("전부 통과" if _failed == 0 else "%d개 실패" % _failed))
+	if args.is_empty():
+		for test: Callable in [_test_track, _test_tables, _test_shop, _test_merge, _test_synergy, _test_top_tier, _test_tiles, _test_hp, _test_enemy, _test_battle, _test_skills, _test_passives, _test_events, _test_trial, _test_log]:
+			test.call()
+		print("규칙 테스트: %s" % ("전부 통과" if _failed == 0 else "%d개 실패" % _failed))
+	else:
+		_simulate(int(args[0]), args[1], args[2])
 	get_tree().quit(1 if _failed > 0 else 0)
 
 
@@ -31,223 +24,374 @@ func _check(ok: bool, what: String) -> void:
 		printerr("실패: ", what)
 
 
-func _new_state(seed_value: int = 7) -> RunState:
-	return RunState.new(RunConfig.new(), seed_value)
+func _unit(id: StringName) -> UnitRow:
+	return DataTables.units[id]
 
 
-func _test_layout() -> void:
-	for double in [false, true]:
-		var layout := TrackLayout.new(double)
-		_check(layout.cells.size() == (30 if double else 15), "칸 수")
-		for unit: UnitRow in DataTables.units.values():
-			for cell in layout.cells.size():
-				_check(layout.get_coverage(cell, unit.range_units) > 0, "%s가 %d번 칸에서 트랙에 안 닿음" % [unit.name, cell])
-		var before := layout.sample(0.0)
-		for d in range(5, int(layout.length) * 2, 5):  # 순간이동 없이 이어진 고리인지
-			_check(before.distance_to(layout.sample(d)) < 5.1, "트랙이 끊김")
-			before = layout.sample(d)
-	_check(TrackLayout.new().get_neighbors(0).size() == 3 and TrackLayout.new().get_neighbors(7).size() == 8, "인접 칸")
-	_check(not TrackLayout.new(true).get_neighbors(12).has(17), "다른 보드는 인접이 아님")
+## 빈 보드로 시작하는 판
+func _new_state(cells: Dictionary = {}) -> RunState:
+	var s := RunState.new(&"ACT1", 7)
+	s.begin_prep()
+	s.yang.clear()
+	s.yin.clear()
+	for cell: int in cells:
+		s.units[cell] = UnitPiece.new(_unit(cells[cell][0]), cells[cell][1])
+	s._update()
+	return s
 
 
-func _test_shop_and_merge() -> void:
-	var s := _new_state()
-	var dokkaebi := DataTables.units[&"dokkaebi"]
-	s.gold = 100
-	for i in 9:
-		s.shop[0] = dokkaebi
-		_check(s.buy(0), "구매")
-	_check(s.gold == 91 and s.units.size() == 1 and s.units.values()[0].star == 3, "9개 -> 별 3개")
-	s.shop[0] = dokkaebi
-	s.gold = 0
-	_check(not s.buy(0), "골드가 없으면 구매 불가")
-	# 보드가 꽉 차도 합성이 되면 살 수 있다
-	s = _new_state()
-	s.gold = 100
-	s.units.clear()
-	var others := [&"jujak", &"gumiho", &"cheongryong"]
-	for cell in 15:
-		s.units[cell] = UnitPiece.new(dokkaebi if cell < 2 else DataTables.units[others[cell % 3]], 1 if cell < 2 else 3)
-	s.shop[0] = dokkaebi
-	s.shop[1] = DataTables.units[&"haetae"]
-	_check(not s.buy(1), "꽉 찬 보드에는 새 기물 불가")
-	_check(s.buy(0) and s.units.size() == 14, "꽉 찬 보드에서 합성 구매")
-	# 새로고침 비용 3종
-	for mode: Array in [[RunConfig.Reroll.FIXED_1, 3], [RunConfig.Reroll.INCREASING, 6], [RunConfig.Reroll.FIXED_5, 15]]:
-		s = _new_state()
-		s.config.reroll = mode[0]
-		s.gold = 100
-		for i in 3:
-			s.reroll_shop()
-		_check(100 - s.gold == mode[1], "새로고침 비용 방식 %s" % mode[0])
-	s.level = 1
-	s.experience = 0
-	s.gold = 1000
-	while s.buy_exp():
-		pass
-	_check(s.level == DataTables.shop_odds.size(), "최대 레벨")
-	for odds in DataTables.shop_odds:
-		_check(odds.odds.reduce(func(a: int, b: int) -> int: return a + b) == 100, "상점 확률 합")
+## 적 하나를 원하는 자리에 세워 둔 전투
+func _new_battle(s: RunState) -> BattleManager:
+	var b := BattleManager.new()
+	b.setup(s)
+	s.begin_battle()
+	b.start()
+	b._spawns.clear()
+	return b
+
+
+func _add_enemy(b: BattleManager, distance: float, hp: float = 1000.0, boss: bool = false) -> EnemyUnit:
+	b._spawn({row = DataTables.enemies[&"fire_fox"], hp = hp, boss = boss})
+	var e := b.enemies.back() as EnemyUnit
+	e._lane = 0.0
+	e.distance = distance
+	e.step(0.0, 1.0)
+	return e
+
+
+func _test_track() -> void:
+	_check(is_equal_approx(TrackLayout.length, 40 * 48.0), "한 바퀴 40칸")
+	_check(TrackLayout.sample(0) == TrackLayout.to_point(Vector2(-1, 0)), "입구는 왼쪽 위")
+	_check(TrackLayout.sample(13 * 48.0) == TrackLayout.sample(33 * 48.0), "가운데 길은 두 번 지난다")
+	_check(TrackLayout.cells.size() == 30 and TrackLayout.get_grid(29) == Vector2(4, 7), "30칸 좌표")
+	_check(TrackLayout.get_neighbors(6).size() == 8 and TrackLayout.get_neighbors(12).all(func(c: int) -> bool: return c < 15), "인접 칸은 판을 넘지 않는다")
+	for d in range(0, 1920, 7):
+		_check(TrackLayout.get_cell_at(TrackLayout.sample(d)) == -1, "길과 칸이 겹치지 않는다")
+
+
+func _test_tables() -> void:
+	_check(DataTables.units.size() == 21, "기물 21종")
+	for id in DataTables.synergies:
+		var members := DataTables.units.values().filter(func(r: UnitRow) -> bool: return r.has_tag(id))
+		_check(members.size() * 3 >= DataTables.synergies[id].back().count, "%s 최고 단계를 채울 수 있다" % id)
+	for o in DataTables.shop_odds:
+		_check(o.odds[0] + o.odds[1] + o.odds[2] + o.odds[3] == 100, "등장 확률의 합 100")
+	for row: UnitRow in DataTables.units.values():
+		_check(ResourceLoader.exists("res://Resources/VFX/PixelFX/%s.png" % row.fx), "%s 이펙트" % row.name)
+
+
+func _test_shop() -> void:
+	var s := RunState.new(&"ACT1", 3)
+	s.begin_prep()
+	_check(s.coins == 8 and s.hp == 100, "시작 엽전 2 + 지급 6")
+	s.shop[0] = _unit(&"jangseung")
+	_check(s.buy(0) and s.coins == 7 and s.units.size() == 1 and not s.can_buy(0), "구매")
+	_check(s.reroll_shop() and s.coins == 6, "새로고침 1엽전")
+	_check(s.buy_exp() and s.level == 2 and s.coins == 2 and s.experience == 0, "레벨업")
+	s.sell(s.units.keys()[0])
+	_check(s.coins == 3, "1성 판매는 가격 그대로")
+	_check(UnitPiece.new(_unit(&"baekho"), 2).get_sell_price() == 9 and UnitPiece.new(_unit(&"baekho"), 3).get_sell_price() == 18, "2성·3성 판매 가격")
+	# 가득 찬 보드에서는 바로 합성되는 것만
+	var full := {}
+	for i in 30:
+		full[i] = [&"hwarang", 3]
+	full[4] = [&"jangseung", 1]
+	s = _new_state(full)
+	s.coins = 50
+	s.shop[0] = _unit(&"jangseung")
+	s.shop[1] = _unit(&"bulgae")
+	_check(s.can_buy(0) and not s.can_buy(1), "가득 찬 보드의 구매 조건")
+	_check(s.buy(0) and s.units.size() == 30 and s.units[4].star == 2, "가득 찬 보드에서 바로 합성")
+
+
+func _test_merge() -> void:
+	var s := _new_state({20: [&"jangseung", 1]})
+	s.receive(_unit(&"jangseung"), 1)
+	_check(s.units.size() == 1 and s.units[20].star == 2, "2개 합성은 먼저 놓인 자리")
+	s.receive(_unit(&"jangseung"), 1)
+	s.receive(_unit(&"jangseung"), 1)
+	_check(s.units.size() == 1 and s.units[20].star == 3, "1성 4개 = 3성")
+	s.receive(_unit(&"jangseung"), 1)
+	_check(s.units.size() == 2, "3성은 더 합쳐지지 않는다")
+	s = _new_state({0: [&"dokkaebibul", 1]})
+	var coins := s.coins
+	s.receive(_unit(&"dokkaebibul"), 1)
+	_check(s.coins == coins + 1, "도깨비불 환급 1")
+	s.receive(_unit(&"dokkaebibul"), 2)
+	_check(s.coins == coins + 6, "도깨비불 3성 5엽전, 환급은 전투마다 1번")
+
+
+func _test_synergy() -> void:
+	var s := _new_state({0: [&"bulgae", 3], 1: [&"bulgae", 2], 2: [&"samjogo", 2]})
+	_check(s.counts[&"화"] == 5 and s.counts[&"저승"] == 3 and s.counts[&"무당"] == 2, "별만큼 세고 같은 기물은 3까지")
+	_check(s.tiers[&"화"] == 1 and s.get_stats(0).effects.has(&"화") and s.get_stats(0).effects.has(&"저승"), "3단계")
+	s = _new_state({0: [&"mulgwisin", 3], 14: [&"gumiho", 3], 5: [&"jangseung", 1]})
+	_check(is_equal_approx(s.get_stats(0).atk_pct, 120.0) and s.get_stats(5).atk_pct == 0.0, "도사 6은 도사만")
+	s = _new_state({0: [&"pungmul", 3], 1: [&"jangseung", 1], 14: [&"hwarang", 1]})
+	_check(s.get_stats(1).atk_pct == 5.0 and s.get_stats(14).atk_pct == 0.0 and s.get_stats(0).aps_pct == 0.0, "무당 3은 인접 8칸")
+	s.past_battles = 4
+	_check(s.get_stats(0).atk_pct == 8.0, "목 3: 지난 전투마다 +2%")
+
+
+func _test_top_tier() -> void:
+	var s := _new_state({0: [&"bulgae", 3], 1: [&"samjogo", 3], 2: [&"dokkaebibul", 2], 14: [&"jangseung", 1]})
+	_check(s.tiers[&"화"] == 2 and s.chosen.is_empty(), "화 8은 6단계")
+	var raised: Array = []
+	s.tier_raised.connect(func(tag: StringName, tier: int) -> void: raised.append([tag, tier]))
+	s.receive(_unit(&"dokkaebibul"), 1)
+	_check(s.tiers[&"화"] == 3 and s.chosen == [&"화"] and raised.has([&"화", 3]), "화 9는 빈자리가 있으면 바로 켜진다")
+	_check(s.get_stats(14).effects.has(&"화"), "9단계는 아군 전체")
+	_check(s.toggle_top(&"화") and s.tiers[&"화"] == 2, "끄면 한 단계 아래")
+	s.toggle_top(&"화")
+	s.in_battle = true
+	_check(not s.toggle_top(&"화"), "전투 중에는 못 바꾼다")
+	s = _new_state({0: [&"bulgae", 3], 1: [&"samjogo", 3], 2: [&"jujak", 3], 3: [&"mulgwisin", 3], 4: [&"gumiho", 3], 5: [&"hwarang", 3], 6: [&"jumong", 3]})
+	_check(s.chosen.size() == 2, "최고 단계는 2개까지")
+	var left := [&"화", &"도사", &"신궁"].filter(func(t: StringName) -> bool: return not s.chosen.has(t))
+	_check(left.size() == 1 and s.tiers[left[0]] == DataTables.get_top_tier(left[0]) - 1 and not s.toggle_top(left[0]), "세 번째는 못 켠다")
 
 
 func _test_tiles() -> void:
+	var s := RunState.new(&"ACT1", 11)
+	s.begin_prep()
+	_check(s.yang.size() == 2 and s.yin.size() == 2 and not s.yang.any(func(c: int) -> bool: return s.yin.has(c)), "양 2 음 2")
+	s.treasures.append(&"brush")
+	s.begin_prep()
+	_check(s.yang.size() == 3, "묵은 붓")
+	s = _new_state({6: [&"hwarang", 1], 7: [&"bari", 1], 20: [&"hyeonmu", 1], 1: [&"jujak", 1]})
+	s.yang.assign([6])
+	_check(s.get_stats(6).atk_pct == 30.0 and s.get_stats(6).aps_pct == 30.0, "양 칸과 화랑")
+	s.yang.assign([1])
+	_check(s.get_stats(1).targets == 3, "주작은 양 칸에서 3갈래")
+	s.yang.clear()
+	s.yin.assign([6, 20])
+	_check(s.get_stats(6).atk_pct == -7.5 and s.get_stats(6).energy_mult == 1.5, "음 칸과 바리공주")
+	_check(s.get_stats(20).atk_pct == 0.0 and s.get_stats(20).energy_mult == 2.0, "현무는 음 칸 감소 없음")
+	s.units[7] = UnitPiece.new(_unit(&"hwangryong"))
+	_check(s.get_stats(6).atk_pct == 30.0 and s.get_stats(6).is_yang, "황룡 옆 음 칸은 양 효과도")
+	s.yang.assign([6])
+	s.yin.clear()
+	s.units.erase(7)
+	s.gaze.assign([6])
+	_check(s.get_stats(6).atk_pct == -15.0, "눈빛은 양 칸도 음으로 바꾼다")
+
+
+func _test_hp() -> void:
 	var s := _new_state()
-	s.tiles = {3: DataTables.tiles[TileRow.GOLD_ID], 5: DataTables.tiles[&"AMP"]}
-	s.gold = 10
-	for i in 3:
-		_check(s.reroll_tiles(), "명당 새로고침")
-		_check(s.tiles.size() == 2 and s.tiles.has(3) and s.tiles[3].is_gold(), "황금 타일은 남는다")
-		_check(s.tiles.values().filter(func(t: TileRow) -> bool: return t.is_gold()).size() == 1, "새로고침으로 황금 타일이 나오지 않는다")
-	_check(not s.reroll_tiles() and s.gold == 10, "명당 재배치는 무료, 전투당 3회")
-	# 황금 타일 확률 실측
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 1
-	for battles: int in [5, 15]:
-		var hit_runs := 0
-		var total := 0
-		var trials := 20000
-		for i in trials:
-			var roller := TileRoller.new()
-			var found := 0
-			for n in battles * TileRoller.TILES_PER_BATTLE:
-				found += int(roller._roll_gold(rng))
-			total += found
-			hit_runs += int(found > 0)
-		print("황금 타일 · %d전투: 한 번 이상 %.1f%%, 평균 %.2f회" % [battles, 100.0 * hit_runs / trials, float(total) / trials])
-
-
-func _test_synergy_and_stats() -> void:
-	var s := _new_state()
-	s.tiles.clear()
-	s.units = {0: UnitPiece.new(DataTables.units[&"dokkaebi"]), 14: UnitPiece.new(DataTables.units[&"dokkaebi"])}
-	_check(s.get_synergy(&"WAVE_GOLD") == 0, "같은 기물은 시너지 1로 센다")
-	s.units[1] = UnitPiece.new(DataTables.units[&"lantern_dokkaebi"])
-	_check(s.get_synergy(&"WAVE_GOLD") == 1, "도깨비 2 시너지")
-	_check(s.get_stats(0).atk == 14 and s.get_stats(14).atk == 12, "인접 버프는 옆 칸에만 (12 -> 14)")
-	s.tiles = {0: DataTables.tiles[TileRow.GOLD_ID]}
-	_check(s.get_stats(0).atk == 26 and s.get_stats(0).aps == 150, "황금 타일 +100%와 버프 +20%는 더한다")
-	s.tiles = {6: DataTables.tiles[&"AMP"]}
-	_check(s.get_stats(0).range_units == 26 and s.get_stats(14).range_units == 22, "증폭 타일은 인접 칸까지")
-
-
-func _test_snapshot() -> void:
-	var s := _new_state()
-	s.gold = 50
-	s.shop[0] = DataTables.units[&"dokkaebi"]
-	s.buy(0)
-	var snap := s.make_snapshot()
-	var cell: int = s.units.keys()[0]
-	s.sell(cell)
-	s.reroll_shop()
-	s.restore_snapshot(snap)
-	_check(s.gold == 49 and s.units.has(cell) and s.shop[0] == null, "전투 재시작 복원")
+	var base := {won = false, overrun = false, left = 7, total = 20, boss_alive = false, time = 120.0, peak = 7}
+	_check(s.end_battle(base) == 6 and s.hp == 94, "비율 피해는 올림 (7/20 x 15 = 5.25)")
+	_check(s.experience == 2, "전투 경험치 +2")
+	_check(s.end_battle(base.merged({boss_alive = true}, true)) == 20, "보스 생존 20")
+	_check(s.end_battle(base.merged({overrun = true}, true)) == 15, "100마리 최대 피해")
+	_check(s.end_battle(base.merged({won = true}, true)) == 0, "승리는 피해 없음")
 
 
 func _test_enemy() -> void:
-	var enemy := EnemyUnit.new()
-	add_child(enemy)
-	var changgwi := DataTables.enemies[&"changgwi"]
-	enemy.setup(changgwi, 100, TrackLayout.new(), 0.0)
-	_check(enemy.hp == 170 and enemy.take_damage(10, 0) == 4, "피해 = 공격력 - 방어력")
-	enemy.apply_def_down(4)
-	_check(enemy.take_damage(10, 0) == 8 and enemy.take_damage(10, 99) == 10, "방깎은 0 밑으로 내려가지 않는다")
-	enemy.apply_cc(&"STUN", 0, 1.0)
-	enemy.step(0.5, 0)
-	_check(enemy.distance == 0.0, "기절")
-	enemy.free()
+	var b := _new_battle(_new_state({0: [&"jangseung", 1]}))
+	var e := _add_enemy(b, 100.0)
+	e.step(1.0, 1.0)
+	_check(is_equal_approx(e.distance, 148.0), "초당 1칸")
+	e.apply_slow(20.0, 3.0)
+	e.apply_slow(10.0, 9.0)
+	e.step(1.0, 1.0)
+	_check(is_equal_approx(e.distance, 148.0 + 48.0 * 0.8), "가장 큰 느려짐 하나만")
+	_check(e.apply_hold(&"STUN", 1.0) and not e.apply_hold(&"ROOT", 1.0), "5초 동안 다시 안 걸린다")
+	var at := e.distance
+	e.step(0.5, 1.0)
+	_check(e.distance == at, "기절하면 멈춘다")
+	e.apply_burn(10.0, 3.0)
+	var burned := 0.0
+	for i in 200:
+		burned += e.step(1.0 / 30.0, 1.0)
+	_check(absf(burned - 100.0) < 0.1, "화상은 3초에 걸쳐 최대 체력의 10%% (%.1f)" % burned)
+	var boss := _add_enemy(b, 100.0, 1000.0, true)
+	_check(not boss.apply_hold(&"STUN", 1.0), "보스는 멈추지 않는다")
+	boss.knock_back(1.0)
+	_check(boss.distance == 100.0, "보스는 밀리지 않는다")
+	boss.apply_burn(10.0, 3.0)
+	burned = 0.0
+	for i in 200:
+		burned += boss.step(1.0 / 30.0, 1.0)
+	_check(absf(burned - 12.5) < 0.1, "보스 화상은 8분의 1")
+	b.free()
 
 
-## 공격할 수 없는 상태로 적을 계속 쌓으면 100마리에서 진다.
-func _test_limit() -> void:
+func _test_battle() -> void:
+	# 아무도 못 때리면 2분 뒤 패배
+	var s := _new_state({7: [&"jangseung", 1]})  # 한가운데 칸: 사거리 1로는 길에 닿지 않는다
+	var b := BattleManager.new()
+	b.setup(s)
+	var box: Array[Dictionary] = []
+	b.finished.connect(func(r: Dictionary) -> void: box.append(r))
+	s.begin_battle()
+	b.start()
+	for i in 4000:
+		if box.is_empty():
+			b.step(1.0 / 30.0)
+	_check(box.size() == 1 and not box[0].won and absf(box[0].time - 120.0) < 0.1 and box[0].left == 20 and box[0].peak == 20, "2분 제한과 남은 적")
+	# 센 기물이면 다 잡는 순간 끝나고, 처치 보상 2엽전
+	s = _new_state({0: [&"cheongryong", 3], 2: [&"jujak", 3], 10: [&"baekho", 3]})
+	b.setup(s)
+	box.clear()
+	s.begin_battle()
+	b.start()
+	var coins := s.coins
+	for i in 4000:
+		if box.is_empty():
+			b.step(1.0 / 30.0)
+	_check(box[0].won and box[0].time < 75.0 and s.coins == coins + 2, "전멸 승리와 처치 보상 (%.0f초, +%d)" % [box[0].time, s.coins - coins])
+	# 100마리
+	b.setup(s)
+	b.start()
+	for i in 100:
+		_add_enemy(b, 700.0 + i, 1e9)
+	box.clear()
+	b.step(0.03)
+	_check(box.size() == 1 and box[0].overrun, "100마리 즉시 패배")
+	b.free()
+
+
+## 기물 하나로 스킬을 한 번 쓰고 전투를 돌려준다.
+func _cast(id: StringName, star: int, distances: Array, boss: bool = false) -> BattleManager:
+	var b := _new_battle(_new_state({0: [id, star]}))
+	for d: float in distances:
+		_add_enemy(b, d, 10000.0, boss)
+	_check(SkillCaster.cast(b, 0, b.state.units[0]), "%s 스킬 사용" % id)
+	return b
+
+
+func _lost(b: BattleManager) -> Array:
+	return b.enemies.map(func(e: EnemyUnit) -> float: return snappedf(e.max_hp - e.hp, 0.1))
+
+
+func _test_skills() -> void:
+	var near := [40.0, 50.0, 60.0, 70.0]  # 0번 칸 바로 위의 길
+	var b := _cast(&"jangseung", 1, near)
+	_check(_lost(b) == [0.0, 19.5, 19.5, 19.5] and b.enemies[3].distance == 46.0 and b.enemies[3].is_weakened(), "장승: 앞선 3명, 밀침, 약화 %s" % [_lost(b)])
+	b.free()
+	b = _cast(&"hwarang", 1, near)
+	_check(_lost(b) == [0.0, 0.0, 0.0, 27.0], "화랑 3발")
+	b.free()
+	b = _cast(&"mulgwisin", 1, near)
+	b._step_zones(0.03)
+	_check(_lost(b).filter(func(v: float) -> bool: return v == 16.5).size() == 3, "물귀신 웅덩이는 3명까지")
+	b.free()
+	b = _cast(&"bulgae", 1, [50.0])
+	b.enemies[0].hp = 5000.0
+	SkillCaster.cast(b, 0, b.state.units[0])
+	_check(is_equal_approx(b.enemies[0].hp, 5000.0 - 12 * 3.5 * 1.5), "불개: 체력 절반 이하에 1.5배")
+	b.free()
+	b = _cast(&"cheongryong", 1, near + [80.0])
+	_check(_lost(b).filter(func(v: float) -> bool: return v == 175.0).size() == 4, "청룡: 여의주 1 + 3명")
+	b.free()
+	b = _cast(&"hyeonmu", 3, near)
+	_check(_lost(b).max() == 70 * 5 * 8.0 and _lost(b).count(70 * 5 * 4.0) == 3, "현무 3성: 주변 3명 절반")
+	b.free()
+	b = _cast(&"jujak", 1, near)
+	b._step_zones(0.03)
+	_check(is_equal_approx(_lost(b).max(), 42 * (2.5 + 0.25)), "주작: 불화살과 불장판")
+	b.free()
+	b = _cast(&"hwangryong", 3, [1900.0, 40.0, 336.0])
+	_check(_lost(b)[2] > 0.0, "황룡 3성: 십자 방향 끝까지")
+	b.free()
+	b = _cast(&"gumiho", 3, near)
+	_check(_lost(b).filter(func(v: float) -> bool: return v > 0.0).size() == 3 and is_equal_approx(_lost(b).max(), 34 * 5 * 1.2 * 2.2 * 2), "구미호 3성: 구슬 2개")
+	b.free()
+	# 21종 모두 1성·3성으로 오류 없이 도는지
+	for row: UnitRow in DataTables.units.values():
+		for star in [1, 3]:
+			b = _cast(row.id, star, near, true)
+			for i in 200:
+				if b.is_running:
+					b.step(1.0 / 30.0)
+			b.free()
+
+
+func _test_passives() -> void:
+	var s := _new_state({0: [&"gamtu", 1], 1: [&"dokkaebiwang", 1], 14: [&"jangseung", 1], 2: [&"baekho", 1]})
+	var b := _new_battle(s)
+	var coins := s.coins
+	s.move(0, 5)
+	_check(s.coins == coins + 1 and s.units[5].energy == 40.0, "감투 도깨비 첫 이동 1엽전, 기운 +40")
+	s.move(5, 0)
+	_check(s.coins == coins + 1 and s.units[0].energy == 40.0, "두 번째 이동은 엽전도 기운도 없다")
+	s.move(14, 2)
+	_check(s.units[14].row.id == &"baekho" and s.units[14].energy == 40.0, "자리를 바꾼 백호도 옮긴 것으로 친다")
+	s.receive(_unit(&"jangseung"), 1)
+	_check(s.units[1].energy == 80.0 and s.coins == coins + 2, "도깨비왕: 전투 중 합성")
+	b.free()
+	s = _new_state({0: [&"gangrim", 3], 5: [&"bulgae", 3]})
+	b = _new_battle(s)
+	var e := _add_enemy(b, 50.0, 1000.0)
+	e.hp = 200.0 + 22 * 5
+	b.hit(0, s.units[0], e, 1.0, false)
+	_check(e.is_dead and s.units[0].exec_count == 1 and s.units[0].atk_bonus == 2.0, "강림도령 3성 처형 20% (15 + 5)")
+	b.free()
+	s = _new_state({0: [&"pungmul", 3], 1: [&"jangseung", 1]})
+	b = _new_battle(s)
+	_add_enemy(b, 900.0, 1e9)
+	SkillCaster.cast(b, 0, s.units[0])
+	_check(s.units[1].get_haste() == 20.0 and s.units[0].get_haste() == 0.0, "풍물패는 인접 아군만")
+	for i in 100:
+		b._step_timers(0, s.units[0], 1.0 / 30.0)
+		b._step_timers(1, s.units[1], 1.0 / 30.0)
+	_check(s.units[1].energy == 20.0 and s.units[1].get_haste() == 0.0, "꽹과리가 끝나면 기운 +20")
+	b.free()
+
+
+func _test_events() -> void:
 	var s := _new_state()
-	var battle := BattleManager.new()
-	battle.set_process(false)
-	add_child(battle)
-	battle.setup(s)
-	var result := {}
-	battle.finished.connect(func(won: bool) -> void: result.won = won)
-	while not result.has("won") or result.won:
-		if not battle.is_running:
-			if result.has("won"):
-				s.finish_battle()
-				result.clear()
-			battle.start()
-		battle.step(1.0 / 30.0)
-	_check(battle.enemies.size() == RunState.ENEMY_LIMIT, "100마리에서 패배 (실제 %d)" % battle.enemies.size())
-	battle.clear()
-	battle.free()
+	s.coins = 2
+	_check(not s.can_choose(&"bet", 0), "내기는 3엽전부터")
+	s.choose_event(&"shaman", 0)
+	var piece: UnitPiece = s.units.values()[0]
+	_check(s.hp == 90 and piece.star == 2 and piece.row.grade == 2, "떠돌이 무당")
+	s.choose_event(&"shrine", 0)
+	_check(s.coins == 6, "무너진 사당 4엽전")
+	s.roll_treasures()
+	_check(s.treasure_offers.size() == 3, "보물 3개")
+	s.treasure_offers.append(&"ribbon")
+	_check(s.buy_treasure(&"ribbon", &"금") and s.counts[&"금"] >= 1 and s.coins == 2 and s.treasure_offers.is_empty(), "오방색 띠는 1개까지")
 
 
-## smart: 새로고침·레벨업·판매·명당까지 쓰는 봇 / 아니면 상점에 보이는 대로만 사는 봇
-func _autoplay(runs: int, board: RunConfig.Board, smart: bool) -> void:
-	var config := RunConfig.new()
-	config.board = board
-	var wins := 0
-	var lost_at := {}
-	var peak: Array[int] = [0, 0, 0, 0, 0]
-	var seconds := 0.0
-	for run in runs:
-		seed(run + 1)
-		var s := RunState.new(config, run + 1)
-		var battle := BattleManager.new()
-		battle.set_process(false)
-		add_child(battle)
-		battle.setup(s)
-		var result := {}
-		battle.finished.connect(func(won: bool) -> void: result.won = won)
-		while true:
-			_bot_prepare(s, smart)
-			battle.start()
-			result.clear()
-			var top := 0
-			while battle.is_running:
-				battle.step(1.0 / 30.0)
-				seconds += 1.0 / 30.0
-				top = maxi(top, battle.enemies.size())
-			peak[s.battle - 1] = maxi(peak[s.battle - 1], top)
-			if not result.won:
-				lost_at[s.battle] = lost_at.get(s.battle, 0) + 1
-				break
-			if s.battle == DataTables.get_battle_count():
-				wins += 1
-				break
-			s.finish_battle()
-		battle.clear()
-		battle.free()
-	print("자동 플레이 · 보드 %d개 · %s: 승률 %d%%, 패배한 전투 %s, 전투별 최대 적 수 %s, 판당 교전 %d초" % [board + 1, "잘하는 봇" if smart else "대충 하는 봇", 100 * wins / runs, lost_at, peak, seconds / runs])
+func _test_trial() -> void:
+	var s := RunState.new(&"TRIAL", 5)
+	s.begin_prep()
+	_check(s.counts[&"화"] == 8 and s.counts[&"저승"] == 7 and s.coins == 40 and s.level == 6, "후반 체험 시작 상태")
+	s.receive(_unit(&"dokkaebibul"), 1)
+	_check(s.tiers[&"화"] == 3, "도깨비불 하나로 화 9")
+	s.receive(_unit(&"amhaeng"), 1)
+	s.receive(_unit(&"gangrim"), 1)
+	_check(s.tiers[&"저승"] == 3, "저승 9")
 
 
-func _bot_prepare(s: RunState, smart: bool) -> void:
-	for guard in 60:
-		var bought := true
-		while bought:
-			bought = false
-			var best := -1
-			for i in s.shop.size():
-				if s.can_buy(i) and (best < 0 or _want(s, s.shop[i]) > _want(s, s.shop[best])):
-					best = i
-			if best >= 0 and (not smart or _want(s, s.shop[best]) > 0 or s.units.size() < 8):
-				bought = s.buy(best)
-		if not smart:
-			break
-		if s.gold >= 8 and s.level < 2 + s.battle and s.buy_exp():
-			continue
-		if s.gold < 2 or not s.reroll_shop():
-			break
-	if not smart:
-		return
-	# 가장 센 딜러를 명당에
-	for tile_cell in s.tiles:
-		if s.tiles[tile_cell].id == &"GROW":
-			continue
-		var best_cell := -1
-		for cell in s.units:
-			if s.units[cell].row.role == &"DEAL" and (best_cell < 0 or s.units[cell].get_atk() * s.units[cell].row.aps > s.units[best_cell].get_atk() * s.units[best_cell].row.aps):
-				best_cell = cell
-		if best_cell >= 0 and not s.tiles.has(best_cell):
-			s.move(best_cell, tile_cell)
+func _test_log() -> void:
+	var bot := Bot.new(&"ACT1", &"tags", 3)
+	bot.play()
+	bot.state.log.ending = "시험"
+	var text := bot.state.log.to_text()
+	_check(text.contains("전투 1") and text.contains("1막 보스") and text.contains("산 기물"), "기록 내용")
+	if OS.has_environment("SHOW_LOG"):
+		print(text)
 
 
-func _want(s: RunState, row: UnitRow) -> int:
-	var same := s.units.values().filter(func(p: UnitPiece) -> bool: return p.row == row and p.star < 3).size()
-	return same * 3 + (row.grade - 1) * 2 + (1 if row.role == &"DEAL" else 0) - (3 if s.level >= 4 and row.grade == 1 and same == 0 else 0)
+func _simulate(runs: int, mode: StringName, plan: StringName) -> void:
+	var by_battle: Dictionary = {}
+	var hp := 0.0
+	var tops := 0
+	for i in runs:
+		var r := Bot.new(mode, plan, i + 1).play()
+		hp += r.hp
+		for tag: StringName in r.tiers:
+			tops += int(r.tiers[tag] == DataTables.get_top_tier(tag))
+		for x: Dictionary in r.results:
+			var row: Dictionary = by_battle.get_or_add(x.number, {n = 0, won = 0, time = 0.0, peak = 0, left = 0.0})
+			row.n += 1
+			row.won += int(x.won)
+			row.time += x.time
+			row.left += x.left
+			row.peak = maxi(row.peak, x.peak)
+	print("[%s %s] %d판 · 남은 생명력 평균 %.0f · 켜진 최고 단계 평균 %.1f" % [mode, plan, runs, hp / runs, float(tops) / runs])
+	for number: int in by_battle:
+		var row: Dictionary = by_battle[number]
+		print("  %s: 승률 %d%% · 평균 %.0f초 · 남은 적 평균 %.1f · 최대로 쌓인 적 %d" % [DataTables.battles[number].name, row.won * 100 / row.n, row.time / row.n, row.left / row.n, row.peak])
