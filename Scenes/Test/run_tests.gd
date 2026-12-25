@@ -466,6 +466,20 @@ func _test_treasures() -> void:
 		s.roll_offers(&"BOSS")
 		passed = s.offers.map(func(o: Dictionary) -> StringName: return o.id)
 		_check(s.offers.all(func(o: Dictionary) -> bool: return DataTables.treasures[o.id].grade >= 2), "보스 보상은 희귀 이상")
+	# 남은 보물이 3개 미만이면 거른 것도 다시 나온다 (배치가 없어 증표도 없는 상태)
+	var few := RunState.new(&"ACT1", 7)
+	few.treasures.assign(DataTables.treasures.keys().filter(func(id: StringName) -> bool: return not [&"token", &"purse", &"map", &"brush", &"flute", &"club"].has(id)))
+	for count in [5, 4, 3]:
+		few._passed.assign([&"purse", &"map", &"brush"])
+		few.roll_offers(&"SHOP")
+		_check(few.offers.size() == 3, "거른 것을 빼고 3개 미만이면 거르기를 풀어 3개를 채운다 (남은 보물 %d)" % count)
+		few.treasures.append([&"flute", &"club", &"map"][5 - count])
+	few._passed.assign([&"purse"])
+	few.treasures.assign(few.treasures.filter(func(id: StringName) -> bool: return not [&"map", &"flute"].has(id)))
+	for i in 20:
+		few._passed.assign([&"purse"])
+		few.roll_offers(&"SHOP")
+		_check(few.offers.all(func(o: Dictionary) -> bool: return o.id != &"purse"), "딱 3개가 남으면 거른 것은 나오지 않는다")
 	s.segment = 3
 	s._token_seen = false
 	s.roll_offers(&"BATTLE")

@@ -632,8 +632,12 @@ func roll_offers(source: StringName) -> void:
 	var tag := _pick_token_tag()
 	if source == &"BATTLE" and not _token_seen and get_battle().number == DataTables.config_int(&"TokenBattle") and tag != &"":
 		offers.append({id = &"token", tag = tag})
-	while offers.size() < DataTables.config_int(&"TreasureChoices"):
-		var odds: Array = DataTables.treasure_odds[source]
+	var choices := DataTables.config_int(&"TreasureChoices")
+	var odds: Array = DataTables.treasure_odds[source]
+	# 거른 것을 빼고 남은 보물이 한 번에 보여 줄 수보다 적으면 거르기를 하지 않는다
+	if _get_treasure_pool([2, 3] if odds[0] == 0 else [1, 2, 3], tag != &"").size() < choices:
+		_passed.clear()
+	while offers.size() < choices:
 		var id := _pick_treasure(_roll_grade(odds), tag != &"", odds[0] == 0)
 		if id == &"":
 			break
@@ -644,16 +648,21 @@ func roll_offers(source: StringName) -> void:
 	_update()
 
 
-## 그 등급에서 아직 없고 바로 전에 거르지도 않은 보물. 모자라면 다른 등급, 그래도 없으면 거른 것도 다시 낸다.
+## 그 등급들에서 지금 나올 수 있는 보물: 아직 없고, 바로 전에 거르지 않은 것. 증표는 켤 태그가 있으면 늘 들어간다.
+func _get_treasure_pool(grades: Array, allow_token: bool) -> Array:
+	return DataTables.treasures.keys().filter(func(id: StringName) -> bool:
+		if not grades.has(DataTables.treasures[id].grade):
+			return false
+		return allow_token if id == &"token" else not treasures.has(id) and not _passed.has(id))
+
+
+## 그 등급의 보물 하나. 다 나왔으면 다른 등급에서 찾는다.
 func _pick_treasure(grade: int, allow_token: bool, no_common: bool) -> StringName:
-	for avoid: Array[StringName] in [_passed, [] as Array[StringName]]:
-		for g: int in [grade, 2, 3] if no_common else [grade, 2, 1, 3]:
-			var pool := DataTables.treasures.keys().filter(func(id: StringName) -> bool:
-				if DataTables.treasures[id].grade != g or offers.any(func(o: Dictionary) -> bool: return o.id == id):
-					return false
-				return allow_token if id == &"token" else not treasures.has(id) and not avoid.has(id))
-			if not pool.is_empty():
-				return pool[rng.randi_range(0, pool.size() - 1)]
+	for g: int in [grade, 2, 3] if no_common else [grade, 2, 1, 3]:
+		var pool := _get_treasure_pool([g], allow_token).filter(func(id: StringName) -> bool:
+			return not offers.any(func(o: Dictionary) -> bool: return o.id == id))
+		if not pool.is_empty():
+			return pool[rng.randi_range(0, pool.size() - 1)]
 	return &""
 
 
