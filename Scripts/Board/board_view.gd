@@ -73,7 +73,7 @@ func refresh() -> void:
 			_unit_layer.add_child(views[cell])
 		views[cell].setup(state.units[cell])
 		views[cell].aura = Color.TRANSPARENT if TrackLayout.is_bench(cell) else aura
-		views[cell].scale = Vector2.ONE * (UnitView.BENCH_SCALE if TrackLayout.is_bench(cell) else 1.0)
+		views[cell].scale = Vector2.ONE * UnitView.VIEW_SCALE
 		views[cell].has_twin = state.has_twin(state.units[cell])
 		if not (is_dragging and cell == _press_cell):
 			views[cell].position = TrackLayout.cells[cell]
@@ -143,7 +143,6 @@ func _input(event: InputEvent) -> void:
 		if not is_dragging and at.distance_to(_press_at) > DRAG_THRESHOLD:
 			is_dragging = true
 			views[_press_cell].z_index = 5
-			views[_press_cell].scale = Vector2.ONE
 			select(-1)
 			drag_changed.emit(_press_cell)
 		if is_dragging:
@@ -207,10 +206,12 @@ func cancel_drag() -> void:
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, TrackLayout.SIZE), TRACK_COLOR)
-	for d in range(64, int(TrackLayout.length), 96):
+	for d in range(int(TrackLayout.CELL * 1.5), int(TrackLayout.length - TrackLayout.CELL), int(TrackLayout.CELL * 1.5)):
 		var at := TrackLayout.sample(d)
 		var dir := TrackLayout.get_direction(d)
 		draw_polyline([at - dir * 4 + dir.orthogonal() * 7, at + dir * 4, at - dir * 4 - dir.orthogonal() * 7], TRACK_EDGE, 2.0)
+	# 입구와 출구 사이는 놓을 수 없는 빈자리
+	draw_rect(Rect2(Vector2(1, 6) * TrackLayout.CELL, Vector2(3, 1) * TrackLayout.CELL), Color("#13161d"))
 	for cell in TrackLayout.SLOT_COUNT:
 		var rect := TrackLayout.get_rect(cell)
 		if TrackLayout.is_bench(cell):
@@ -231,11 +232,11 @@ func _draw() -> void:
 
 
 func _draw_gate(distance: float, text: String, color: Color) -> void:
-	var rect := Rect2(TrackLayout.sample(distance) - Vector2.ONE * 32, Vector2.ONE * 64)
+	var rect := Rect2(TrackLayout.sample(distance) - Vector2.ONE * TrackLayout.CELL / 2, Vector2.ONE * TrackLayout.CELL)
 	draw_rect(rect, Color(color, 0.28))
 	draw_rect(rect.grow(-1), color, false, 2.0)
-	draw_string_outline(UiStyle.get_font(), rect.position + Vector2(0, 58), text, HORIZONTAL_ALIGNMENT_CENTER, 64, 12, 4, UnitShape.INK)
-	draw_string(UiStyle.get_font(), rect.position + Vector2(0, 58), text, HORIZONTAL_ALIGNMENT_CENTER, 64, 12, color.lightened(0.5))
+	draw_string_outline(UiStyle.get_font(), rect.position + Vector2(0, TrackLayout.CELL - 6), text, HORIZONTAL_ALIGNMENT_CENTER, TrackLayout.CELL, 12, 4, UnitShape.INK)
+	draw_string(UiStyle.get_font(), rect.position + Vector2(0, TrackLayout.CELL - 6), text, HORIZONTAL_ALIGNMENT_CENTER, TrackLayout.CELL, 12, color.lightened(0.5))
 
 
 ## 양: 금색 테두리와 네 귀퉁이의 햇살. 기물이 놓여도 귀퉁이가 보인다.
@@ -243,7 +244,7 @@ func _draw_yang(ci: CanvasItem, rect: Rect2, fill: float) -> void:
 	ci.draw_rect(rect.grow(-1), Color(YANG, fill))
 	ci.draw_rect(rect.grow(-2), YANG, false, 2.0)
 	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
-		var at := rect.get_center() + corner * 24.0
+		var at := rect.get_center() + corner * 20.0
 		ci.draw_circle(at, 2.5, Color("#fff6cc"))
 		for i in 8:
 			var dir := Vector2.from_angle(TAU * i / 8.0)
@@ -255,7 +256,7 @@ func _draw_yin(ci: CanvasItem, rect: Rect2, fill: float) -> void:
 	ci.draw_rect(rect.grow(-1), Color(Color("#141a52"), fill + 0.35))
 	ci.draw_rect(rect.grow(-2), Color("#7c8cff"), false, 2.0)
 	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
-		var at := rect.get_center() + corner * 24.0
+		var at := rect.get_center() + corner * 20.0
 		ci.draw_circle(at, 4.0, Color("#c4ccff"))
 		ci.draw_circle(at + Vector2(2.0, -1.0), 3.4, Color("#1c2260"))
 

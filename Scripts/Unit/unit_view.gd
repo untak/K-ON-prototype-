@@ -8,8 +8,8 @@ const RADIUS := 18.0
 const BODY := Vector2(0, -4)
 const RING_Y := 15.0
 const BAR := Rect2(-20, 26, 40, 2)
-## 대기석은 칸이 작아서 줄여 그린다
-const BENCH_SCALE := 0.84
+## 아래 치수는 64픽셀 칸 기준이고, 실제 칸 크기에 맞춰 줄여 그린다
+const VIEW_SCALE := TrackLayout.CELL / 64.0
 
 var piece: UnitPiece
 ## 5단계가 켜졌을 때 발밑에 도는 색 (없으면 투명)

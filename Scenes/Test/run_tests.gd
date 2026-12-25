@@ -66,12 +66,12 @@ func _add_enemy(b: BattleManager, distance: float, hp: float = 1000.0, boss: boo
 
 
 func _test_track() -> void:
-	_check(is_equal_approx(TrackLayout.length, 14 * 64.0), "길이 14칸")
-	_check(TrackLayout.sample(0) == TrackLayout.to_point(Vector2(-1, 5)) and TrackLayout.sample(TrackLayout.length) == TrackLayout.to_point(Vector2(3, 5)), "입구와 출구")
+	_check(is_equal_approx(TrackLayout.length, 16 * TrackLayout.CELL), "길이 16칸")
+	_check(TrackLayout.sample(0) == TrackLayout.to_point(Vector2(-1, 6)) and TrackLayout.sample(TrackLayout.length) == TrackLayout.to_point(Vector2(3, 6)), "입구와 출구")
 	_check(TrackLayout.get_direction(0) == Vector2.UP and TrackLayout.get_direction(400) == Vector2.RIGHT and TrackLayout.get_direction(TrackLayout.length) == Vector2.DOWN, "위 -> 오른쪽 -> 아래")
-	var expected := [6, 9, 6, 7, 9, 7, 4, 6, 4, 3, 5, 3, 2, 3, 2]
+	var expected := [7, 9, 7, 7, 9, 7, 5, 6, 5, 4, 6, 4, 3, 5, 3]
 	for i in 15:
-		_check(absi(TrackLayout.get_coverage(i, 2) - expected[i]) <= 1, "사거리 2칸이 닿는 길: %d번 칸 %d (기획 %d)" % [i, TrackLayout.get_coverage(i, 2), expected[i]])
+		_check(TrackLayout.get_coverage(i, 2) == expected[i], "사거리 2칸이 닿는 길: %d번 칸 %d (기획 %d)" % [i, TrackLayout.get_coverage(i, 2), expected[i]])
 		_check(TrackLayout.can_reach_track(i, 1) == (i % 3 != 1 or i == 1), "사거리 1칸은 가운데 줄 y 2~5에서 닿지 않는다")
 	_check(TrackLayout.get_neighbors(4).size() == 8 and TrackLayout.get_neighbors(0).size() == 3 and TrackLayout.get_neighbors(16).is_empty(), "인접 8칸")
 	for d in range(0, int(TrackLayout.length), 7):
@@ -232,18 +232,18 @@ func _test_enemy() -> void:
 	var b := _new_battle(_new_state({0: [&"jangseung", 1]}))
 	var e := _add_enemy(b, 100.0)
 	e.step(1.0, 1.0)
-	_check(is_equal_approx(e.distance, 164.0), "초당 1칸")
+	_check(is_equal_approx(e.distance, 100.0 + TrackLayout.CELL), "초당 1칸")
 	e.apply_slow(20.0, 3.0)
 	e.apply_slow(10.0, 9.0)
 	e.step(1.0, 1.0)
-	_check(is_equal_approx(e.distance, 164.0 + 64.0 * 0.8), "가장 큰 느려짐 하나만")
+	_check(is_equal_approx(e.distance, 100.0 + TrackLayout.CELL * 1.8), "가장 큰 느려짐 하나만")
 	_check(e.apply_hold(&"STUN", 1.0) and not e.apply_hold(&"ROOT", 1.0), "5초 동안 다시 안 걸린다")
 	var at := e.distance
 	e.step(0.5, 1.0)
 	_check(e.distance == at, "기절하면 멈춘다")
 	e.knock_back(0.5)
 	e.knock_back(0.5)
-	_check(e.distance == at - 32.0, "밀침은 2초에 한 번")
+	_check(e.distance == at - TrackLayout.CELL / 2, "밀침은 2초에 한 번")
 	e.apply_burn(10.0, 3.0)
 	var burned := 0.0
 	for i in 200:
@@ -367,7 +367,7 @@ func _lost(b: BattleManager) -> Array:
 func _test_skills() -> void:
 	var near := [250.0, 260.0, 270.0, 280.0]  # 0번 칸 바로 왼쪽 길
 	var b := _cast(&"jangseung", 1, near)
-	_check(_lost(b) == [0.0, 19.5, 19.5, 19.5] and b.enemies[3].distance == 248.0 and b.enemies[3].is_weakened(), "장승: 앞선 3명, 밀침, 약화 %s" % [_lost(b)])
+	_check(_lost(b) == [0.0, 19.5, 19.5, 19.5] and is_equal_approx(b.enemies[3].distance, 280.0 - TrackLayout.CELL / 2) and b.enemies[3].is_weakened(), "장승: 앞선 3명, 밀침, 약화 %s" % [_lost(b)])
 	b.free()
 	b = _cast(&"geotaji", 3, near)
 	_check(is_equal_approx(_lost(b)[3], 9 * 5 * 3 * 1.3 * 2), "거타지 3성: 여우에게 1.3배, 2발")

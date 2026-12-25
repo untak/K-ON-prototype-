@@ -1,11 +1,12 @@
 class_name TrackLayout
 extends RefCounted
 
-## 문(門)자 길과 배치 15칸, 대기석 3칸의 좌표 계산 (정적 함수만). 원점은 전장의 왼쪽 위, 한 칸 64픽셀, 가로 5칸 x 세로 6칸.
+## 문(門)자 길과 배치 15칸, 대기석 3칸의 좌표 계산 (정적 함수만). 원점은 전장의 왼쪽 위, 한 칸 55픽셀, 가로 5칸 x 세로 7칸.
+## 맨 아랫줄은 입구와 출구만 있고 그 사이에는 놓을 수 없다.
 ## 칸 번호 0~14는 배치 칸, 15~17은 대기석이다.
 
-const CELL := 64.0
-const SIZE := Vector2(5, 6) * CELL
+const CELL := 55.0
+const SIZE := Vector2(5, 7) * CELL
 const COLS := 3
 const ROWS := 5
 const CELL_COUNT := COLS * ROWS
@@ -13,7 +14,7 @@ const BENCH_COUNT := 3
 const SLOT_COUNT := CELL_COUNT + BENCH_COUNT
 const BENCH_SIZE := 54.0
 ## 기획서의 꼭짓점 (왼쪽 길이 x = -1). 왼쪽 아래 입구에서 오른쪽 아래 출구까지.
-const CORNERS: Array[Vector2] = [Vector2(-1, 5), Vector2(-1, 0), Vector2(3, 0), Vector2(3, 5)]
+const CORNERS: Array[Vector2] = [Vector2(-1, 6), Vector2(-1, 0), Vector2(3, 0), Vector2(3, 6)]
 
 static var cells: PackedVector2Array
 static var path: PackedVector2Array
@@ -29,7 +30,7 @@ static func _static_init() -> void:
 	for i in CELL_COUNT:
 		cells.append(to_point(get_grid(i)))
 	for i in BENCH_COUNT:
-		cells.append(Vector2(14 + i * 58, SIZE.y + 32))
+		cells.append(Vector2(-8 + i * 58, 416))
 	for corner in CORNERS:
 		path.append(to_point(corner))
 	_starts.append(0.0)

@@ -11,7 +11,7 @@
 script = ExtResource("1")
 
 [node name="Board" type="Node2D" parent="."]
-position = Vector2(20, 104)
+position = Vector2(42, 104)
 script = ExtResource("2")
 
 [node name="Battle" type="Node2D" parent="Board"]
