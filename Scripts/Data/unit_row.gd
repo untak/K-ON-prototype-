@@ -35,7 +35,7 @@ static func from_csv(r: Dictionary) -> UnitRow:
 	u.grade = int(r.Grade)
 	u.element = r.Element
 	u.job = r.Job
-	u.atk = float(r.Atk)
+	u.atk = float(r.AtkSA) * DataTables.config(&"SA")
 	u.aps = float(r.Aps)
 	u.range_cells = int(r.Range)
 	u.targets = int(r.Targets)
@@ -43,9 +43,9 @@ static func from_csv(r: Dictionary) -> UnitRow:
 	u.skill = r.Skill
 	u.fx = r.Fx
 	u.fx_scale = float(r.FxScale)
-	u.desc = r.Desc
-	u.passive_desc = r.Passive
-	u.star3_desc = r.Star3Desc
+	u.desc = DataTables.fill_coins(r.Desc)
+	u.passive_desc = DataTables.fill_coins(r.Passive)
+	u.star3_desc = DataTables.fill_coins(r.Star3Desc)
 	_parse(r.Params, u._params)
 	u._params_star3 = u._params.duplicate()
 	_parse(r.Star3, u._params_star3)

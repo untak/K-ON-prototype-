@@ -1,5 +1,7 @@
 Key,Value,Desc
 SH,260,기준 체력(Standard Hp): 전투 1의 불여우 한 마리. 모든 적과 보스의 체력은 이 값의 몇 배로 정한다
+SA,10,기준 공격력(Standard Atk): 1성 일반 기물의 평균쯤. 기물 공격력은 이 값의 몇 배로 정한다
+SC,1,기준 엽전(Standard Coin): 일반 기물 하나의 값. 모든 엽전 수치는 이 값의 몇 배로 정한다
 MaxHp,100,플레이어 생명력
 BattleSeconds,120,전투 제한 시간(초)
 SpawnSeconds,60,일반 적이 나오는 시간(초)
@@ -8,9 +10,9 @@ EnemyLimit,100,이만큼 쌓이면 즉시 패배
 DragTimeScale,0.2,전투 중 기물을 끄는 동안의 속도(배)
 DragSlowSeconds,20,한 전투에서 느려질 수 있는 실제 시간 합계(초)
 ShopSize,5,상점 칸
-StartCoins,2,시작 엽전
-RerollCost,1,새로고침 비용
-ExpCost,4,레벨업 버튼 비용
+StartCoinsSC,2,시작 엽전(SC의 배수). 첫 지급과 합쳐 첫 상점에서 고를 여유를 준다
+RerollCostSC,1,새로고침 비용(SC의 배수). 일반 기물 하나와 맞바꾸는 값
+ExpCostSC,4,레벨업 버튼 비용(SC의 배수). 지금 전력을 포기하고 나중 확률을 산다
 ExpGain,4,레벨업 버튼 경험치
 ExpPerBattle,2,전투마다 얻는 경험치
 Star2Atk,2.2,2성 공격력(배)
@@ -31,11 +33,11 @@ HoldImmune,5,기절·속박·빙결에 다시 안 걸리는 시간(초)
 BossSlowPct,50,보스가 받는 느려짐(원래의 %)
 BossBurnPct,12.5,보스가 받는 화상(원래의 %)
 TopTierLimit,2,동시에 켜지는 최고 단계 수
-TreasureCost,4,보물 값
+TreasureCostSC,4,보물 값(SC의 배수). 영웅보다 비싸고 전설보다 싸다. 한 판 내내 쓰는 값
 TreasureChoices,3,보여 주는 보물 수
 GazeEvery,20,목야유광 눈빛 간격(초)
 GazeSeconds,8,눈빛으로 음 칸이 되는 시간(초)
 GazeCells,3,눈빛에 걸리는 칸 수
 TrialLevel,6,후반 체험 시작 레벨
-TrialCoins,40,후반 체험 시작 엽전
+TrialCoinsSC,40,후반 체험 시작 엽전(SC의 배수). 빠진 기물을 찾을 만큼 넉넉하게
 TrialPastBattles,10,후반 체험의 지난 전투 수(목 시너지)

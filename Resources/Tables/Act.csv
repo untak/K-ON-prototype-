@@ -1,4 +1,4 @@
-Act,Pay,KillRewards,MaxDamage,BossDamage
-1,6,2,15,20
-2,7,3,25,35
-3,8,4,35,35
+Act,PaySC,KillRewards,MaxDamage,BossDamage,Intent
+1,6,2,15,20,한 번에 일반 기물 여섯. 이것저것 사 보며 방향을 찾는다
+2,7,3,25,35,레벨업이나 새로고침에도 나눠 쓰기 시작한다
+3,8,4,35,35,비싼 기물로 빌드를 마무리한다

@@ -58,12 +58,12 @@ func _init(run_mode: StringName, seed_value: int = 0) -> void:
 	else:
 		rng.randomize()
 	hp = DataTables.config_int(&"MaxHp")
-	coins = DataTables.config_int(&"StartCoins")
+	coins = DataTables.config_coins(&"StartCoinsSC")
 	for tag in DataTables.get_all_tags():
 		counts[tag] = 0
 		tiers[tag] = 0
 	if mode == &"TRIAL":
-		coins = DataTables.config_int(&"TrialCoins")
+		coins = DataTables.config_coins(&"TrialCoinsSC")
 		level = DataTables.config_int(&"TrialLevel")
 		past_battles = DataTables.config_int(&"TrialPastBattles")
 		for t in DataTables.trial_units:
@@ -87,7 +87,7 @@ func begin_prep() -> void:
 	if mode != &"TRIAL" or segment > 0:
 		coins += DataTables.acts[get_battle().act].pay
 		if treasures.has(&"purse"):
-			coins += int(DataTables.treasures[&"purse"].value)
+			coins += DataTables.coins(DataTables.treasures[&"purse"].value)
 	_refund_used = false
 	_upgrade_used = false
 	_roll_tiles()
@@ -101,7 +101,7 @@ func begin_battle() -> void:
 		if treasures.has(&"bell"):
 			piece.energy = DataTables.treasures[&"bell"].value
 	if tiers[&"도깨비"] > 0:
-		coins += int(get_tier_info(&"도깨비").a)
+		coins += DataTables.coins(get_tier_info(&"도깨비").a)
 	_update()
 
 
@@ -167,7 +167,7 @@ func set_gaze(cells: Array[int]) -> void:
 #region 상점 · 엽전
 
 func reroll_shop() -> bool:
-	if not _pay(DataTables.config_int(&"RerollCost")):
+	if not _pay(DataTables.config_coins(&"RerollCostSC")):
 		return false
 	log.rerolls += 1
 	_fill_shop()
@@ -181,7 +181,7 @@ func get_exp_needed() -> int:
 
 
 func buy_exp() -> bool:
-	if get_exp_needed() == 0 or not _pay(DataTables.config_int(&"ExpCost")):
+	if get_exp_needed() == 0 or not _pay(DataTables.config_coins(&"ExpCostSC")):
 		return false
 	_gain_exp(DataTables.config_int(&"ExpGain"))
 	_update()
@@ -365,12 +365,14 @@ func _apply_merge_rewards(kept: UnitPiece) -> void:
 	var p := kept.get_params()
 	if p.has(&"MergeRefund") and not _refund_used:
 		_refund_used = true
-		coins += int(p[&"MergeRefund"])
-		notice.emit("%s 환급 +%d엽전" % [kept.row.name, p[&"MergeRefund"]])
+		var refund := DataTables.coins(p[&"MergeRefund"])
+		coins += refund
+		notice.emit("%s 환급 +%d엽전" % [kept.row.name, refund])
 	if p.has(&"StarCoins") and not _star_coins_used:
 		_star_coins_used = true
-		coins += int(p[&"StarCoins"])
-		notice.emit("%s 3성 +%d엽전" % [kept.row.name, p[&"StarCoins"]])
+		var reward := DataTables.coins(p[&"StarCoins"])
+		coins += reward
+		notice.emit("%s 3성 +%d엽전" % [kept.row.name, reward])
 	# 도깨비 6: 한 등급 높은 1성 기물이 따라온다
 	if tiers[&"도깨비"] >= 2 and not _upgrade_used and kept.row.grade < 4 and has_free_cell():
 		if rng.randf() * 100.0 < get_tier_info(&"도깨비").chance:
@@ -518,7 +520,7 @@ func roll_treasures() -> void:
 
 ## 오방색 띠는 tag에 고른 오행을 넘긴다.
 func buy_treasure(id: StringName, tag: StringName = &"") -> bool:
-	if not treasure_offers.has(id) or not _pay(DataTables.config_int(&"TreasureCost")):
+	if not treasure_offers.has(id) or not _pay(DataTables.config_coins(&"TreasureCostSC")):
 		return false
 	treasures.append(id)
 	treasure_offers.clear()

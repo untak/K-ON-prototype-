@@ -68,9 +68,9 @@ func get_star_mult() -> float:
 	return [1.0, DataTables.config(&"Star2Atk"), DataTables.config(&"Star3Atk")][star - 1]
 
 
-## 1성은 가격 그대로, 2성은 가격x2-1, 3성은 가격x4-2
+## 1성은 가격 그대로, 2성은 가격x2 - SC, 3성은 가격x4 - SCx2
 func get_sell_price() -> int:
-	return row.get_cost() * [1, 2, 4][star - 1] - [0, 1, 2][star - 1]
+	return row.get_cost() * [1, 2, 4][star - 1] - DataTables.coins([0, 1, 2][star - 1])
 
 
 func add_energy(amount: float) -> void:

@@ -73,9 +73,9 @@ func _prepare() -> void:
 		if pick >= 0:
 			state.buy(pick)
 			_merge_all()
-		elif state.level < 4 and state.coins >= 6 and plan == &"tags":
+		elif state.level < 4 and state.coins >= DataTables.coins(6) and plan == &"tags":
 			state.buy_exp()
-		elif state.coins < 1 or not state.reroll_shop():
+		elif state.coins < DataTables.coins(1) or not state.reroll_shop():
 			break
 	_put_on_tiles()
 

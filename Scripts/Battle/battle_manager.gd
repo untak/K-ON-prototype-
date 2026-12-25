@@ -149,11 +149,11 @@ func _remove_dead() -> void:
 		if fx != null:
 			fx.enemy_down(enemy)
 		Pools.release(enemy)
-		# 처치 보상: 전체의 1/n을 잡을 때마다 1엽전
+		# 처치 보상: 전체의 1/n을 잡을 때마다 SC만큼
 		var rewards: int = DataTables.acts[_info.act].kill_rewards
 		@warning_ignore("integer_division")
 		if kills * rewards / total > (kills - 1) * rewards / total:
-			state.add_coins(1)
+			state.add_coins(DataTables.coins(1))
 
 
 ## 목야유광의 눈빛: 주기마다 무작위 칸을 잠깐 음 칸으로 바꾼다.
@@ -330,9 +330,9 @@ func _on_unit_moved(piece: UnitPiece) -> void:
 	var p := piece.get_params()
 	piece.moves += 1
 	if piece.moves <= int(p.get(&"MoveCoins", 0.0)):
-		state.add_coins(1)
+		state.add_coins(DataTables.coins(1))
 		if fx != null:
-			state.notice.emit("%s 이동 +1엽전" % piece.row.name)
+			state.notice.emit("%s 이동 +%d엽전" % [piece.row.name, DataTables.coins(1)])
 	if p.has(&"MoveEnergy") and piece.move_cooldown <= 0.0:
 		piece.move_cooldown = p[&"MoveCooldown"]
 		piece.add_energy(p[&"MoveEnergy"])
@@ -349,7 +349,7 @@ func _on_unit_merged(_cell: int) -> void:
 		if p.has(&"MergeFill") and _king_coins < int(p[&"MergeCoinsMax"]):
 			_king_coins += 1
 			piece.energy = piece.row.max_energy
-			state.coins += 1
+			state.coins += DataTables.coins(1)
 
 #endregion
 

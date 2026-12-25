@@ -169,12 +169,12 @@ func refresh() -> void:
 		var mergeable := row != null and state.units.values().any(func(p: UnitPiece) -> bool: return p.row == row and p.star == 1)
 		_cards[i].show_unit(row, row != null and state.coins >= row.get_cost() and (state.has_free_cell() or mergeable), mergeable)
 	var need := state.get_exp_needed()
-	var cost := DataTables.config_int(&"ExpCost")
+	var cost := DataTables.config_coins(&"ExpCostSC")
 	_exp_button.text = "LV %d · 최대" % state.level if need == 0 else "LV %d   EXP %d/%d\n레벨업 %d엽전 (+%d)" % [state.level, state.experience, need, cost, DataTables.config_int(&"ExpGain")]
 	_exp_button.disabled = need == 0 or state.coins < cost
 	_coins.text = "%d 엽전" % state.coins
-	_reroll_button.text = "새로고침\n%d엽전" % DataTables.config_int(&"RerollCost")
-	_reroll_button.disabled = state.coins < DataTables.config_int(&"RerollCost")
+	_reroll_button.text = "새로고침\n%d엽전" % DataTables.config_coins(&"RerollCostSC")
+	_reroll_button.disabled = state.coins < DataTables.config_coins(&"RerollCostSC")
 	var is_treasure: bool = state.get_segment().kind == &"TREASURE"
 	_treasure_button.visible = is_treasure and not state.treasure_offers.is_empty()
 	_start_button.visible = not state.in_battle
@@ -366,7 +366,7 @@ func show_event(id: StringName, on_done: Callable) -> void:
 
 
 func show_treasures() -> void:
-	var cost := DataTables.config_int(&"TreasureCost")
+	var cost := DataTables.config_coins(&"TreasureCostSC")
 	popup.open("보물 상점")
 	popup.add_text("하나만 살 수 있다. 가진 엽전 %d" % state.coins, 11, UiStyle.TEXT_DIM)
 	for id in state.treasure_offers:
