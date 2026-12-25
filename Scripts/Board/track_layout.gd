@@ -98,3 +98,10 @@ static func get_cells_by_coverage(range_cells: int) -> Array[int]:
 		order.sort_custom(func(a: int, b: int) -> bool: return score[a] > score[b] or (score[a] == score[b] and a < b))
 		_coverage[range_cells] = order
 	return _coverage[range_cells]
+
+
+static func can_reach_track(cell: int, range_cells: int) -> bool:
+	for d in range(0, int(length), 8):
+		if sample(d).distance_to(cells[cell]) <= get_reach(range_cells):
+			return true
+	return false

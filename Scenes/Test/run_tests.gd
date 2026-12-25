@@ -91,7 +91,7 @@ func _test_shop() -> void:
 	s.sell(s.units.keys()[0])
 	_check(s.coins == 3, "1성 판매는 가격 그대로")
 	_check(UnitPiece.new(_unit(&"baekho"), 2).get_sell_price() == 9 and UnitPiece.new(_unit(&"baekho"), 3).get_sell_price() == 18, "2성·3성 판매 가격")
-	# 가득 찬 보드에서는 바로 합성되는 것만
+	# 가득 찬 보드에서는 같은 1성 위에 겹쳐서만 산다
 	var full := {}
 	for i in 30:
 		full[i] = [&"hwarang", 3]
@@ -100,24 +100,36 @@ func _test_shop() -> void:
 	s.coins = 50
 	s.shop[0] = _unit(&"jangseung")
 	s.shop[1] = _unit(&"bulgae")
-	_check(s.can_buy(0) and not s.can_buy(1), "가득 찬 보드의 구매 조건")
-	_check(s.buy(0) and s.units.size() == 30 and s.units[4].star == 2, "가득 찬 보드에서 바로 합성")
+	_check(not s.can_buy(0) and s.can_buy(0, 4) and not s.can_buy(1, 4) and not s.can_buy(0, 5), "가득 찬 보드의 구매 조건")
+	_check(s.buy(0, 4) and s.units.size() == 30 and s.units[4].star == 2, "1성 위에 놓아 사면서 합성")
+	# 칸을 정해 사기, 무작위로 사기
+	s = _new_state({3: [&"jangseung", 1]})
+	s.coins = 50
+	s.shop[0] = _unit(&"jangseung")
+	_check(s.buy(0, 17) and s.units[17].star == 1 and s.units[3].star == 1, "고른 칸에 놓고, 저절로 합성되지 않는다")
+	var spots := {}
+	for i in 40:
+		spots[s.find_free_cell(_unit(&"jangseung"))] = true
+	_check(spots.size() > 10 and not spots.has(3) and not spots.has(7), "짧게 누르면 무작위 빈칸 (길이 닿는 칸)")
 
 
 func _test_merge() -> void:
-	var s := _new_state({20: [&"jangseung", 1]})
-	s.receive(_unit(&"jangseung"), 1)
-	_check(s.units.size() == 1 and s.units[20].star == 2, "2개 합성은 먼저 놓인 자리")
-	s.receive(_unit(&"jangseung"), 1)
-	s.receive(_unit(&"jangseung"), 1)
-	_check(s.units.size() == 1 and s.units[20].star == 3, "1성 4개 = 3성")
-	s.receive(_unit(&"jangseung"), 1)
-	_check(s.units.size() == 2, "3성은 더 합쳐지지 않는다")
+	var s := _new_state({20: [&"jangseung", 1], 3: [&"jangseung", 1], 4: [&"jangseung", 2], 5: [&"jangseung", 3], 6: [&"jangseung", 3]})
+	s.units[20].energy = 30.0
+	s.move(20, 3)
+	_check(s.units.size() == 4 and s.units[3].star == 2 and s.units[3].energy == 30.0, "겹치면 놓은 칸에서 합성, 먼저 놓인 쪽의 기운을 잇는다")
+	s.move(3, 4)
+	_check(s.units.size() == 3 and s.units[4].star == 3, "2성 2개 = 3성")
+	s.move(5, 6)
+	_check(s.units.size() == 3 and s.units[5].star == 3, "3성끼리는 자리만 바꾼다")
+	s = _new_state({0: [&"jangseung", 1], 1: [&"jangseung", 2]})
+	s.move(0, 1)
+	_check(s.units[0].star == 2 and s.units[1].star == 1, "별이 다르면 자리 교환")
 	s = _new_state({0: [&"dokkaebibul", 1]})
 	var coins := s.coins
-	s.receive(_unit(&"dokkaebibul"), 1)
+	s.receive(_unit(&"dokkaebibul"), 1, 0)
 	_check(s.coins == coins + 1, "도깨비불 환급 1")
-	s.receive(_unit(&"dokkaebibul"), 2)
+	s.receive(_unit(&"dokkaebibul"), 2, 0)
 	_check(s.coins == coins + 6, "도깨비불 3성 5엽전, 환급은 전투마다 1번")
 
 
@@ -317,7 +329,7 @@ func _test_passives() -> void:
 	_check(s.coins == coins + 1 and s.units[0].energy == 40.0, "두 번째 이동은 엽전도 기운도 없다")
 	s.move(14, 2)
 	_check(s.units[14].row.id == &"baekho" and s.units[14].energy == 40.0, "자리를 바꾼 백호도 옮긴 것으로 친다")
-	s.receive(_unit(&"jangseung"), 1)
+	s.receive(_unit(&"jangseung"), 1, s.units.keys().filter(func(c: int) -> bool: return s.units[c].row.id == &"jangseung")[0])
 	_check(s.units[1].energy == 80.0 and s.coins == coins + 2, "도깨비왕: 전투 중 합성")
 	b.free()
 	s = _new_state({0: [&"gangrim", 3], 5: [&"bulgae", 3]})

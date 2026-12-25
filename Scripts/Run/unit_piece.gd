@@ -7,7 +7,7 @@ static var _next_order := 0
 
 var row: UnitRow
 var star: int = 1
-## 먼저 놓인 순서. 합성하면 숫자가 작은 쪽 자리에 남는다.
+## 먼저 놓인 순서. 합성하면 숫자가 작은 쪽의 기운과 강화가 남는다.
 var order: int
 
 var energy: float

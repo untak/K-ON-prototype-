@@ -129,6 +129,22 @@ func _test_input() -> void:
 	for i in 3:
 		await _tap(hud._cards[i].get_global_rect().get_center())
 	_check(s.units.size() == 3, "카드를 눌러 구매")
+	# 끌어서 원하는 칸에 사기, 같은 1성 위에 놓아 합성, 밖에 놓으면 취소
+	s.shop.assign([DataTables.units[&"bulgae"], DataTables.units[&"jangseung"], DataTables.units[&"hwarang"], null, null])
+	s.changed.emit()
+	var spot := range(30).filter(func(c: int) -> bool: return not s.units.has(c))[9] as int
+	await _drag(hud._cards[0].get_global_rect().get_center(), _cell(spot))
+	_check(s.units.size() == 4 and s.units.has(spot) and s.units[spot].row.id == &"bulgae" and s.shop[0] == null, "카드를 끌어 원하는 칸에 구매")
+	var first: int = s.units.keys()[0]
+	await _drag(hud._cards[1].get_global_rect().get_center(), _cell(first))
+	_check(s.units.size() == 4 and s.units[first].star == 2, "카드를 같은 1성 위에 놓아 합성")
+	var before_coins := s.coins
+	await _drag(hud._cards[2].get_global_rect().get_center(), Vector2(200, 700))
+	await _drag(hud._cards[2].get_global_rect().get_center(), _cell(first))
+	_check(s.units.size() == 4 and s.coins == before_coins and s.shop[2] != null and not main.board.is_dragging, "상점이나 다른 기물 위에 놓으면 취소")
+	var twin: int = s.units.keys()[1]
+	await _drag(_cell(twin), _cell(spot))
+	_check(s.units.size() == 3 and s.units[spot].star == 2, "보드에서 겹쳐 합성")
 	var cells: Array = s.units.keys()
 	var row: UnitRow = s.units[cells[0]].row
 	await _tap(_cell(cells[0]))
@@ -142,14 +158,14 @@ func _test_input() -> void:
 	await _drag(_cell(free), _cell(cells[1]))
 	_check(s.units[cells[1]].row == row and s.units[free].row == other, "끌어서 교환")
 	var coins := s.coins
-	await _drag(_cell(free), Vector2(180, 560))
+	await _drag(_cell(free), Vector2(180, 620))
 	_check(s.units.size() == 2 and s.coins > coins, "아래로 끌어 판매")
 	coins = s.coins
 	await _press("새로고침")
 	_check(s.coins == coins - 1, "새로고침")
 	await _press("레벨업")
 	_check(s.level == 2, "레벨업")
-	await _tap(Vector2(180, 38))
+	await _tap(Vector2(180, 46))
 	_check(hud.synergy.visible, "시너지 줄을 눌러 창 열기")
 	await _press("닫기")
 	# 전투 중 끌기: 전투 시간이 함께 느려진다
@@ -237,9 +253,13 @@ func _skip_battle() -> void:
 func _shoot_act1() -> void:
 	await _shot("a_title")
 	main.start_run(&"ACT1", 4)
-	_give([&"jangseung", &"hwarang", &"mulgwisin", &"bulgae"])
+	_give([&"jangseung", &"hwarang", &"mulgwisin", &"bulgae", &"hwarang"])
 	await _wait(0.5)
 	await _shot("a_prep")
+	var twins := main.state.units.keys().filter(func(c: int) -> bool: return main.state.units[c].row.id == &"hwarang")
+	await _drag(_cell(twins[0]), _cell(twins[1]) + Vector2(10, 10), false)
+	await _shot("a_merge")
+	await _send("up", _cell(twins[1]))
 	main.board.select(main.state.units.keys()[0])
 	await _wait(0.1)
 	await _shot("a_detail")
@@ -282,6 +302,10 @@ func _shoot_trial() -> void:
 	await _wait(0.1)
 	await _shot("t_synergy")
 	hud.synergy.hide()
+	hud.board.begin_buy_drag(3)
+	await _send("move", _cell(6))
+	await _shot("t_buydrag")
+	main.board.cancel_drag()
 	main.state.move(main.state.units.keys()[0], main.state.yang[0])
 	await _drag(_cell(main.state.units.keys()[2]), _cell(main.state.yin[0]), false)
 	await _shot("t_drag")

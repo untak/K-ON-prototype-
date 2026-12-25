@@ -185,36 +185,42 @@ func buy_exp() -> bool:
 	return true
 
 
-func can_buy(slot: int) -> bool:
+func has_free_cell() -> bool:
+	return units.size() < TrackLayout.CELL_COUNT
+
+
+## 살 수 있는가. cell을 주면 그 칸에 놓을 수 있는지도 본다 (빈칸이거나, 겹치면 합성되는 1성).
+func can_buy(slot: int, cell: int = -1) -> bool:
 	var row := shop[slot]
-	return row != null and coins >= row.get_cost() and can_receive(row, 1)
+	if row == null or coins < row.get_cost():
+		return false
+	if cell < 0:
+		return has_free_cell()
+	return not units.has(cell) or (units[cell].row == row and units[cell].star == 1)
 
 
-## 빈칸이 없으면 바로 합성되는 경우만 받을 수 있다.
-func can_receive(row: UnitRow, star: int) -> bool:
-	return units.size() < TrackLayout.CELL_COUNT or units.values().any(
-		func(p: UnitPiece) -> bool: return p.row == row and p.star == star and star < UnitRow.MAX_STAR)
-
-
-func buy(slot: int) -> bool:
-	if not can_buy(slot):
+## 기물을 사서 cell에 놓는다. 칸을 정하지 않으면 무작위 빈칸에 놓는다.
+func buy(slot: int, cell: int = -1) -> bool:
+	if not can_buy(slot, cell):
 		return false
 	var row := shop[slot]
 	coins -= row.get_cost()
 	shop[slot] = null
 	log.add_buy(row)
-	receive(row, 1)
+	receive(row, 1, cell)
 	return true
 
 
-## 기물을 받아 빈칸에 놓고 합성한다.
-func receive(row: UnitRow, star: int) -> void:
+## 기물을 받아 놓는다. 빈칸을 고르지 않으면 무작위이고, 같은 기물이 있는 칸이면 합성한다.
+func receive(row: UnitRow, star: int, cell: int = -1) -> void:
 	var piece := UnitPiece.new(row, star)
-	var cell := find_free_cell(row)
-	if cell >= 0:
+	if cell < 0:
+		cell = find_free_cell(row)
+	if units.has(cell):
+		_merge(piece, cell)
+	elif cell >= 0:
 		units[cell] = piece
 		unit_placed.emit(cell)
-	_merge(piece)
 	_update()
 
 
@@ -271,26 +277,35 @@ func pick_unit(grade: int) -> UnitRow:
 
 #region 배치 · 합성
 
-## 새 기물이 놓일 빈칸: 길이 사거리에 가장 많이 들어오는 칸. 음/양 칸은 플레이어가 고르도록 마지막에 쓴다.
+## 무작위 빈칸. 사거리가 길에 닿지 않는 칸은 다른 빈칸이 없을 때만 고른다.
 func find_free_cell(row: UnitRow) -> int:
-	var fallback := -1
-	for cell in TrackLayout.get_cells_by_coverage(row.range_cells):
-		if units.has(cell):
-			continue
-		if not yang.has(cell) and not yin.has(cell):
-			return cell
-		if fallback < 0:
-			fallback = cell
-	return fallback
+	var free := range(TrackLayout.CELL_COUNT).filter(func(c: int) -> bool: return not units.has(c))
+	var useful := free.filter(func(c: int) -> bool: return TrackLayout.can_reach_track(c, row.range_cells))
+	if useful.is_empty():
+		useful = free
+	return -1 if useful.is_empty() else useful[rng.randi_range(0, useful.size() - 1)]
 
 
-## 옮기거나, 다른 기물이 있으면 자리를 바꾼다.
+static func can_merge(a: UnitPiece, b: UnitPiece) -> bool:
+	return a != b and a.star < UnitRow.MAX_STAR and a.is_same(b)
+
+
+## 이 기물과 합성할 수 있는 짝이 보드에 있는가
+func has_twin(piece: UnitPiece) -> bool:
+	return units.values().any(func(p: UnitPiece) -> bool: return can_merge(p, piece))
+
+
+## 기물을 끌어 놓았을 때: 같은 기물·같은 별이면 합성, 다른 기물이면 자리 교환, 빈칸이면 이동.
 func move(from: int, to: int) -> void:
 	if from == to or not units.has(from):
 		return
 	var moving := units[from]
 	var other: UnitPiece = units.get(to)
 	units.erase(from)
+	if other != null and can_merge(moving, other):
+		_merge(moving, to)
+		_update()
+		return
 	units[to] = moving
 	if other != null:
 		units[from] = other
@@ -299,28 +314,14 @@ func move(from: int, to: int) -> void:
 	_update()
 
 
-## 같은 기물, 같은 별 2개를 하나로. 먼저 놓인 쪽이 남아서 별이 오른다.
-func _merge(piece: UnitPiece) -> void:
-	if piece.star >= UnitRow.MAX_STAR:
-		return
-	var twin_cell := -1
-	for cell in units:
-		if units[cell] != piece and units[cell].is_same(piece):
-			twin_cell = cell
-			break
-	if twin_cell < 0:
-		return
-	var piece_cell: int = units.find_key(piece) if units.values().has(piece) else -1
-	var keep_cell := twin_cell
-	if piece_cell >= 0:
-		keep_cell = twin_cell if units[twin_cell].order < piece.order else piece_cell
-		units.erase(piece_cell if keep_cell == twin_cell else twin_cell)
-	var kept := units[keep_cell]
+## piece를 cell의 기물과 합친다. 결과는 그 칸에 남고, 전투 중에 쌓은 기운과 강화는 먼저 놓인 쪽 것을 잇는다.
+func _merge(piece: UnitPiece, cell: int) -> void:
+	var kept := piece if piece.order < units[cell].order else units[cell]
+	units[cell] = kept
 	kept.star += 1
 	kept.orbs = maxi(kept.orbs, int(kept.get_params().get(&"OrbStart", 0.0)))
 	_apply_merge_rewards(kept)
-	unit_merged.emit(keep_cell)
-	_merge(kept)
+	unit_merged.emit(cell)
 
 
 func _apply_merge_rewards(kept: UnitPiece) -> void:
@@ -334,7 +335,7 @@ func _apply_merge_rewards(kept: UnitPiece) -> void:
 		coins += int(p[&"StarCoins"])
 		notice.emit("%s 3성 +%d엽전" % [kept.row.name, p[&"StarCoins"]])
 	# 도깨비 6: 한 등급 높은 1성 기물이 따라온다
-	if tiers[&"도깨비"] >= 2 and not _upgrade_used and kept.row.grade < 4 and units.size() < TrackLayout.CELL_COUNT:
+	if tiers[&"도깨비"] >= 2 and not _upgrade_used and kept.row.grade < 4 and has_free_cell():
 		if rng.randf() * 100.0 < get_tier_info(&"도깨비").chance:
 			_upgrade_used = true
 			var gift := pick_unit(kept.row.grade + 1)
@@ -501,9 +502,9 @@ func can_choose(event: StringName, choice: int) -> bool:
 		&"bet":
 			return coins >= cost
 		&"shaman":
-			return hp > cost and units.size() < TrackLayout.CELL_COUNT
+			return hp > cost and has_free_cell()
 		_:
-			return choice == 0 or units.size() < TrackLayout.CELL_COUNT
+			return choice == 0 or has_free_cell()
 
 
 ## 이벤트 선택을 적용하고 결과 문장을 돌려준다.

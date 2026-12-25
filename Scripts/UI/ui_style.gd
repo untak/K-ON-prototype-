@@ -1,7 +1,7 @@
 class_name UiStyle
 extends RefCounted
 
-## 다크톤 UI 공용 스타일 (정적 함수만). 크기는 기준 해상도 360x640 기준.
+## 다크톤 UI 공용 스타일 (정적 함수만). 크기는 기준 해상도 360x720 기준.
 
 const TEXT := Color("#f4ecd8")
 const TEXT_DIM := Color("#9aa0b0")

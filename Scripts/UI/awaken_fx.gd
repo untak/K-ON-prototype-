@@ -38,7 +38,7 @@ func _next() -> void:
 	_time = 0.0
 	show()
 	_fx.show()
-	_fx.position = Vector2(180, 262)
+	_fx.position = Vector2(180, 318)
 	_fx.setup(&"awaken", 2.0)
 	_fx.modulate = _color.lerp(Color.WHITE, 0.25)
 	GameSfx.awaken()
@@ -59,15 +59,15 @@ func _process(delta: float) -> void:
 func _draw() -> void:
 	var fade := clampf((SECONDS - _time) / 0.4, 0.0, 1.0)
 	draw_rect(Rect2(Vector2.ZERO, size), Color(_color, 0.75 * maxf(1.0 - _time / 0.22, 0.0)))
-	draw_rect(Rect2(0, 196, 360, 132), Color(0.03, 0.02, 0.05, 0.5 * fade))
+	draw_rect(Rect2(0, 252, 360, 132), Color(0.03, 0.02, 0.05, 0.5 * fade))
 	# 글자: 크게 나타나 0.16초에 제 크기로 내리꽂히고 살짝 흔들린다
 	var punch := clampf(_time / 0.16, 0.0, 1.0)
 	var font_size := int(lerpf(150.0, 74.0, 1.0 - (1.0 - punch) ** 3))
 	var shake := Vector2(sin(_time * 90.0), cos(_time * 77.0)) * 5.0 * maxf(1.0 - _time / 0.45, 0.0)
 	var font := UiStyle.get_font()
-	var at := Vector2(0, 256 + font_size * 0.36) + shake
+	var at := Vector2(0, 312 + font_size * 0.36) + shake
 	draw_string_outline(font, at, _title, HORIZONTAL_ALIGNMENT_CENTER, 360, font_size, 14, Color(UnitShape.INK, punch * fade))
 	draw_string(font, at, _title, HORIZONTAL_ALIGNMENT_CENTER, 360, font_size, Color(_color.lerp(Color.WHITE, 0.55), punch * fade))
 	if _time > 0.3:
-		draw_string_outline(font, Vector2(0, 316), _desc, HORIZONTAL_ALIGNMENT_CENTER, 360, 12, 5, Color(UnitShape.INK, fade))
-		draw_string(font, Vector2(0, 316), _desc, HORIZONTAL_ALIGNMENT_CENTER, 360, 12, Color(UiStyle.TEXT, fade))
+		draw_string_outline(font, Vector2(0, 372), _desc, HORIZONTAL_ALIGNMENT_CENTER, 360, 12, 5, Color(UnitShape.INK, fade))
+		draw_string(font, Vector2(0, 372), _desc, HORIZONTAL_ALIGNMENT_CENTER, 360, 12, Color(UiStyle.TEXT, fade))

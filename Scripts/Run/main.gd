@@ -31,6 +31,7 @@ func _ready() -> void:
 	board.is_sell_area = hud.is_sell_area
 	board.cell_selected.connect(hud.show_detail)
 	board.drag_changed.connect(hud.show_sell_zone)
+	board.buy_drag_changed.connect(hud.show_cancel_zone)
 	board.drag_moved.connect(func() -> void:
 		if battle.is_running:
 			state.log.battles.back().moves += 1)
@@ -43,16 +44,21 @@ func _ready() -> void:
 	show_title()
 
 
-## 모바일은 정수배로 확대한다. PC에서 2배 창이 화면에 안 들어가면 화면에 맞춰 줄인다.
+## 정수배로 확대한다. 정수배로는 화면이 많이 남는 폰(16:9 등)과 창이 다 안 들어가는 PC에서만 화면에 맞춘다.
 func _fit_window() -> void:
-	if OS.has_feature("mobile") or DisplayServer.get_name() == "headless":
+	if DisplayServer.get_name() == "headless":
 		return
 	var window := get_window()
+	if OS.has_feature("mobile"):
+		var fit := minf(window.size.x / 360.0, window.size.y / 720.0)
+		if floorf(fit) / fit < 0.85:
+			window.content_scale_stretch = Window.CONTENT_SCALE_STRETCH_FRACTIONAL
+		return
 	var room := DisplayServer.screen_get_usable_rect(window.current_screen).size.y - 60
 	if window.size.y > room:
 		window.content_scale_stretch = Window.CONTENT_SCALE_STRETCH_FRACTIONAL
 		@warning_ignore("integer_division")
-		window.size = Vector2i(room * 9 / 16, room)
+		window.size = Vector2i(room / 2, room)
 		window.move_to_center()
 
 
@@ -123,6 +129,7 @@ func _start_battle() -> void:
 
 func _on_battle_finished(result: Dictionary) -> void:
 	Engine.time_scale = 1.0
+	board.cancel_drag()
 	var is_final: bool = state.get_battle().is_final
 	var is_boss: bool = not state.get_battle().boss.is_empty()
 	var lost := state.end_battle(result)

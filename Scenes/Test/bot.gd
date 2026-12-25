@@ -72,11 +72,22 @@ func _prepare() -> void:
 		var pick := _pick_slot()
 		if pick >= 0:
 			state.buy(pick)
+			_merge_all()
 		elif state.level < 4 and state.coins >= 6 and plan == &"tags":
 			state.buy_exp()
 		elif state.coins < 1 or not state.reroll_shop():
 			break
 	_put_on_tiles()
+
+
+## 짝이 있는 기물을 모두 겹친다.
+func _merge_all() -> void:
+	for a: int in state.units.keys():
+		for b: int in state.units.keys():
+			if a != b and state.units.has(a) and state.units.has(b) and RunState.can_merge(state.units[a], state.units[b]):
+				state.move(a, b)
+				_merge_all()
+				return
 
 
 func _pick_slot() -> int:

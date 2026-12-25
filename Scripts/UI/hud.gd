@@ -1,15 +1,15 @@
 class_name Hud
 extends CanvasLayer
 
-## 화면 UI 전체 (기준 해상도 360x640). 위 48: 정보와 시너지 / 가운데 432: 전장 / 아래 160: 상점과 버튼.
+## 화면 UI 전체 (기준 해상도 360x720). 위 104: 정보와 시너지 / 가운데 432: 전장 / 아래 184: 상점과 버튼.
 ## 상태는 읽기만 하고, 게임 흐름에 관한 행동은 신호로 알린다.
 
 signal start_pressed
 signal speed_changed(speed: int)
 signal menu_pressed
 
-const BOTTOM_TOP := 480.0
-const BOTTOM := Rect2(6, BOTTOM_TOP + 2, 348, 156)
+const BOTTOM_TOP := 536.0
+const BOTTOM := Rect2(6, BOTTOM_TOP + 2, 348, 180)
 
 var state: RunState
 var battle: BattleManager
@@ -52,10 +52,10 @@ func _ready() -> void:
 	_build_top()
 	_build_bottom()
 	_build_detail()
-	UiStyle.place(synergy, Rect2(8, 52, 344, 100), self)
+	UiStyle.place(synergy, Rect2(8, 106, 344, 100), self)
 	synergy.hide()
 	_toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UiStyle.place(_toasts, Rect2(0, 332, 360, 40), self)
+	UiStyle.place(_toasts, Rect2(0, 388, 360, 40), self)
 	add_child(awaken)
 	add_child(popup)
 
@@ -98,36 +98,37 @@ func _build_top() -> void:
 			synergy.hide()
 		else:
 			synergy.open(tag))
-	UiStyle.place(_strip, Rect2(5, 27, 351, 21), _top)
+	UiStyle.place(_strip, Rect2(5, 28, 350, 73), _top)
 
 
 func _build_bottom() -> void:
 	_treasure_button = UiStyle.button("보물 고르기", UiStyle.PURPLE, 12, func() -> void: popup.show())
-	UiStyle.place(_treasure_button, Rect2(6, 483, 108, 25), _bottom)
+	UiStyle.place(_treasure_button, Rect2(6, 539, 108, 33), _bottom)
 	_start_button = UiStyle.button("", UiStyle.RED, 13, start_pressed.emit)
-	UiStyle.place(_start_button, Rect2(6, 483, 348, 25), _bottom)
+	UiStyle.place(_start_button, Rect2(6, 539, 348, 33), _bottom)
 	# 전투 중에는 그 자리에 '느려지기' 남은 시간을 보여 준다
 	_slow_bar.show_percentage = false
 	_slow_bar.max_value = DataTables.config(&"DragSlowSeconds")
 	_slow_bar.add_theme_stylebox_override(&"background", UiStyle.box(Color("#12141c"), UiStyle.LINE))
 	_slow_bar.add_theme_stylebox_override(&"fill", UiStyle.box(Color("#3a5a8a"), Color.TRANSPARENT, 0))
 	_slow_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UiStyle.place(_slow_bar, Rect2(6, 488, 348, 15), _bottom)
-	UiStyle.place(_slow_text, Rect2(6, 487, 348, 15), _bottom)
+	UiStyle.place(_slow_bar, Rect2(6, 547, 348, 17), _bottom)
+	UiStyle.place(_slow_text, Rect2(6, 547, 348, 17), _bottom)
 	var shop := HBoxContainer.new()
 	shop.add_theme_constant_override(&"separation", 3)
-	UiStyle.place(shop, Rect2(6, 511, 348, 86), _bottom)
+	UiStyle.place(shop, Rect2(6, 575, 348, 100), _bottom)
 	for i in DataTables.config_int(&"ShopSize"):
 		var card := ShopCard.new()
-		card.buy_pressed.connect(func() -> void: state.buy(i))
+		card.buy_pressed.connect(_buy_random.bind(i))
+		card.drag_started.connect(_drag_card.bind(i))
 		card.info_requested.connect(show_row)
 		shop.add_child(card)
 		_cards.append(card)
 	_exp_button = UiStyle.button("", UiStyle.BLUE, 11, func() -> void: state.buy_exp())
-	UiStyle.place(_exp_button, Rect2(6, 600, 128, 37), _bottom)
-	UiStyle.place(_coins, Rect2(136, 600, 88, 37), _bottom)
+	UiStyle.place(_exp_button, Rect2(6, 679, 128, 38), _bottom)
+	UiStyle.place(_coins, Rect2(136, 679, 88, 38), _bottom)
 	_reroll_button = UiStyle.button("", UiStyle.GREEN, 11, func() -> void: state.reroll_shop())
-	UiStyle.place(_reroll_button, Rect2(226, 600, 128, 37), _bottom)
+	UiStyle.place(_reroll_button, Rect2(226, 679, 128, 38), _bottom)
 	_sell_text.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_sell_zone.add_child(_sell_text)
 	_sell_zone.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -153,7 +154,7 @@ func _build_detail() -> void:
 	side.add_child(_detail_sell)
 	row.add_child(side)
 	_detail.add_child(row)
-	UiStyle.place(_detail, Rect2(6, 482, 348, 115), self)
+	UiStyle.place(_detail, Rect2(6, 538, 348, 137), self)
 	_detail.hide()
 
 #endregion
@@ -166,7 +167,7 @@ func refresh() -> void:
 	for i in _cards.size():
 		var row := state.shop[i]
 		var mergeable := row != null and state.units.values().any(func(p: UnitPiece) -> bool: return p.row == row and p.star == 1)
-		_cards[i].show_unit(row, row != null and state.can_buy(i), mergeable)
+		_cards[i].show_unit(row, row != null and state.coins >= row.get_cost() and (state.has_free_cell() or mergeable), mergeable)
 	var need := state.get_exp_needed()
 	var cost := DataTables.config_int(&"ExpCost")
 	_exp_button.text = "LV %d · 최대" % state.level if need == 0 else "LV %d   EXP %d/%d\n레벨업 %d엽전 (+%d)" % [state.level, state.experience, need, cost, DataTables.config_int(&"ExpGain")]
@@ -241,6 +242,28 @@ func show_sell_zone(cell: int) -> void:
 	_sell_zone.visible = cell >= 0
 	if cell >= 0:
 		_sell_text.text = "여기에 놓으면 판매\n+%d엽전" % state.units[cell].get_sell_price()
+
+
+func show_cancel_zone(active: bool) -> void:
+	_sell_zone.visible = active
+	_sell_text.text = "여기에 놓으면 취소"
+
+
+func _buy_random(slot: int) -> void:
+	if _check_coins(slot) and not state.buy(slot):
+		toast("빈칸이 없다. 같은 1성 위로 끌어 놓자")
+
+
+func _drag_card(slot: int) -> void:
+	if _check_coins(slot):
+		board.begin_buy_drag(slot)
+
+
+func _check_coins(slot: int) -> bool:
+	var row := state.shop[slot]
+	if row != null and state.coins < row.get_cost():
+		toast("엽전이 부족하다")
+	return row != null and state.coins >= row.get_cost()
 
 
 func is_sell_area(point: Vector2) -> bool:

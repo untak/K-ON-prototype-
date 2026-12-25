@@ -13,6 +13,9 @@ var piece: UnitPiece
 ## 9단계가 켜졌을 때 발밑에 도는 색 (없으면 투명)
 var aura := Color.TRANSPARENT
 
+## 합성할 짝이 보드에 있으면 초록 화살표를 띄운다
+var has_twin := false
+
 var _lunge := 0.0
 var _power := 1.0
 var _lunge_dir := Vector2.ZERO
@@ -52,6 +55,11 @@ func _draw() -> void:
 	var ratio := piece.energy / piece.row.max_energy
 	draw_rect(BAR.grow(1), UnitShape.INK)
 	draw_rect(Rect2(BAR.position, Vector2(BAR.size.x * ratio, BAR.size.y)), Color("#5ab4ff") if ratio < 1.0 else Color.WHITE)
+	if has_twin:
+		var tip := Vector2(17, -17 + sin(_time * 4.0) * 1.5)
+		var arrow := PackedVector2Array([tip, tip + Vector2(6, 7), tip + Vector2(2, 7), tip + Vector2(2, 12), tip + Vector2(-2, 12), tip + Vector2(-2, 7), tip + Vector2(-6, 7), tip])
+		draw_polyline(arrow, UnitShape.INK, 3.0)
+		draw_colored_polygon(arrow.slice(0, 7), BoardView.MERGE)
 	for i in piece.orbs:  # 청룡의 여의주
 		draw_circle(Vector2(-12 + i * 8, 11), 2.5, Color("#aef4ff"))
 

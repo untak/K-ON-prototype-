@@ -1,19 +1,22 @@
 class_name BoardView
 extends Node2D
 
-## 전장을 그리고, 기물 선택과 드래그(이동·교환·판매)를 받는다. 마우스와 터치가 같은 길로 들어온다
+## 전장을 그리고, 기물 선택과 드래그(이동·교환·합성·판매, 상점 카드의 구매 배치)를 받는다. 마우스와 터치가 같은 길로 들어온다
 ## (Godot이 첫 손가락 터치를 마우스 이벤트로 바꿔 준다). 원점은 전장의 왼쪽 위.
 
 signal cell_selected(cell: int)
 signal sell_requested(cell: int)
 signal drag_changed(cell: int)
 signal drag_moved
+## 상점 카드를 끄는 동안 true
+signal buy_drag_changed(active: bool)
 
 const GROUND_A := Color("#2b3342")
 const GROUND_B := Color("#262d3b")
 const TRACK_COLOR := Color("#4a443f")
 const TRACK_EDGE := Color("#6b6156")
 const YANG := Color("#ffd24a")
+const MERGE := Color("#7affb0")
 const YIN := Color("#4452b8")
 const DRAG_THRESHOLD := 6.0
 ## 끄는 기물을 손가락 위로 올려 가려지지 않게 한다
@@ -31,6 +34,9 @@ var _overlay: Node2D
 var _press_cell := -1
 var _press_at := Vector2.ZERO
 var _hover := -1
+## 상점에서 끌고 있는 카드와 그 모습
+var _buy_slot := -1
+var _ghost: UnitView
 
 
 func _ready() -> void:
@@ -41,7 +47,7 @@ func _ready() -> void:
 
 func setup(run_state: RunState) -> void:
 	state = run_state
-	_cancel_press()
+	cancel_drag()
 	selected = -1
 	for view: UnitView in views.values():
 		view.queue_free()
@@ -66,10 +72,13 @@ func refresh() -> void:
 			_unit_layer.add_child(views[cell])
 		views[cell].setup(state.units[cell])
 		views[cell].aura = aura
+		views[cell].has_twin = state.has_twin(state.units[cell])
 		if not (is_dragging and cell == _press_cell):
 			views[cell].position = TrackLayout.cells[cell]
 	if _press_cell >= 0 and not state.units.has(_press_cell):
-		_cancel_press()  # 들고 있던 기물이 합성으로 사라졌다
+		cancel_drag()  # 들고 있던 기물이 사라졌다
+	if _buy_slot >= 0 and state.shop[_buy_slot] != _ghost.piece.row:
+		cancel_drag()  # 끄는 사이에 상점이 바뀌었다
 	if selected >= 0 and not state.units.has(selected):
 		select(-1)
 	queue_redraw()
@@ -108,9 +117,24 @@ func _unhandled_input(event: InputEvent) -> void:
 		select(-1)
 
 
+## 상점 카드를 끌기 시작했다. 놓을 때까지 1성 기물을 손끝에 띄운다.
+func begin_buy_drag(slot: int) -> void:
+	cancel_drag()
+	select(-1)
+	_buy_slot = slot
+	_ghost = UnitView.new()
+	_ghost.setup(UnitPiece.new(state.shop[slot], 1))
+	_ghost.z_index = 5
+	_ghost.hide()  # 첫 움직임에서 제자리에 나타난다
+	_unit_layer.add_child(_ghost)
+	is_dragging = true
+	buy_drag_changed.emit(true)
+	_overlay.queue_redraw()
+
+
 ## 놓는 순간은 UI 위(판매 구역)일 수도 있어서 _input에서 먼저 받는다.
 func _input(event: InputEvent) -> void:
-	if _press_cell < 0:
+	if _press_cell < 0 and _buy_slot < 0:
 		return
 	if event is InputEventMouseMotion:
 		var at := _to_board(event)
@@ -121,33 +145,55 @@ func _input(event: InputEvent) -> void:
 			drag_changed.emit(_press_cell)
 		if is_dragging:
 			_hover = TrackLayout.get_cell_at(at)
-			views[_press_cell].position = at + DRAG_LIFT
+			var view := _ghost if _buy_slot >= 0 else views[_press_cell]
+			view.position = at + DRAG_LIFT
+			view.show()
 			_overlay.queue_redraw()
 	elif event is InputEventMouseButton and not event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var from := _press_cell
-		var was_dragging := is_dragging
-		_cancel_press()
-		if not was_dragging:
-			select(from if selected != from else -1)
-			return
-		get_viewport().set_input_as_handled()
 		var to := TrackLayout.get_cell_at(_to_board(event))
-		if is_sell_area.call(event.position):
-			sell_requested.emit(from)
-		elif to >= 0 and to != from:
-			drag_moved.emit()
-			state.move(from, to)
-		refresh()
+		if _buy_slot >= 0:
+			_drop_card(to)  # 카드 단추도 떼는 순간을 받아야 하므로 이벤트를 막지 않는다
+		else:
+			_drop_unit(to, is_sell_area.call(event.position))
 
 
-func _cancel_press() -> void:
+func _drop_card(to: int) -> void:
+	var slot := _buy_slot
+	cancel_drag()
+	if to >= 0 and not state.buy(slot, to):
+		state.notice.emit("빈칸이나 같은 1성 위에 놓아야 한다")
+
+
+func _drop_unit(to: int, is_sell: bool) -> void:
+	var from := _press_cell
+	var was_dragging := is_dragging
+	cancel_drag()
+	if not was_dragging:
+		select(from if selected != from else -1)
+		return
+	get_viewport().set_input_as_handled()
+	if is_sell:
+		sell_requested.emit(from)
+	elif to >= 0 and to != from:
+		drag_moved.emit()
+		state.move(from, to)
+	refresh()
+
+
+func cancel_drag() -> void:
 	if is_dragging and views.has(_press_cell):
 		views[_press_cell].z_index = 0
-	var was_dragging := is_dragging
+	var was_unit := is_dragging and _buy_slot < 0
+	var was_card := _buy_slot >= 0
 	_press_cell = -1
+	_buy_slot = -1
 	_hover = -1
 	is_dragging = false
-	if was_dragging:
+	if was_card:
+		_ghost.queue_free()
+		_ghost = null
+		buy_drag_changed.emit(false)
+	if was_unit:
 		drag_changed.emit(-1)
 	_overlay.queue_redraw()
 
@@ -200,25 +246,36 @@ func _draw_yin(ci: CanvasItem, rect: Rect2, fill: float) -> void:
 		ci.draw_circle(at + Vector2(2.0, -1.0), 3.4, Color("#1c2260"))
 
 
-## 사거리와, 끄는 동안의 음/양 칸 강조. 적과 기물 위에 그린다.
+## 사거리와, 끄는 동안의 음/양 칸·합성 짝 강조. 적과 기물 위에 그린다.
 func _draw_overlay() -> void:
 	if state == null:
 		return
-	var cell := _press_cell if is_dragging else selected
-	if cell < 0 or not state.units.has(cell):
+	var piece: UnitPiece = _ghost.piece if _buy_slot >= 0 else state.units.get(_press_cell if is_dragging else selected)
+	if piece == null:
 		return
-	var spot := cell
+	var spot := -1 if _buy_slot >= 0 else _press_cell if is_dragging else selected
 	if is_dragging:
 		for c in TrackLayout.CELL_COUNT:
-			if state.is_yin_cell(c) or state.is_yang_cell(c):
-				_overlay.draw_rect(_get_rect(c).grow(1), YANG if state.is_yang_cell(c) else Color("#9aa8ff"), false, 3.0)
-				_overlay.draw_string_outline(UiStyle.get_font(), _get_rect(c).position + Vector2(0, 44), "양 공격" if state.is_yang_cell(c) else "음 기운", HORIZONTAL_ALIGNMENT_CENTER, 48, 10, 4, UnitShape.INK)
-				_overlay.draw_string(UiStyle.get_font(), _get_rect(c).position + Vector2(0, 44), "양 공격" if state.is_yang_cell(c) else "음 기운", HORIZONTAL_ALIGNMENT_CENTER, 48, 10, YANG if state.is_yang_cell(c) else Color("#c4ccff"))
+			if state.units.has(c) and RunState.can_merge(state.units[c], piece):
+				_mark_cell(c, MERGE, "합성")
+			elif state.is_yang_cell(c):
+				_mark_cell(c, YANG, "양 공격")
+			elif state.is_yin_cell(c):
+				_mark_cell(c, Color("#9aa8ff"), "음 기운")
 		if _hover >= 0:
 			spot = _hover
 			_overlay.draw_rect(_get_rect(_hover).grow(-1), Color.WHITE, false, 2.0)
-	var reach := state.get_stats(cell).get_reach()
+	if spot < 0:
+		return
+	var reach := TrackLayout.get_reach(piece.row.range_cells) if _buy_slot >= 0 else state.get_stats(state.units.find_key(piece)).get_reach()
 	_overlay.draw_circle(TrackLayout.cells[spot], reach, Color(1, 1, 1, 0.07))
 	_overlay.draw_arc(TrackLayout.cells[spot], reach, 0.0, TAU, 64, Color(1, 1, 1, 0.75), 1.5)
+
+
+func _mark_cell(cell: int, color: Color, text: String) -> void:
+	var rect := _get_rect(cell)
+	_overlay.draw_rect(rect.grow(1), color, false, 3.0)
+	_overlay.draw_string_outline(UiStyle.get_font(), rect.position + Vector2(0, 44), text, HORIZONTAL_ALIGNMENT_CENTER, 48, 10, 4, UnitShape.INK)
+	_overlay.draw_string(UiStyle.get_font(), rect.position + Vector2(0, 44), text, HORIZONTAL_ALIGNMENT_CENTER, 48, 10, color.lightened(0.2))
 
 #endregion
