@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>K-ON 출구 방어 시험판</title>
+<meta name="claude:search" content="A Korean-themed pixel tower defense roguelite prototype played in the browser on a phone. Place units on a 15-cell board, buy from a shop, merge matching units, build tag synergies and pick treasures to stop three waves of enemies before they reach the exit. Portrait, touch or mouse, similar to auto battlers and random defense games.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+html, body { margin: 0; height: 100%; background: #13161d; color: #f4f6fa; overflow: hidden; overscroll-behavior: none; font: 16px/1.5 -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; }
+canvas { display: block; touch-action: none; outline: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#status { position: fixed; inset: 0; display: grid; place-content: center; gap: 12px; padding: 24px; text-align: center; background: #13161d; }
+#status h1 { margin: 0; color: #ffd21f; font-size: 36px; line-height: 1.1; }
+#status p { margin: 0; overflow-wrap: anywhere; }
+progress { width: 220px; height: 10px; accent-color: #ffd21f; }
+#record { position: fixed; inset: 0; display: flex; flex-direction: column; gap: 12px; padding: 16px; box-sizing: border-box; background: #13161d; }
+#record textarea { flex: 1; min-height: 0; padding: 12px; font: 16px/1.4 inherit; background: #1d212c; color: inherit; border: 1px solid #ffd21f; border-radius: 4px; resize: none; }
+#record button { min-height: 48px; font: inherit; color: #fff; background: #2f7d57; border: 0; border-radius: 4px; }
+#record #close { background: #2f568f; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0"></canvas>
+<div id="status" role="status"><h1>K-ON</h1><p id="message">불러오는 중 0%</p><progress id="bar" max="1" value="0"></progress></div>
+<div id="record" hidden>
+<textarea id="text" readonly aria-label="시험 기록"></textarea>
+<button id="copy">복사하기</button>
+<button id="close">닫기</button>
+</div>
+<script src="index.js"></script>
+<script>
+{
+	const $ = (id) => document.getElementById(id);
+	// 엔진 파일이 커서 두 조각으로 나눠 올린다. 불러올 때 이어 붙인다 (tools/web/build.sh)
+	const PARTS = ['engine-1.wasm', 'engine-2.wasm'];
+	const realFetch = window.fetch.bind(window);
+	window.fetch = (url, options) => {
+		if (!String(url.url || url).endsWith('index.wasm')) return realFetch(url, options);
+		let part = 0, reader = null;
+		return Promise.resolve(new Response(new ReadableStream({
+			async pull(out) {
+				for (;;) {
+					if (!reader) {
+						if (part === PARTS.length) return out.close();
+						const r = await realFetch(PARTS[part++]);
+						if (!r.ok) throw new Error('엔진 파일을 받지 못했다 (' + r.status + ')');
+						reader = r.body.getReader();
+					}
+					const { done, value } = await reader.read();
+					if (!done) return out.enqueue(value);
+					reader = null;
+				}
+			},
+		}), { headers: { 'Content-Type': 'application/wasm' } }));
+	};
+
+	// 사파리는 화면을 누른 순간에만 복사를 허락한다. 그래서 게임 밖의 진짜 단추로 복사한다.
+	window.showRecord = (text) => {
+		$('text').value = text;
+		$('copy').textContent = '복사하기';
+		$('record').hidden = false;
+	};
+	$('copy').addEventListener('click', async () => {
+		try {
+			await navigator.clipboard.writeText($('text').value);
+			$('copy').textContent = '복사했다';
+		} catch (e) {
+			$('text').focus();
+			$('text').setSelectionRange(0, $('text').value.length);
+			$('copy').textContent = document.execCommand('copy') ? '복사했다' : '글을 길게 눌러 복사하세요';
+		}
+	});
+	$('close').addEventListener('click', () => { $('record').hidden = true; $('canvas').focus(); });
+
+	const fail = (error) => {
+		console.error(error);
+		$('bar').hidden = true;
+		$('message').textContent = '시작하지 못했다: ' + (error.message || error);
+	};
+	const missing = Engine.getMissingFeatures({ threads: false });
+	if (missing.length) {
+		fail('이 브라우저에 없는 기능 ' + missing.join(', '));
+	} else {
+		new Engine({"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":11070940,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4}).startGame({
+			onProgress(now, total) {
+				if (total > 0) {
+					$('bar').value = now / total;
+					$('message').textContent = now < total ? '불러오는 중 ' + Math.floor(now / total * 100) + '%' : '게임을 여는 중';
+				}
+			},
+		}).then(() => { $('status').hidden = true; }, fail);
+	}
+}
+</script>
+</body>
+</html>
+
