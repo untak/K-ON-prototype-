@@ -20,7 +20,7 @@ var synergy := SynergyPanel.new()
 
 var _top := Control.new()
 var _bottom := Control.new()
-var _hp := UiStyle.label("", 13, Color("#ff8a7a"))
+var _hp := UiStyle.label("", 11, Color("#ff8a7a"))
 var _info := UiStyle.label("", 11, UiStyle.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 var _map := StageMap.new()
 var _strip := TagStrip.new()
@@ -193,7 +193,7 @@ func refresh() -> void:
 
 ## 매 프레임 불러도 되는 가벼운 부분
 func refresh_info(slow_left: float = 0.0) -> void:
-	_hp.text = "♥ %d" % state.hp
+	_hp.text = "생명 %d" % state.hp
 	if battle.is_running:
 		var seconds := ceili(maxf(battle.time_left, 0.0))
 		@warning_ignore("integer_division")
@@ -431,6 +431,9 @@ func show_record(on_title: Callable) -> void:
 			buttons.append(b)
 	var copy := popup.add_button("기록 복사", UiStyle.GREEN, Callable())
 	copy.pressed.connect(func() -> void:
+		if OS.has_feature("web"):
+			JavaScriptBridge.get_interface("window").showRecord(state.log.to_text())
+			return
 		DisplayServer.clipboard_set(state.log.to_text())
 		copy.text = "복사했다")
 	popup.add_button("처음 화면으로", UiStyle.BLUE, on_title)

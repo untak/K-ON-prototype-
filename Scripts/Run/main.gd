@@ -20,6 +20,8 @@ var _slow_used: float = 0.0
 
 func _ready() -> void:
 	_fit_window()
+	if OS.has_feature("web"):  # 주소창이 접히거나 화면을 돌리면 크기가 바뀐다
+		get_window().size_changed.connect(_fit_window)
 	add_child(bgm)
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	hud.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -49,10 +51,9 @@ func _fit_window() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	var window := get_window()
-	if OS.has_feature("mobile"):
+	if OS.has_feature("mobile") or OS.has_feature("web"):
 		var fit := minf(window.size.x / 360.0, window.size.y / 720.0)
-		if floorf(fit) / fit < 0.85:
-			window.content_scale_stretch = Window.CONTENT_SCALE_STRETCH_FRACTIONAL
+		window.content_scale_stretch = Window.CONTENT_SCALE_STRETCH_FRACTIONAL if floorf(fit) / fit < 0.85 else Window.CONTENT_SCALE_STRETCH_INTEGER
 		return
 	var room := DisplayServer.screen_get_usable_rect(window.current_screen).size.y - 60
 	if window.size.y > room:

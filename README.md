@@ -25,6 +25,12 @@ Godot에서 Android 익스포트 템플릿, SDK, 서명 키를 설정한 뒤 만
 godot --headless --path . --export-release Android build/k-on.apk
 ```
 
+## 웹 (아이폰 시험용)
+`build/web`에 만든다. 엔진 파일은 올리기 쉽게 두 조각으로 나눈다. 파일을 직접 열면 안 되고 웹 서버에 올려야 한다.
+```bash
+GODOT=godot tools/web/build.sh
+```
+
 ## 폴더
 | | |
 |---|---|

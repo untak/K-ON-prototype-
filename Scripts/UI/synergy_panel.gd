@@ -81,7 +81,7 @@ func refresh() -> void:
 	for i in tiers.size():
 		var on := state.tiers[selected] == i + 1
 		var scope := "아군 전체: " if RunState.is_for_all(selected, i + 1) else ""
-		text += "[color=#%s]%s%d  %s%s[/color]\n" % ["ffcf4a" if on else "9aa0b0", "▶ " if on else "", tiers[i].count, scope, tiers[i].desc]
+		text += "[color=#%s]%s%d  %s%s[/color]\n" % ["ffcf4a" if on else "9aa0b0", "→ " if on else "", tiers[i].count, scope, tiers[i].desc]
 	_detail.text = text.strip_edges()
 	var reached := state.is_top_reached(selected)
 	_toggle.disabled = not reached or state.in_battle or (not state.chosen.has(selected) and state.chosen.size() >= DataTables.config_int(&"TopTierLimit"))
