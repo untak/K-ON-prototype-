@@ -28,7 +28,7 @@ godot --headless --path . --export-release Android build/k-on.apk
 ## 폴더
 | | |
 |---|---|
-| `Resources/Tables/*.csv` | 기물·스킬·적·전투·구간·상점 확률·시너지·보물·이벤트 수치. **밸런스는 여기만 고친다**. 적 체력·기물 공격력·엽전은 기준값 SH·SA·SC(`Config.csv`)의 배수로 적고, 의도를 `Intent` 열에 남긴다 |
+| `Resources/Tables/*.csv` | 기물·스킬·적·전투·구간·상점 확률·시너지·보물·이벤트 수치. **밸런스는 여기만 고친다**. 적 체력·기물 공격력·엽전은 기준값 SH·SA·SC(`Config.csv`)의 배수로 적고, 의도를 `Intent`로 끝나는 열에 남긴다 |
 | `Resources/Enemy` | 적 그림 (기물은 도형을 코드로 그린다) |
 | `Resources/Sounds`, `Scripts/Audio` | 배경 음악·효과음과 볼륨 설정 |
 | `Resources/VFX/PixelFX` | PixelFX가 만든 시트. 직접 고치지 않는다 |
