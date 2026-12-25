@@ -6,6 +6,8 @@ extends RefCounted
 const DIR := "res://Resources/Tables/"
 const ELEMENTS: Array[StringName] = [&"목", &"화", &"토", &"금", &"수"]
 const JOBS: Array[StringName] = [&"장수", &"신궁", &"도사", &"무당", &"도깨비", &"저승"]
+## 시너지의 최고 단계 번호 (1 / 3 / 5 중 5)
+const TOP_TIER := 3
 const ENEMY_IDS: Array[StringName] = [&"fire_fox", &"white_fox", &"bimok_eo", &"dark_goblin"]
 
 static var units: Dictionary[StringName, UnitRow] = {}
@@ -19,6 +21,8 @@ static var battles: Dictionary[int, Dictionary] = {}
 static var acts: Dictionary[int, Dictionary] = {}
 static var stages: Dictionary[StringName, Array] = {}
 static var treasures: Dictionary[StringName, Dictionary] = {}
+## 나오는 곳(BATTLE, BOSS, SHOP) -> 등급별 확률(%)
+static var treasure_odds: Dictionary[StringName, Array] = {}
 static var events: Dictionary[StringName, Dictionary] = {}
 static var trial_units: Array[Dictionary] = []
 
@@ -49,11 +53,13 @@ static func _static_init() -> void:
 		battles[int(r.Battle)] = {number = int(r.Battle), act = int(r.Act), name = r.Name, hp = float(r.HpSH) * standard_hp, counts = counts,
 			boss = StringName(r.Boss), boss_hp = float(r.BossHpSH) * standard_hp, is_final = r.Final == "1", bgm = int(r.Bgm)}
 	for r in CsvTable.read(DIR + "Act.csv"):
-		acts[int(r.Act)] = {pay = coins(float(r.PaySC)), kill_rewards = int(r.KillRewards), max_damage = int(r.MaxDamage), boss_damage = int(r.BossDamage)}
+		acts[int(r.Act)] = {pay = coins(float(r.PaySC)), boss_damage = int(r.BossDamage)}
 	for r in CsvTable.read(DIR + "Stage.csv"):
 		stages.get_or_add(StringName(r.Mode), []).append({kind = StringName(r.Kind), battle = int(r.Battle)})
 	for r in CsvTable.read(DIR + "Treasure.csv"):
-		treasures[StringName(r.Id)] = {name = r.Name, value = float(r.Value), desc = fill_coins(r.Desc)}
+		treasures[StringName(r.Id)] = {name = r.Name, grade = int(r.Grade), value = float(r.Value), value2 = float(r.Value2), desc = fill_coins(r.Desc)}
+	for r in CsvTable.read(DIR + "TreasureOdds.csv"):
+		treasure_odds[StringName(r.Source)] = [int(r.Common), int(r.Rare), int(r.Legendary)]
 	for r in CsvTable.read(DIR + "Event.csv"):
 		# 떠돌이 무당의 값은 생명력과 별 수라 엽전으로 환산하지 않는다
 		var unit_value := 1.0 if r.Id == "shaman" else config(&"SC")
@@ -89,8 +95,3 @@ static func fill_coins(text: String) -> String:
 
 static func get_all_tags() -> Array[StringName]:
 	return ELEMENTS + JOBS
-
-
-## 그 태그의 최고 단계 번호 (3단짜리는 3, 2단짜리는 2)
-static func get_top_tier(tag: StringName) -> int:
-	return synergies[tag].size()

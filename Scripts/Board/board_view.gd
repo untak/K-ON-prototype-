@@ -1,7 +1,7 @@
 class_name BoardView
 extends Node2D
 
-## 전장을 그리고, 기물 선택과 드래그(이동·교환·합성·판매, 상점 카드의 구매 배치)를 받는다. 마우스와 터치가 같은 길로 들어온다
+## 전장과 대기석을 그리고, 기물 선택과 드래그(이동·교환·합성·판매, 상점 카드의 구매 배치)를 받는다. 마우스와 터치가 같은 길로 들어온다
 ## (Godot이 첫 손가락 터치를 마우스 이벤트로 바꿔 준다). 원점은 전장의 왼쪽 위.
 
 signal cell_selected(cell: int)
@@ -11,8 +11,9 @@ signal drag_moved
 ## 상점 카드를 끄는 동안 true
 signal buy_drag_changed(active: bool)
 
-const GROUND_A := Color("#2b3342")
-const GROUND_B := Color("#262d3b")
+## 배치 칸 바닥: 길이 많이 닿는 칸일수록 진하다
+const GROUND_LOW := Color("#232936")
+const GROUND_HIGH := Color("#3d5470")
 const TRACK_COLOR := Color("#4a443f")
 const TRACK_EDGE := Color("#6b6156")
 const YANG := Color("#ffd24a")
@@ -64,14 +65,15 @@ func refresh() -> void:
 			views.erase(cell)
 	var aura := Color.TRANSPARENT
 	for tag in state.chosen:
-		if state.tiers[tag] == DataTables.get_top_tier(tag):
+		if state.tiers[tag] == DataTables.TOP_TIER:
 			aura = get_tag_color(tag)
 	for cell in state.units:
 		if not views.has(cell):
 			views[cell] = UnitView.new()
 			_unit_layer.add_child(views[cell])
 		views[cell].setup(state.units[cell])
-		views[cell].aura = aura
+		views[cell].aura = Color.TRANSPARENT if TrackLayout.is_bench(cell) else aura
+		views[cell].scale = Vector2.ONE * (UnitView.BENCH_SCALE if TrackLayout.is_bench(cell) else 1.0)
 		views[cell].has_twin = state.has_twin(state.units[cell])
 		if not (is_dragging and cell == _press_cell):
 			views[cell].position = TrackLayout.cells[cell]
@@ -141,6 +143,7 @@ func _input(event: InputEvent) -> void:
 		if not is_dragging and at.distance_to(_press_at) > DRAG_THRESHOLD:
 			is_dragging = true
 			views[_press_cell].z_index = 5
+			views[_press_cell].scale = Vector2.ONE
 			select(-1)
 			drag_changed.emit(_press_cell)
 		if is_dragging:
@@ -204,24 +207,35 @@ func cancel_drag() -> void:
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, TrackLayout.SIZE), TRACK_COLOR)
-	for d in range(36, int(TrackLayout.length), 72):
+	for d in range(64, int(TrackLayout.length), 96):
 		var at := TrackLayout.sample(d)
 		var dir := TrackLayout.get_direction(d)
-		draw_polyline([at - dir * 3 + dir.orthogonal() * 5, at + dir * 3, at - dir * 3 - dir.orthogonal() * 5], TRACK_EDGE, 2.0)
-	for cell in TrackLayout.CELL_COUNT:
-		var rect := _get_rect(cell)
-		draw_rect(rect, GROUND_A if cell % 2 == 0 else GROUND_B)
+		draw_polyline([at - dir * 4 + dir.orthogonal() * 7, at + dir * 4, at - dir * 4 - dir.orthogonal() * 7], TRACK_EDGE, 2.0)
+	for cell in TrackLayout.SLOT_COUNT:
+		var rect := TrackLayout.get_rect(cell)
+		if TrackLayout.is_bench(cell):
+			draw_rect(rect, Color("#191d28"))
+			draw_rect(rect.grow(-0.5), UiStyle.LINE, false, 1.0)
+			draw_string(UiStyle.get_font(), rect.position + Vector2(0, 31), "대기", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 11, UiStyle.LINE.lightened(0.15))
+			continue
+		draw_rect(rect, GROUND_LOW.lerp(GROUND_HIGH, (TrackLayout.get_coverage(cell, 2) - 2) / 7.0))
+		draw_rect(rect.grow(-0.5), Color("#181c26"), false, 1.0)
 		if state == null:
 			continue
 		if state.is_yin_cell(cell):
 			_draw_yin(self, rect, 0.55)
 		elif state.is_yang_cell(cell):
 			_draw_yang(self, rect, 0.4)
-	draw_string(UiStyle.get_font(), Vector2(4, 13), "입구", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#c8bda8"))
+	_draw_gate(0.0, "입구", Color("#6f8a5a"))
+	_draw_gate(TrackLayout.length, "출구", Color("#c0483a"))
 
 
-func _get_rect(cell: int) -> Rect2:
-	return Rect2(TrackLayout.cells[cell] - Vector2.ONE * 24, Vector2.ONE * 48)
+func _draw_gate(distance: float, text: String, color: Color) -> void:
+	var rect := Rect2(TrackLayout.sample(distance) - Vector2.ONE * 32, Vector2.ONE * 64)
+	draw_rect(rect, Color(color, 0.28))
+	draw_rect(rect.grow(-1), color, false, 2.0)
+	draw_string_outline(UiStyle.get_font(), rect.position + Vector2(0, 58), text, HORIZONTAL_ALIGNMENT_CENTER, 64, 12, 4, UnitShape.INK)
+	draw_string(UiStyle.get_font(), rect.position + Vector2(0, 58), text, HORIZONTAL_ALIGNMENT_CENTER, 64, 12, color.lightened(0.5))
 
 
 ## 양: 금색 테두리와 네 귀퉁이의 햇살. 기물이 놓여도 귀퉁이가 보인다.
@@ -229,7 +243,7 @@ func _draw_yang(ci: CanvasItem, rect: Rect2, fill: float) -> void:
 	ci.draw_rect(rect.grow(-1), Color(YANG, fill))
 	ci.draw_rect(rect.grow(-2), YANG, false, 2.0)
 	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
-		var at := rect.get_center() + corner * 17.0
+		var at := rect.get_center() + corner * 24.0
 		ci.draw_circle(at, 2.5, Color("#fff6cc"))
 		for i in 8:
 			var dir := Vector2.from_angle(TAU * i / 8.0)
@@ -241,7 +255,7 @@ func _draw_yin(ci: CanvasItem, rect: Rect2, fill: float) -> void:
 	ci.draw_rect(rect.grow(-1), Color(Color("#141a52"), fill + 0.35))
 	ci.draw_rect(rect.grow(-2), Color("#7c8cff"), false, 2.0)
 	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
-		var at := rect.get_center() + corner * 17.0
+		var at := rect.get_center() + corner * 24.0
 		ci.draw_circle(at, 4.0, Color("#c4ccff"))
 		ci.draw_circle(at + Vector2(2.0, -1.0), 3.4, Color("#1c2260"))
 
@@ -254,28 +268,35 @@ func _draw_overlay() -> void:
 	if piece == null:
 		return
 	var spot := -1 if _buy_slot >= 0 else _press_cell if is_dragging else selected
+	var reach_cells := piece.row.range_cells if _buy_slot >= 0 else state.get_stats(state.units.find_key(piece)).range_cells
 	if is_dragging:
-		for c in TrackLayout.CELL_COUNT:
+		for c in TrackLayout.SLOT_COUNT:
 			if state.units.has(c) and RunState.can_merge(state.units[c], piece):
 				_mark_cell(c, MERGE, "합성")
+			elif TrackLayout.is_bench(c):
+				continue
+			elif not TrackLayout.can_reach_track(c, reach_cells):
+				_overlay.draw_rect(TrackLayout.get_rect(c).grow(-1), Color(0.05, 0.03, 0.06, 0.55))
+				_mark_cell(c, Color("#d0584a"), "닿지 않음", 1.0)
 			elif state.is_yang_cell(c):
 				_mark_cell(c, YANG, "양 공격")
 			elif state.is_yin_cell(c):
 				_mark_cell(c, Color("#9aa8ff"), "음 기운")
 		if _hover >= 0:
 			spot = _hover
-			_overlay.draw_rect(_get_rect(_hover).grow(-1), Color.WHITE, false, 2.0)
-	if spot < 0:
+			_overlay.draw_rect(TrackLayout.get_rect(_hover).grow(-1), Color.WHITE, false, 2.0)
+	if spot < 0 or TrackLayout.is_bench(spot):
 		return
-	var reach := TrackLayout.get_reach(piece.row.range_cells) if _buy_slot >= 0 else state.get_stats(state.units.find_key(piece)).get_reach()
+	var reach := TrackLayout.get_reach(reach_cells)
 	_overlay.draw_circle(TrackLayout.cells[spot], reach, Color(1, 1, 1, 0.07))
 	_overlay.draw_arc(TrackLayout.cells[spot], reach, 0.0, TAU, 64, Color(1, 1, 1, 0.75), 1.5)
 
 
-func _mark_cell(cell: int, color: Color, text: String) -> void:
-	var rect := _get_rect(cell)
-	_overlay.draw_rect(rect.grow(1), color, false, 3.0)
-	_overlay.draw_string_outline(UiStyle.get_font(), rect.position + Vector2(0, 44), text, HORIZONTAL_ALIGNMENT_CENTER, 48, 10, 4, UnitShape.INK)
-	_overlay.draw_string(UiStyle.get_font(), rect.position + Vector2(0, 44), text, HORIZONTAL_ALIGNMENT_CENTER, 48, 10, color.lightened(0.2))
+func _mark_cell(cell: int, color: Color, text: String, width: float = 3.0) -> void:
+	var rect := TrackLayout.get_rect(cell)
+	var at := rect.position + Vector2(0, rect.size.y - 5)
+	_overlay.draw_rect(rect.grow(-1), color, false, width)
+	_overlay.draw_string_outline(UiStyle.get_font(), at, text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 11, 4, UnitShape.INK)
+	_overlay.draw_string(UiStyle.get_font(), at, text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 11, color.lightened(0.2))
 
 #endregion

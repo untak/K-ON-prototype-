@@ -1,30 +1,44 @@
 class_name BattleManager
 extends Node2D
 
-## 전투 하나의 진행: 스폰, 적 이동, 기본 공격과 기운, 장판, 승패 판정. 스킬의 내용은 SkillCaster에 있다.
-## 연출(fx)이 없어도 돌아가므로 테스트에서는 step()만 부른다.
+## 전투 하나의 진행: 3웨이브 스폰과 조기 호출, 적 이동과 빠져나감, 기본 공격과 기운, 장판. 스킬의 내용은 SkillCaster에 있다.
+## 제한 시간은 없다. 모든 적이 죽거나 빠져나가면 끝난다. 연출(fx)이 없어도 돌아가므로 테스트에서는 step()만 부른다.
 
 signal finished(result: Dictionary)
 
 const FLOOR_TICK := 0.5
+const WAVES := 3
 
 var state: RunState
 var enemies: Array[EnemyUnit] = []
 var is_running: bool = false
-var time_left: float = 0.0
 var elapsed: float = 0.0
+## 지금 웨이브 (1부터)
+var wave: int = 0
+## 지금 웨이브가 시작되고 지난 시간
+var wave_time: float = 0.0
 var total: int = 0
 var kills: int = 0
-var peak: int = 0
+var leaked: int = 0
+var lost: int = 0
+var calls: int = 0
 var stats: Dictionary[int, UnitStats] = {}
 var fx: BattleFx
 var floor_layer := Node2D.new()
 
 var _info: Dictionary
-## 나올 적: [{time, row, hp, boss}] 시간순
+## 웨이브마다 나올 적 id 목록
+var _waves: Array[Array] = []
+## 지금까지 시작한 웨이브에서 나올 적: [{time, row, hp, boss}] 시간순
 var _spawns: Array[Dictionary] = []
+## 웨이브를 다 잡은 뒤 다음 웨이브까지 남은 시간 (음수면 아직 적이 남았다)
+var _clear_left: float = -1.0
+var _bonus_count: int = 0
 var _zones: Array[Dictionary] = []
 var _king_coins: int = 0
+var _boss_leaked: bool = false
+## 보스가 빠져나갈 때 남은 체력 비율
+var _boss_hp: float = 0.0
 var _gaze_next: float
 var _gaze_off: float
 
@@ -57,32 +71,107 @@ func clear() -> void:
 
 func start() -> void:
 	_info = state.get_battle()
-	time_left = DataTables.config(&"BattleSeconds")
 	elapsed = 0.0
+	wave = 0
 	kills = 0
-	peak = 0
+	leaked = 0
+	lost = 0
+	calls = 0
+	_bonus_count = 0
 	_king_coins = 0
+	_boss_leaked = false
+	_boss_hp = 0.0
 	_gaze_next = DataTables.config(&"GazeEvery")
 	_gaze_off = INF
-	_make_spawns()
-	total = _spawns.size()
+	_split_waves()
 	is_running = true
+	_start_wave()
 
 
-## 일반 적은 정해진 시간 동안 고른 간격으로, 섞인 순서로 나온다.
-func _make_spawns() -> void:
-	var ids: Array[StringName] = []
-	for id in DataTables.ENEMY_IDS:
-		for i: int in _info.counts[id]:
-			ids.append(id)
-	state._shuffle(ids)
-	_spawns.clear()
+## 종류마다 세 웨이브에 똑같이 나누고 나머지는 앞 웨이브부터 하나씩 넣은 뒤 순서를 섞는다.
+func _split_waves() -> void:
+	total = 0 if _info.boss.is_empty() else 1
+	_waves.clear()
+	for w in WAVES:
+		var ids: Array[StringName] = []
+		for id in DataTables.ENEMY_IDS:
+			var count: int = _info.counts[id]
+			@warning_ignore("integer_division")
+			for i in count / WAVES + int(w < count % WAVES):
+				ids.append(id)
+		state._shuffle(ids)
+		total += ids.size()
+		_waves.append(ids)
+
+
+#region 웨이브
+
+func _start_wave() -> void:
+	var ids := _waves[wave]
+	wave += 1
+	wave_time = 0.0
+	_clear_left = -1.0
+	var hp: float = _info.hp * DataTables.config(StringName("Wave%dHp" % wave))
 	for i in ids.size():
 		var row := DataTables.enemies[ids[i]]
-		_spawns.append({time = DataTables.config(&"SpawnSeconds") * i / ids.size(), row = row, hp = _info.hp * row.hp_mult, boss = false})
-	if not _info.boss.is_empty():
-		_spawns.append({time = DataTables.config(&"BossSpawnAt"), row = DataTables.enemies[_info.boss], hp = _info.boss_hp, boss = true})
+		_spawns.append({time = elapsed + DataTables.config(&"WaveSpawnSeconds") * i / ids.size(), row = row, hp = hp * row.hp_mult, boss = false})
+	if wave == WAVES and not _info.boss.is_empty():
+		_spawns.append({time = elapsed + DataTables.config(&"BossDelay"), row = DataTables.enemies[_info.boss], hp = _info.boss_hp, boss = true})
 	_spawns.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.time < b.time)
+	for piece in state.get_field_pieces():
+		var p := piece.get_params()
+		if p.has(&"OrbPerWave"):
+			piece.orbs = mini(piece.orbs + int(p[&"OrbPerWave"]), int(p[&"OrbMax"]))
+	if fx != null:
+		fx.wave_started(wave)
+
+
+## 다음 웨이브가 저절로 시작되기까지 남은 시간
+func get_wave_left() -> float:
+	var left := DataTables.config(&"WaveInterval") - wave_time
+	return maxf(minf(left, _clear_left) if _clear_left >= 0.0 else left, 0.0)
+
+
+func can_call_wave() -> bool:
+	return is_running and wave < WAVES
+
+
+## 지금 부르면 엽전을 받는가. 앞 웨이브를 다 잡고 기다리는 동안에는 없다.
+func has_call_bonus() -> bool:
+	return can_call_wave() and _clear_left < 0.0 and get_wave_left() >= DataTables.config(&"CallBonusLeft") and _bonus_count < DataTables.config_int(&"CallBonusMax")
+
+
+func call_wave() -> void:
+	if not can_call_wave():
+		return
+	var is_early := _clear_left < 0.0
+	var reward := 0
+	if has_call_bonus():
+		_bonus_count += 1
+		reward = DataTables.config_coins(&"CallBonusSC")
+	if is_early:
+		calls += 1
+		for piece in state.get_field_pieces():
+			var p := piece.get_params()
+			piece.add_energy(p.get(&"CallEnergy", 0.0))
+			if calls == 1:
+				reward += DataTables.coins(p.get(&"CallCoins", 0.0))
+	_start_wave()
+	if reward > 0:
+		state.add_coins(reward)
+		state.notice.emit("조기 호출 +%d엽전" % reward)
+
+
+func _step_wave(delta: float) -> void:
+	wave_time += delta
+	if wave >= WAVES:
+		return
+	if _spawns.is_empty() and enemies.is_empty():
+		_clear_left = DataTables.config(&"WaveClearDelay") if _clear_left < 0.0 else _clear_left - delta
+	if get_wave_left() <= 0.0:
+		_start_wave()
+
+#endregion
 
 
 func _process(delta: float) -> void:
@@ -95,13 +184,9 @@ func _process(delta: float) -> void:
 
 func step(delta: float) -> void:
 	elapsed += delta
-	time_left -= delta
+	_step_wave(delta)
 	while not _spawns.is_empty() and _spawns[0].time <= elapsed:
 		_spawn(_spawns.pop_front())
-	peak = maxi(peak, enemies.size())
-	if enemies.size() >= DataTables.config_int(&"EnemyLimit"):
-		_finish(false, true)
-		return
 	var speed := 1.0
 	if state.treasures.has(&"map"):
 		speed -= DataTables.treasures[&"map"].value / 100.0
@@ -111,17 +196,15 @@ func step(delta: float) -> void:
 			fx.burn(enemy, burned)
 	_step_zones(delta)
 	_step_units(delta)
-	_remove_dead()
+	_remove_gone()
 	_step_gaze()
-	if _spawns.is_empty() and enemies.is_empty():
-		_finish(true, false)
-	elif time_left <= 0.0:
-		_finish(false, false)
+	if state.hp <= 0 or (_boss_leaked and _info.is_final) or (wave == WAVES and _spawns.is_empty() and enemies.is_empty()):
+		_finish()
 
 
 func _spawn(data: Dictionary) -> void:
 	var enemy := Pools.acquire(&"enemy", EnemyUnit.new, self) as EnemyUnit
-	enemy.setup(data.row, data.hp, data.boss, randf_range(-6.0, 6.0))
+	enemy.setup(data.row, data.hp, data.boss, randf_range(-9.0, 9.0))
 	enemies.append(enemy)
 
 
@@ -132,28 +215,47 @@ func get_boss() -> EnemyUnit:
 	return null
 
 
-func _finish(won: bool, overrun: bool) -> void:
+func _finish() -> void:
 	is_running = false
-	var result := {won = won, overrun = overrun, left = enemies.size() + _spawns.size(), total = total, boss_alive = get_boss() != null, time = elapsed, peak = peak}
+	var result := {total = total, kills = kills, leaked = leaked, lost = lost, calls = calls, boss_leaked = _boss_leaked, boss_hp = _boss_hp, time = elapsed, wave = wave}
 	clear()
 	finished.emit(result)
 
 
-func _remove_dead() -> void:
+## 죽은 적과 출구에 닿은 적을 치운다.
+func _remove_gone() -> void:
 	for i in range(enemies.size() - 1, -1, -1):
 		var enemy := enemies[i]
-		if not enemy.is_dead:
+		if enemy.has_escaped():
+			_leak(enemy)
+		elif enemy.is_dead:
+			_kill(enemy)
+		else:
 			continue
 		enemies.remove_at(i)
-		kills += 1
-		if fx != null:
-			fx.enemy_down(enemy)
 		Pools.release(enemy)
-		# 처치 보상: 전체의 1/n을 잡을 때마다 SC만큼
-		var rewards: int = DataTables.acts[_info.act].kill_rewards
-		@warning_ignore("integer_division")
-		if kills * rewards / total > (kills - 1) * rewards / total:
-			state.add_coins(DataTables.coins(1))
+
+
+func _leak(enemy: EnemyUnit) -> void:
+	leaked += 1
+	if enemy.is_boss:
+		_boss_leaked = true
+		_boss_hp = enemy.hp / enemy.max_hp
+	var amount := state.lose_hp(DataTables.acts[_info.act].boss_damage if enemy.is_boss else enemy.row.leak, enemy.is_boss)
+	lost += amount
+	if fx != null:
+		fx.leak(amount, enemy.is_boss)
+
+
+func _kill(enemy: EnemyUnit) -> void:
+	kills += 1
+	if fx != null:
+		fx.enemy_down(enemy)
+	# 처치 보상: 전체의 1/n을 잡을 때마다 SC만큼
+	var rewards := DataTables.config_int(&"KillRewards")
+	@warning_ignore("integer_division")
+	if kills * rewards / total > (kills - 1) * rewards / total:
+		state.add_coins(DataTables.coins(1))
 
 
 ## 목야유광의 눈빛: 주기마다 무작위 칸을 잠깐 음 칸으로 바꾼다.
@@ -161,12 +263,12 @@ func _step_gaze() -> void:
 	if elapsed >= _gaze_off:
 		_gaze_off = INF
 		state.set_gaze([])
-	if not _info.is_final or elapsed < _gaze_next:
-		return
-	_gaze_next += DataTables.config(&"GazeEvery")
 	var boss := get_boss()
-	if boss == null:
+	if not _info.is_final or boss == null:
 		return
+	if elapsed < _gaze_next:
+		return
+	_gaze_next = elapsed + DataTables.config(&"GazeEvery")
 	var cells: Array[int] = []
 	while cells.size() < DataTables.config_int(&"GazeCells"):
 		var cell := state.rng.randi_range(0, TrackLayout.CELL_COUNT - 1)
@@ -183,14 +285,15 @@ func _step_gaze() -> void:
 func _refresh_stats() -> void:
 	stats.clear()
 	for cell in state.units:
-		stats[cell] = state.get_stats(cell)
+		if not TrackLayout.is_bench(cell):  # 대기석은 싸우지 않는다
+			stats[cell] = state.get_stats(cell)
 
 
 func _step_units(delta: float) -> void:
 	var tiger: Dictionary = DataTables.treasures[&"tiger"]
-	var rush: float = tiger.value if state.treasures.has(&"tiger") and elapsed <= 10.0 else 0.0
+	var rush: float = tiger.value if state.treasures.has(&"tiger") and wave_time <= tiger.value2 else 0.0
 	for cell: int in stats.keys():
-		if not state.units.has(cell):
+		if not stats.has(cell):
 			continue
 		var piece := state.units[cell]
 		_step_timers(cell, piece, delta)
@@ -200,9 +303,22 @@ func _step_units(delta: float) -> void:
 				piece.cooldown = maxf(piece.cooldown, -delta) + stats[cell].get_interval(piece.get_haste() + rush)
 			else:
 				piece.cooldown = 0.0
-		if piece.energy >= piece.row.max_energy and SkillCaster.cast(self, cell, piece):
+		if piece.energy >= piece.row.max_energy and use_skill(cell, piece):
 			piece.energy = 0.0
 			piece.energy_lock = DataTables.config(&"EnergyLock")
+
+
+## 스킬을 쓰고, 운이 좋으면(전우치, 여의주) 한 번 더 쓴다. 대상이 없으면 false.
+func use_skill(cell: int, piece: UnitPiece) -> bool:
+	if not SkillCaster.cast(self, cell, piece):
+		return false
+	var chances: Array[float] = [piece.get_params().get(&"Echo", 0.0)]
+	if state.treasures.has(&"yeouiju"):
+		chances.append(DataTables.treasures[&"yeouiju"].value)
+	for chance in chances:
+		if chance > 0.0 and _roll(chance) and SkillCaster.cast(self, cell, piece) and fx != null:
+			fx.echo(cell)
+	return true
 
 
 func _step_timers(cell: int, piece: UnitPiece, delta: float) -> void:
@@ -212,18 +328,11 @@ func _step_timers(cell: int, piece: UnitPiece, delta: float) -> void:
 	if s.effects.has(&"수"):
 		per_sec += s.effects[&"수"].b
 	piece.add_energy(per_sec * s.energy_mult * delta)
-	for source: StringName in piece.hastes.keys():
-		piece.hastes[source].left -= delta
-		if piece.hastes[source].left <= 0.0:
-			piece.hastes.erase(source)
+	piece.step_buffs(delta)
 	piece.aura_burn_left -= delta
 	piece.move_cooldown -= delta
+	piece.sandals_cooldown -= delta
 	var p := piece.get_params()
-	if p.has(&"OrbEvery") and piece.orbs < int(p[&"OrbMax"]):
-		piece.orb_left -= delta
-		if piece.orb_left <= 0.0:
-			piece.orb_left += p[&"OrbEvery"]
-			piece.orbs += 1
 	if piece.end_energy_left > 0.0:
 		piece.end_energy_left -= delta
 		if piece.end_energy_left <= 0.0:
@@ -281,7 +390,7 @@ func hit(cell: int, piece: UnitPiece, enemy: EnemyUnit, mult: float, is_skill: b
 		return
 	var s := stats[cell]
 	var p := piece.get_params()
-	var damage := s.get_atk(piece.atk_bonus) * mult
+	var damage := s.get_atk(piece.get_atk_bonus()) * mult
 	var is_crit := false
 	if s.effects.has(&"금") and _roll(s.effects[&"금"].chance):
 		is_crit = true
@@ -292,6 +401,8 @@ func hit(cell: int, piece: UnitPiece, enemy: EnemyUnit, mult: float, is_skill: b
 		damage *= 1.0 + s.effects[&"토"].b / 100.0
 	if enemy.is_boss and s.effects.has(&"저승"):
 		damage *= 1.0 + s.effects[&"저승"].b / 100.0 * (1.0 - enemy.hp / enemy.max_hp)
+	if enemy.row.is_fox:
+		damage *= p.get(&"FoxMult", 1.0)
 	damage *= 1.0 + piece.merges_seen * p.get(&"MergeDamage", 0.0) / 100.0
 	enemy.take_damage(damage)
 	if fx != null:
@@ -337,12 +448,16 @@ func _on_unit_moved(piece: UnitPiece) -> void:
 		piece.move_cooldown = p[&"MoveCooldown"]
 		piece.add_energy(p[&"MoveEnergy"])
 	piece.stun_next = p.get(&"MoveStun", 0.0)
+	if state.treasures.has(&"sandals") and piece.sandals_cooldown <= 0.0:
+		var info: Dictionary = DataTables.treasures[&"sandals"]
+		piece.sandals_cooldown = DataTables.config(&"SandalsCooldown")
+		piece.add_atk_buff(&"sandals", info.value, info.value2)
 
 
 func _on_unit_merged(_cell: int) -> void:
 	if not is_running:
 		return
-	for piece: UnitPiece in state.units.values():
+	for piece in state.get_field_pieces():
 		var p := piece.get_params()
 		if p.has(&"MergeDamage"):
 			piece.merges_seen = mini(piece.merges_seen + 1, int(p[&"MergeDamageMax"]))
@@ -376,7 +491,7 @@ func _step_zones(delta: float) -> void:
 		var zone := _zones[i]
 		zone.left -= delta
 		var cell: Variant = state.units.find_key(zone.piece)
-		if zone.left <= 0.0 or cell == null:
+		if zone.left <= 0.0 or cell == null or not stats.has(cell):
 			_remove_zone(i)
 			continue
 		if zone.has("tick"):

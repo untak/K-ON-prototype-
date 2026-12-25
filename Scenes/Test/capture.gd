@@ -3,7 +3,7 @@ extends Node
 ## 실제 화면으로 하는 확인. 인자: <저장 폴더> <모드> [값]
 ##   input mouse|touch  상점 구매, 끌어서 이동·교환·판매, 전투 중 느려지기, 메뉴를 진짜 입력으로 시험
 ##   act1 / trial       화면마다 스크린샷
-##   movie              후반 체험: 화 9를 켜는 순간과 전투
+##   movie              후반 체험: 화 5단계를 켜는 순간과 전투
 
 var main: Main
 var hud: Hud
@@ -114,94 +114,120 @@ func _press(text: String) -> void:
 #endregion
 
 
+func _card(slot: int) -> Vector2:
+	return hud._cards[slot].get_global_rect().get_center()
+
+
+## 열린 보물 카드 하나를 누른다.
+func _pick_treasure(index: int) -> void:
+	await _wait(0.1)
+	var cards := hud.popup.find_children("*", "TreasureCard", true, false)
+	_check(cards.size() == 3, "보물 카드 석 장")
+	if cards.size() <= index:
+		return
+	var at: Vector2 = cards[index].get_global_rect().get_center()
+	await _tap(at)  # 덮인 카드를 누르면 모두 열린다
+	_check(cards.all(func(c: TreasureCard) -> bool: return c.is_open()), "덮인 카드를 누르면 바로 열린다")
+	await _tap(at)
+
+
 func _test_input() -> void:
 	_check(not RunState.auto_merge, "기본은 직접 합성")
 	await _press("합성 방식: 직접")
 	_check(RunState.auto_merge, "처음 화면에서 자동 합성으로")
 	await _press("합성 방식: 자동")
-	_check(not RunState.auto_merge, "다시 직접 합성으로")
 	await _press("새로 시작")
 	var s := main.state
 	_check(s != null and s.mode == &"ACT1", "새로 시작")
+	_check(_find_button("칸에 놓으세요").disabled, "배치한 기물이 없으면 시작할 수 없다")
 	s.coins = 60
-	s.shop.assign([DataTables.units[&"jangseung"], DataTables.units[&"bulgae"], DataTables.units[&"hwarang"], null, null])
-	s.changed.emit()
-	var card := hud._cards[0].get_global_rect().get_center()
-	await _tap(card, 0.5)
+	s.yang.assign([4])
+	s.yin.assign([7])
+	var pool := func(ids: Array) -> void:
+		s.shop.assign(ids.map(func(id: Variant) -> UnitRow: return DataTables.units[id] if id != null else null))
+		s.changed.emit()
+	pool.call([&"jangseung", &"bulgae", &"hwarang", &"bari", null])
+	await _tap(_card(0), 0.5)
 	_check(hud._detail.visible and s.units.is_empty(), "길게 누르면 설명만")
 	await _press("닫기")
 	_check(not hud._detail.visible, "설명 닫기")
 	for i in 3:
-		await _tap(hud._cards[i].get_global_rect().get_center())
-	_check(s.units.size() == 3, "카드를 눌러 구매")
+		await _tap(_card(i))
+	_check(s.units.keys() == [15, 16, 17], "눌러서 사면 대기석에 차례로")
+	await _tap(_card(3))
+	_check(s.units.size() == 4 and s.units.keys().back() < 15, "대기석이 차면 배치 칸에")
 	# 끌어서 원하는 칸에 사기, 같은 1성 위에 놓아 합성, 밖에 놓으면 취소
-	s.shop.assign([DataTables.units[&"bulgae"], DataTables.units[&"jangseung"], DataTables.units[&"hwarang"], null, null])
-	s.changed.emit()
-	var spot := range(30).filter(func(c: int) -> bool: return not s.units.has(c))[9] as int
-	await _drag(hud._cards[0].get_global_rect().get_center(), _cell(spot))
-	_check(s.units.size() == 4 and s.units.has(spot) and s.units[spot].row.id == &"bulgae" and s.shop[0] == null, "카드를 끌어 원하는 칸에 구매")
-	var first: int = s.units.keys()[0]
-	await _drag(hud._cards[1].get_global_rect().get_center(), _cell(first))
-	_check(s.units.size() == 4 and s.units[first].star == 2, "카드를 같은 1성 위에 놓아 합성")
+	pool.call([&"bulgae", &"jangseung", &"hwarang", null, null])
+	var bari: int = s.units.keys().back()
+	if bari != 14:
+		await _drag(_cell(bari), _cell(14))
+	await _drag(_card(0), _cell(3))
+	_check(s.units.has(3) and s.units[3].row.id == &"bulgae" and s.shop[0] == null, "카드를 끌어 원하는 칸에 구매")
+	await _drag(_card(1), _cell(15))
+	_check(s.units.size() == 5 and s.units[15].star == 2, "대기석의 같은 1성 위에 놓아 합성")
 	var before_coins := s.coins
-	await _drag(hud._cards[2].get_global_rect().get_center(), Vector2(200, 700))
-	await _drag(hud._cards[2].get_global_rect().get_center(), _cell(first))
-	_check(s.units.size() == 4 and s.coins == before_coins and s.shop[2] != null and not main.board.is_dragging, "상점이나 다른 기물 위에 놓으면 취소")
-	var twin: int = s.units.keys()[1]
-	await _drag(_cell(twin), _cell(spot))
-	_check(s.units.size() == 3 and s.units[spot].star == 2, "보드에서 겹쳐 합성")
-	var cells: Array = s.units.keys()
-	var row: UnitRow = s.units[cells[0]].row
-	await _tap(_cell(cells[0]))
-	_check(main.board.selected == cells[0] and hud._detail.visible, "눌러서 선택")
-	await _tap(_cell(cells[0]))
+	await _drag(_card(2), Vector2(200, 700))
+	await _drag(_card(2), _cell(3))
+	_check(s.units.size() == 5 and s.coins == before_coins and s.shop[2] != null and not main.board.is_dragging, "상점이나 다른 기물 위에 놓으면 취소")
+	await _drag(_cell(16), _cell(3))
+	_check(s.units.size() == 4 and s.units[3].star == 2 and s.counts[&"화"] == 1, "대기석에서 끌어 겹쳐 합성")
+	await _tap(_cell(3))
+	_check(main.board.selected == 3 and hud._detail.visible, "눌러서 선택")
+	await _tap(_cell(3))
 	_check(main.board.selected == -1, "다시 눌러 해제")
-	var free := range(30).filter(func(c: int) -> bool: return not s.units.has(c))[5] as int
-	await _drag(_cell(cells[0]), _cell(free))
-	_check(s.units.has(free) and s.units[free].row == row, "끌어서 빈칸으로")
-	var other: UnitRow = s.units[cells[1]].row
-	await _drag(_cell(free), _cell(cells[1]))
-	_check(s.units[cells[1]].row == row and s.units[free].row == other, "끌어서 교환")
+	await _drag(_cell(15), _cell(0))
+	_check(s.units.has(0) and s.units[0].row.id == &"jangseung" and s.counts[&"목"] == 1, "대기석에서 배치")
+	await _drag(_cell(0), _cell(3))
+	_check(s.units[3].row.id == &"jangseung" and s.units[0].row.id == &"bulgae", "끌어서 교환")
 	var coins := s.coins
-	await _drag(_cell(free), Vector2(180, 620))
-	_check(s.units.size() == 2 and s.coins > coins, "아래로 끌어 판매")
+	await _drag(_cell(17), Vector2(180, 620))
+	_check(s.units.size() == 3 and s.coins == coins + 1, "아래로 끌어 판매")
 	coins = s.coins
 	await _press("새로고침")
 	_check(s.coins == coins - 1, "새로고침")
 	await _press("레벨업")
 	_check(s.level == 2, "레벨업")
-	await _tap(Vector2(180, 46))
+	# 주력 고르기
+	await _tap(Vector2(60, 46))
 	_check(hud.synergy.visible, "시너지 줄을 눌러 창 열기")
+	var tag := hud.synergy.selected
+	await _press("주력에서 빼기")
+	_check(not s.chosen.has(tag) and not s.is_auto_main, "주력에서 빼기")
+	await _shot("i_synergy")
+	await _press("자동으로")
+	_check(s.is_auto_main and s.chosen.size() == 3, "자동 선택으로 되돌리기")
 	await _press("닫기")
-	# 전투 중 끌기: 전투 시간이 함께 느려진다
+	# 전투: 웨이브 부르기, 끄는 동안 느려지기
 	await _press("시작")
-	_check(main.battle.is_running, "전투 시작")
-	await _wait(1.0)
+	_check(main.battle.is_running and main.battle.wave == 1, "전투 시작")
+	await _wait(0.5)
+	coins = s.coins
+	await _press("다음 웨이브")
+	_check(main.battle.wave == 2 and s.coins == coins + 1, "일찍 부르면 1엽전")
 	await _press("배속")
 	_check(Engine.time_scale == 2.0, "2배속")
-	var from: int = s.units.keys()[0]
-	await _drag(_cell(from), _cell(27), false)
-	var before := main.battle.time_left
+	await _drag(_cell(0), _cell(1), false)
+	var before := main.battle.elapsed
 	var ticks := Time.get_ticks_msec()
 	await _wait(1.5)
 	var real := (Time.get_ticks_msec() - ticks) / 1000.0
-	var game := before - main.battle.time_left
+	var game := main.battle.elapsed - before
 	_check(game < 0.45 and game > 0.15, "끄는 동안 느려진다 (실제 %.1f초에 %.2f초)" % [real, game])
 	_check(main.slow_left < 19.0, "느려지기 시간이 준다")
-	await _send("up", _cell(27))
+	await _shot("i_drag")
+	await _send("up", _cell(1))
 	await _wait(0.1)
-	_check(Engine.time_scale == 2.0 and s.units.has(27) and s.log.battles.back().moves == 1, "놓으면 원래 속도로, 이동 기록")
+	_check(Engine.time_scale == 2.0 and s.units.has(1) and s.log.battles.back().moves == 1, "놓으면 원래 속도로, 이동 기록")
 	await _press("메뉴")
-	before = main.battle.time_left
+	before = main.battle.elapsed
 	await _wait(0.5)
-	_check(main.battle.time_left == before and get_tree().paused, "메뉴를 열면 멈춘다")
+	_check(main.battle.elapsed == before and get_tree().paused, "메뉴를 열면 멈춘다")
 	await _press("합성 방식: 직접")
 	_check(RunState.auto_merge and s.log.to_text().contains("합성 직접 → 자동"), "판 도중 자동 합성으로")
-	await _shot("i_menu")
 	await _press("합성 방식: 자동")
 	await _press("계속하기")
 	await _wait(0.2)
-	_check(main.battle.time_left < before, "이어서 진행")
+	_check(main.battle.elapsed > before, "이어서 진행")
 	await _press("메뉴")
 	await _press("그만두고")
 	await _press("5")
@@ -211,7 +237,7 @@ func _test_input() -> void:
 	_check(_find_button("새로 시작") != null, "처음 화면으로")
 
 
-## 단추만 눌러 한 판을 끝까지 간다. 전투는 계산만 빨리 돌린다.
+## 단추와 카드만 눌러 한 판을 끝까지 간다. 전투는 계산만 빨리 돌리고, 끝까지 가도록 센 기물을 준다.
 func _test_flow(mode: String) -> void:
 	await _press("새로 시작" if mode == "ACT1" else "후반 체험")
 	var s := main.state
@@ -220,25 +246,33 @@ func _test_flow(mode: String) -> void:
 		visited.append(s.get_segment().kind)
 		match s.get_segment().kind:
 			&"BATTLE":
-				for k in 5:
-					await _tap(hud._cards[k].get_global_rect().get_center())
-				if mode == "TRIAL":
-					_give([&"dokkaebibul", &"amhaeng", &"gangrim"] if s.segment == 0 else [])
+				if s.log.battles.is_empty():
+					for id: StringName in [&"cheongryong", &"jujak", &"baekho", &"hyeonmu", &"bulgasari"]:
+						s.receive(DataTables.units[id], 3, s.get_best_cell(DataTables.units[id]))
+				for k in 2:
+					await _tap(_card(k))
 				await _press("시작")
 				_check(main.battle.is_running, "전투 시작")
 				await _skip_battle()
-				await _press("다음")
+				if not s.is_last_segment():
+					await _press("내 기물과 시너지 보기")
+					_check(not hud.popup.visible and s.offers.size() == 3, "고르기 전에 보드 보기")
+					await _press("고르러 돌아가기")
+					var had := s.get_owned().size()
+					await _pick_treasure(1)
+					_check(s.get_owned().size() == had + 1, "보물 고르기")
 			&"EVENT":
+				await _press("내 기물 보기")
+				await _press("고르러 돌아가기")
 				await _press("그냥 지나간다")
 			&"TREASURE":
-				s.coins = maxi(s.coins, 4)
-				hud.show_treasures()
-				var bought := DataTables.treasures[s.treasure_offers[0]].name as String
-				await _press(bought)
-				if bought == "오방색 띠":
-					await _press("화 ")
-				_check(s.treasures.size() == 1, "보물 구매")
-				await _press("다음 구간으로")
+				s.coins = 5
+				hud.resume_pending()
+				await _pick_treasure(0)
+				_check(s.get_owned().size() == 4, "4엽전에 보물 구매 (다음 전투 지급 뒤 %d)" % s.coins)
+			&"REWARD":
+				await _pick_treasure(0)
+				_check(s.get_owned().size() == 1, "시작 보물")
 		if _find_button("기록 복사") != null:
 			break
 	_check(_find_button("기록 복사") != null, "기록 화면까지")
@@ -247,9 +281,10 @@ func _test_flow(mode: String) -> void:
 	await _shot("f_" + mode)
 
 
-func _give(ids: Array) -> void:
+func _give(ids: Array, star: int = 1) -> void:
 	for id: StringName in ids:
-		main.state.receive(DataTables.units[id], 1)
+		var row := DataTables.units[id]
+		main.state.receive(row, star, main.state.get_best_cell(row))
 
 
 ## 남은 전투를 빨리 넘긴다.
@@ -262,21 +297,28 @@ func _skip_battle() -> void:
 func _shoot_act1() -> void:
 	await _shot("a_title")
 	main.start_run(&"ACT1", 4)
-	_give([&"jangseung", &"hwarang", &"mulgwisin", &"bulgae", &"hwarang"])
+	_give([&"jangseung", &"hwarang", &"mulgwisin", &"bulgae", &"yeonggam"])
+	main.state.receive(DataTables.units[&"bulgae"], 1)
+	main.state.receive(DataTables.units[&"gumiho"], 1)
 	await _wait(0.5)
 	await _shot("a_prep")
-	var twins := main.state.units.keys().filter(func(c: int) -> bool: return main.state.units[c].row.id == &"hwarang")
-	await _drag(_cell(twins[0]), _cell(twins[1]) + Vector2(10, 10), false)
-	await _shot("a_merge")
-	await _send("up", _cell(twins[1]))
-	main.board.select(main.state.units.keys()[0])
+	await _drag(_cell(15), _cell(4), false)
+	await _shot("a_drag")
+	await _send("up", _cell(15))
+	main.board.select(16)
 	await _wait(0.1)
 	await _shot("a_detail")
+	main.board.select(-1)
 	main.go()
-	await _wait(9.0)
+	await _wait(8.0)
 	await _shot("a_battle")
 	await _skip_battle()
-	await _shot("a_result")
+	main.state.offers.assign([{id = &"token", tag = &"화"}, {id = &"taegeuk", tag = &""}, {id = &"tiger", tag = &""}])
+	hud.show_reward("전투 1 끝", "71초 · 하나도 놓치지 않았다", main._next_segment)
+	await _wait(1.35)
+	await _shot("a_reward_glow")
+	await _wait(1.5)
+	await _shot("a_reward")
 	hud.show_event(&"shrine", func() -> void: pass)
 	await _wait(0.1)
 	await _shot("a_event")
@@ -284,67 +326,78 @@ func _shoot_act1() -> void:
 		main.state.advance()
 	main.state.coins = 9
 	main._enter_segment()
-	await _wait(0.1)
-	await _shot("a_treasure")
-	hud.popup.hide()
-	main.state.changed.emit()
-	await _wait(0.1)
-	await _shot("a_treasure_shop")
+	await _wait(3.0)
+	await _shot("a_shop")
 	while not main.state.is_last_segment():
 		main.state.advance()
+	hud.popup.hide()
+	hud.clear_pending()
 	main._enter_segment()
-	main.state.receive(DataTables.units[&"baekho"], 2)
 	main.go()
-	await _wait(12.0)
+	main.battle.call_wave()
+	main.battle.call_wave()
+	await _wait(13.5)
 	await _shot("a_boss")
 	await _skip_battle()
-	main.finish_run("1막 돌파")
-	await _wait(0.1)
 	await _shot("a_record")
 
 
 func _shoot_trial() -> void:
 	main.start_run(&"TRIAL", 5)
-	await _wait(0.6)
-	await _shot("t_prep")
+	await _wait(2.5)
+	await _shot("t_reward")
+	main.state.take_treasure(0)
+	hud._finish_choice(main._next_segment)
+	hud.popup.hide()
+	await _wait(2.5)
 	hud.synergy.open(&"화")
-	await _wait(0.1)
+	await _wait(0.2)
 	await _shot("t_synergy")
 	hud.synergy.hide()
-	hud.board.begin_buy_drag(3)
-	await _send("move", _cell(6))
-	await _shot("t_buydrag")
-	main.board.cancel_drag()
-	main.state.move(main.state.units.keys()[0], main.state.yang[0])
-	await _drag(_cell(main.state.units.keys()[2]), _cell(main.state.yin[0]), false)
-	await _shot("t_drag")
-	await _send("up", _cell(main.state.yin[0]))
-	_give([&"dokkaebibul"])
+	await _wait(2.0)
+	await _shot("t_prep")
+	_give([&"bulgasari"])
 	for t: float in [0.05, 0.12, 0.2, 0.4]:
 		await _wait(t)
 		await _shot("t_awaken_%d" % (t * 100))
-	_give([&"amhaeng", &"gangrim"])
-	await _wait(3.0)
+	await _wait(2.0)
 	main.go()
-	await _wait(14.0)
+	await _wait(9.0)
 	await _shot("t_battle")
 	await _skip_battle()
-	main.state.advance()
+	main.state.hp = 100
+	hud.popup.hide()
+	hud.clear_pending()
+	if main.state.segment < 2:
+		main.state.advance()
 	main._enter_segment()
 	main.go()
-	await _wait(13.0)
+	main.battle.call_wave()
+	main.battle.call_wave()
+	await _wait(12.0)
 	await _shot("t_boss")
 	await _wait(9.0)
-	await _shot("t_gaze")
+	await _shot("t_boss2")
+	var boss := main.battle.get_boss()
+	if boss != null:
+		boss.distance = TrackLayout.length - 70.0
+		main.state.hp = 100
+		await _wait(0.6)
+		await _shot("t_boss3")
+	hud.show_hurt(5)
+	await _wait(0.05)
+	await _shot("t_hurt")
 
 
 func _movie() -> void:
 	main.start_run(&"TRIAL", 5)
+	main.state.take_treasure(1)
+	main._next_segment()
 	await _wait(1.0)
 	main.go()
-	await _wait(9.0)
-	# 화 9 전과 후를 한 전투에서 비교한다
-	_give([&"dokkaebibul"])
-	await _wait(9.0)
-	_give([&"amhaeng", &"gangrim"])
-	await _wait(7.0)
+	await _wait(8.0)
+	# 5단계 전과 후를 한 전투에서 비교한다
+	_give([&"bulgasari"])
+	await _wait(8.0)
+	_give([&"hyeonmu"])
+	await _wait(8.0)

@@ -1,8 +1,8 @@
 class_name Main
 extends Node2D
 
-## 게임 흐름: 처음 화면 -> 구간(전투·이벤트·보물) -> 기록. 상태(RunState)·전투(BattleManager)·화면을 잇는다.
-## PC 단축키: 스페이스 전투 시작 / 1·2 배속
+## 게임 흐름: 처음 화면 -> 구간(전투와 보상·이벤트·상점) -> 기록. 상태(RunState)·전투(BattleManager)·화면을 잇는다.
+## PC 단축키: 스페이스 전투 시작·다음 웨이브 / 1·2 배속
 
 @onready var board: BoardView = $Board
 @onready var battle: BattleManager = $Board/Battle
@@ -30,6 +30,7 @@ func _ready() -> void:
 	fx.get_view = board.get_view
 	battle.fx = fx
 	battle.finished.connect(_on_battle_finished)
+	fx.hurt.connect(hud.show_hurt)
 	board.is_sell_area = hud.is_sell_area
 	board.cell_selected.connect(hud.show_detail)
 	board.drag_changed.connect(hud.show_sell_zone)
@@ -97,8 +98,11 @@ func _enter_segment() -> void:
 		&"EVENT":
 			hud.show_event(state.roll_event(), _next_segment)
 		&"TREASURE":
-			state.roll_treasures()
-			hud.show_treasures()
+			state.roll_offers(&"SHOP")
+			hud.show_treasure_shop(_next_segment)
+		&"REWARD":
+			state.roll_offers(&"FIXED")
+			hud.show_reward("시작 보물", "하나를 골라 후반을 준비한다", _next_segment)
 
 
 func _next_segment() -> void:
@@ -106,13 +110,16 @@ func _next_segment() -> void:
 	_enter_segment()
 
 
-## 아래쪽 큰 버튼: 전투 구간이면 전투 시작, 아니면 다음 구간
+## 아래쪽 큰 버튼: 준비 중이면 전투 시작, 전투 중이면 다음 웨이브, 고르던 것이 있으면 돌아가기
 func go() -> void:
-	if state == null or state.in_battle or hud.popup.visible:
+	if state == null or hud.popup.visible:
 		return
-	if state.get_segment().kind != &"BATTLE":
-		_next_segment()
-	elif not state.units.is_empty():
+	if state.in_battle:
+		battle.call_wave()
+		hud.refresh_info(slow_left)
+	elif hud.has_pending():
+		hud.resume_pending()
+	elif state.get_segment().kind == &"BATTLE" and not state.get_field_pieces().is_empty():
 		_start_battle()
 
 
@@ -131,21 +138,21 @@ func _start_battle() -> void:
 func _on_battle_finished(result: Dictionary) -> void:
 	Engine.time_scale = 1.0
 	board.cancel_drag()
-	var is_final: bool = state.get_battle().is_final
-	var is_boss: bool = not state.get_battle().boss.is_empty()
-	var lost := state.end_battle(result)
-	state.log.end_battle(result, lost, _slow_used)
+	var info := state.get_battle()
+	state.end_battle()
+	state.log.end_battle(result, _slow_used)
 	board.refresh()
-	hud.show_result(result, lost, func() -> void:
-		if state.hp <= 0:
-			finish_run("생명력이 다했다")
-		elif state.is_last_segment():
-			if result.won:
-				finish_run("목야유광을 잡았다" if is_final else "1막 돌파")
-			else:
-				finish_run("목야유광에게 졌다" if is_final else "보스를 놓치고 1막을 마쳤다" if is_boss else "마침")
-		else:
-			_next_segment())
+	hud.refresh()
+	if info.is_final and result.boss_leaked:
+		finish_run("목야유광이 빠져나갔다")
+	elif state.hp <= 0:
+		finish_run("생명력이 다했다")
+	elif state.is_last_segment():
+		finish_run("목야유광을 막았다" if info.is_final else "보스를 놓치고 1막을 마쳤다" if result.boss_leaked else "1막 돌파")
+	else:
+		state.roll_offers(&"BATTLE" if info.boss.is_empty() else &"BOSS")
+		var summary := "%d초 · %s" % [roundi(result.time), "하나도 놓치지 않았다" if result.leaked == 0 else "%d마리를 놓쳐 생명력 -%d" % [result.leaked, result.lost]]
+		hud.show_reward("%s 끝" % info.name, summary, _next_segment)
 
 
 func finish_run(ending: String) -> void:
@@ -153,6 +160,7 @@ func finish_run(ending: String) -> void:
 	if battle.is_running:
 		battle.clear()
 	state.in_battle = false
+	hud.clear_pending()
 	state.log.ending = ending
 	hud.show_record(show_title)
 
@@ -168,7 +176,7 @@ func open_menu() -> void:
 #endregion
 
 
-## 기물을 끄는 동안 전투와 제한 시간이 함께 느려진다. 남은 양은 실제 시간으로 줄어든다.
+## 기물을 끄는 동안 전투가 느려진다. 남은 양은 실제 시간으로 줄어든다.
 func _process(delta: float) -> void:
 	if not battle.is_running:
 		Engine.time_scale = 1.0

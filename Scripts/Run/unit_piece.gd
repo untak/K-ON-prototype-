@@ -1,7 +1,7 @@
 class_name UnitPiece
 extends RefCounted
 
-## 보드에 놓인 기물 하나. 전투 중에만 쓰는 값(기운·강화)도 여기 두고, 전투를 시작할 때 reset_battle()로 지운다.
+## 배치 칸이나 대기석의 기물 하나. 전투 중에만 쓰는 값(기운·강화)도 여기 두고, 전투를 시작할 때 reset_battle()로 지운다.
 
 static var _next_order := 0
 
@@ -15,12 +15,17 @@ var energy_lock: float
 var cooldown: float
 ## 공격 속도 강화: 준 쪽(이름) -> {pct, left}. 같은 이름은 겹치지 않고 새로 시작한다.
 var hastes: Dictionary[StringName, Dictionary]
+## 공격력 강화: 준 쪽(이름) -> {pct, left}
+var atk_buffs: Dictionary[StringName, Dictionary]
 var atk_bonus: float
 var exec_count: int
 var orbs: int
-var orb_left: float
 var moves: int
 var move_cooldown: float
+## 짚신이 다시 걸리기까지 남은 시간
+var sandals_cooldown: float
+## 젯부기 삼형제가 다음에 쓸 무구
+var tool_next: int
 var stun_next: float
 var merges_seen: int
 var aura_burn_pct: float
@@ -43,12 +48,14 @@ func reset_battle() -> void:
 	energy_lock = 0.0
 	cooldown = 0.0
 	hastes = {}
+	atk_buffs = {}
 	atk_bonus = 0.0
 	exec_count = 0
 	orbs = int(p.get(&"OrbStart", 0.0))
-	orb_left = p.get(&"OrbEvery", 0.0)
 	moves = 0
 	move_cooldown = 0.0
+	sandals_cooldown = 0.0
+	tool_next = 0
 	stun_next = 0.0
 	merges_seen = 0
 	aura_burn_pct = 0.0
@@ -82,8 +89,29 @@ func add_haste(source: StringName, pct: float, seconds: float) -> void:
 	hastes[source] = {pct = pct, left = seconds}
 
 
+func add_atk_buff(source: StringName, pct: float, seconds: float) -> void:
+	atk_buffs[source] = {pct = pct, left = seconds}
+
+
 func get_haste() -> float:
+	return _sum(hastes)
+
+
+## 전투 중에 얻은 공격력(%) 합계
+func get_atk_bonus() -> float:
+	return atk_bonus + _sum(atk_buffs)
+
+
+static func _sum(buffs: Dictionary[StringName, Dictionary]) -> float:
 	var total := 0.0
-	for h: Dictionary in hastes.values():
-		total += h.pct
+	for buff: Dictionary in buffs.values():
+		total += buff.pct
 	return total
+
+
+func step_buffs(delta: float) -> void:
+	for buffs in [hastes, atk_buffs]:
+		for source: StringName in buffs.keys():
+			buffs[source].left -= delta
+			if buffs[source].left <= 0.0:
+				buffs.erase(source)

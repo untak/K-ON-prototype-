@@ -3,14 +3,16 @@ extends Node2D
 
 ## 보드 위 기물 하나의 모습: 발밑의 등급 원, 도형, 별, 기운 막대, 강화 표시. 원점은 칸 중심.
 
-const RADIUS := 14.0
+const RADIUS := 18.0
 ## 발밑 원이 보이도록 도형을 칸 중심에서 조금 올린다
-const BODY := Vector2(0, -3)
-const RING_Y := 12.0
-const BAR := Rect2(-16, 20, 32, 2)
+const BODY := Vector2(0, -4)
+const RING_Y := 15.0
+const BAR := Rect2(-20, 26, 40, 2)
+## 대기석은 칸이 작아서 줄여 그린다
+const BENCH_SCALE := 0.84
 
 var piece: UnitPiece
-## 9단계가 켜졌을 때 발밑에 도는 색 (없으면 투명)
+## 5단계가 켜졌을 때 발밑에 도는 색 (없으면 투명)
 var aura := Color.TRANSPARENT
 
 ## 합성할 짝이 보드에 있으면 초록 화살표를 띄운다
@@ -43,32 +45,34 @@ func _draw() -> void:
 	if piece == null:
 		return
 	if aura.a > 0.0:
-		draw_circle(Vector2.ZERO, 21.0 + sin(_time * 3.0) * 1.5, Color(aura, 0.28))
+		draw_circle(Vector2.ZERO, 28.0 + sin(_time * 3.0) * 2.0, Color(aura, 0.28))
 	_draw_grade_ring()
 	var hop := sin(_lunge * PI)
+	if not piece.atk_buffs.is_empty():  # 공격력 강화 중: 머리 위 붉은 획
+		draw_polyline([Vector2(-7, -28), Vector2(0, -33), Vector2(7, -28)], Color("#ff8a5a"), 2.0)
 	var hasted := not piece.hastes.is_empty()
 	if hasted:  # 공격 속도 강화 중: 양옆에 빠르게 오르는 획
 		for side: float in [-1.0, 1.0]:
-			var y := 12.0 - fposmod(_time * 40.0 + side * 9.0, 26.0)
-			draw_line(Vector2(side * 20, y), Vector2(side * 20, y - 6), Color("#7affd0"), 2.0)
-	UnitShape.draw(self, piece.row, BODY + _lunge_dir * hop * 4.0 * _power, RADIUS * (1.0 + hop * 0.1 * _power), piece.star)
+			var y := 16.0 - fposmod(_time * 40.0 + side * 9.0, 34.0)
+			draw_line(Vector2(side * 26, y), Vector2(side * 26, y - 7), Color("#7affd0"), 2.0)
+	UnitShape.draw(self, piece.row, BODY + _lunge_dir * hop * 4.0 * _power, RADIUS * (1.0 + hop * 0.1 * _power), piece.star, 12)
 	var ratio := piece.energy / piece.row.max_energy
 	draw_rect(BAR.grow(1), UnitShape.INK)
 	draw_rect(Rect2(BAR.position, Vector2(BAR.size.x * ratio, BAR.size.y)), Color("#5ab4ff") if ratio < 1.0 else Color.WHITE)
 	if has_twin:
-		var tip := Vector2(17, -17 + sin(_time * 4.0) * 1.5)
+		var tip := Vector2(23, -22 + sin(_time * 4.0) * 1.5)
 		var arrow := PackedVector2Array([tip, tip + Vector2(6, 7), tip + Vector2(2, 7), tip + Vector2(2, 12), tip + Vector2(-2, 12), tip + Vector2(-2, 7), tip + Vector2(-6, 7), tip])
 		draw_polyline(arrow, UnitShape.INK, 3.0)
 		draw_colored_polygon(arrow.slice(0, 7), BoardView.MERGE)
 	for i in piece.orbs:  # 청룡의 여의주
-		draw_circle(Vector2(-12 + i * 8, 11), 2.5, Color("#aef4ff"))
+		draw_circle(Vector2(-13.5 + i * 9, 14), 3.0, Color("#aef4ff"))
 
 
 ## 발밑 등급 원 (일반 하양, 희귀 파랑, 영웅 보라, 전설 노랑). 색은 Grade.csv에 있다.
 func _draw_grade_ring() -> void:
 	var color: Color = DataTables.grades[piece.row.grade].color
 	draw_set_transform(Vector2(0, RING_Y), 0.0, Vector2(1.0, 0.38))
-	draw_circle(Vector2.ZERO, 20.0, Color(color, 0.45))
-	draw_arc(Vector2.ZERO, 20.0, 0.0, TAU, 32, UnitShape.INK, 6.0)
-	draw_arc(Vector2.ZERO, 20.0, 0.0, TAU, 32, color, 3.5)
+	draw_circle(Vector2.ZERO, 25.0, Color(color, 0.45))
+	draw_arc(Vector2.ZERO, 25.0, 0.0, TAU, 32, UnitShape.INK, 6.0)
+	draw_arc(Vector2.ZERO, 25.0, 0.0, TAU, 32, color, 3.5)
 	draw_set_transform(Vector2.ZERO)

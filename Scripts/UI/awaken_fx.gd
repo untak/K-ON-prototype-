@@ -1,7 +1,7 @@
 class_name AwakenFx
 extends Control
 
-## 최고 단계가 켜지는 순간의 전체 화면 연출. 빌드가 완성되는 쾌감을 보여 주는 장면이라 다른 이펙트보다 크게 만든다.
+## 5단계가 켜지는 순간의 전체 화면 연출. 빌드가 완성되는 쾌감을 보여 주는 장면이라 다른 이펙트보다 크게 만든다.
 ## 화면이 태그 색으로 번쩍이고, 붓 고리와 빛살이 퍼지고, 큰 글자가 내리꽂힌다. 입력은 막지 않는다.
 
 const SECONDS := 1.9
@@ -25,7 +25,7 @@ func _init() -> void:
 
 func play(tag: StringName, tier: int) -> void:
 	var info: Dictionary = DataTables.synergies[tag][tier - 1]
-	_queue.append({title = "%s %d" % [tag, info.count], desc = ("아군 전체 · " if RunState.is_for_all(tag, tier) else "") + info.desc, color = BoardView.get_tag_color(tag)})
+	_queue.append({title = "%s %d" % [tag, info.count], desc = ("아군 전체 · " if RunState.is_for_all(tier) else "") + info.desc, color = BoardView.get_tag_color(tag)})
 	if _time >= SECONDS:
 		_next()
 
@@ -69,5 +69,5 @@ func _draw() -> void:
 	draw_string_outline(font, at, _title, HORIZONTAL_ALIGNMENT_CENTER, 360, font_size, 14, Color(UnitShape.INK, punch * fade))
 	draw_string(font, at, _title, HORIZONTAL_ALIGNMENT_CENTER, 360, font_size, Color(_color.lerp(Color.WHITE, 0.55), punch * fade))
 	if _time > 0.3:
-		draw_string_outline(font, Vector2(0, 372), _desc, HORIZONTAL_ALIGNMENT_CENTER, 360, 12, 5, Color(UnitShape.INK, fade))
-		draw_string(font, Vector2(0, 372), _desc, HORIZONTAL_ALIGNMENT_CENTER, 360, 12, Color(UiStyle.TEXT, fade))
+		draw_multiline_string_outline(font, Vector2(14, 362), _desc, HORIZONTAL_ALIGNMENT_CENTER, 332, 12, 2, 5, Color(UnitShape.INK, fade))
+		draw_multiline_string(font, Vector2(14, 362), _desc, HORIZONTAL_ALIGNMENT_CENTER, 332, 12, 2, Color(UiStyle.TEXT, fade))

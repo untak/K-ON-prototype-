@@ -1,14 +1,15 @@
 class_name SkillCaster
 extends RefCounted
 
-## 스킬 21종 (정적 함수만). 기물마다 따로 짜지 않고 Unit.csv의 Params에 적힌 키를 읽어 조합한다.
+## 스킬 30종 (정적 함수만). 기물마다 따로 짜지 않고 Unit.csv의 Params에 적힌 키를 읽어 조합한다.
 ##
-## 피해      Count 대상 수 / Mult 배 / Repeat 반복 / TopHp 체력이 가장 높은 적(보스 우선) / Cross 십자 방향 끝까지
+## 피해      Count 대상 수 / Mult 배 / Repeat 반복 / TopHp 체력이 가장 높은 적(보스 우선) / FoxMult 여우에게 추가
 ##           LowHp·LowHpMult 체력 낮으면 추가 / RootMult 속박 중이면 추가 / BurnBossMult 화상 중인 보스면 추가
 ##           Splash·SplashRadius·SplashCount 주변에 나눠 주는 피해(%) / Bounce 앞 대상에서 가까운 적으로 튕김
 ## 상태      Knock 밀침(칸) / Weaken 약화 / Slow·SlowSec / Burn·BurnSec / Stun / Root / Freeze (초)
-## 아군      Haste·HasteSec·HasteNear(0 자신, 1 인접, 2 둘 다) / NearEnergy / BounceEnergy / AuraBurn·AuraBurnSec / EndEnergy
-## 장판      PuddleSec·Puddles / FloorSec·FloorMult·FloorRadius
+## 아군      Haste·HasteSec·HasteNear(0 자신, 1 인접, 2 둘 다) / NearEnergy / AuraBurn·AuraBurnSec / EndEnergy
+## 젯부기    BellEnergy 요령 / KnifeCount·KnifeMult 신칼 / BoardAtk·BoardSec 산판 / CycleAll 셋을 한꺼번에
+## 장판      PuddleSec·Puddles·PuddleRadius / FloorSec·FloorMult·FloorRadius
 
 const BOUNCE_REACH := 3.0
 const PUDDLE_RADIUS := 0.6
@@ -18,6 +19,8 @@ const PUDDLE_RADIUS := 0.6
 static func cast(battle: BattleManager, cell: int, piece: UnitPiece) -> bool:
 	var p := piece.get_params()
 	var s := battle.stats[cell]
+	if p.has(&"BellEnergy"):
+		return _cast_tools(battle, cell, piece, p)
 	var targets: Array[EnemyUnit] = []
 	if p.has(&"Count"):
 		targets = _pick(battle, cell, piece, p)
@@ -30,18 +33,36 @@ static func cast(battle: BattleManager, cell: int, piece: UnitPiece) -> bool:
 		battle.fx.skill(cell, piece, targets)
 	if p.has(&"PuddleSec"):
 		for i in mini(int(p[&"Puddles"]), targets.size()):
-			battle.add_zone({pos = targets[i].position, radius = PUDDLE_RADIUS * TrackLayout.CELL, left = p[&"PuddleSec"], mult = p[&"Mult"], piece = piece,
-				max_hits = int(p[&"Count"]), slow = p[&"Slow"], slow_sec = p[&"SlowSec"], fx = &"puddle"})
+			battle.add_zone({pos = targets[i].position, radius = p.get(&"PuddleRadius", PUDDLE_RADIUS) * TrackLayout.CELL, left = p[&"PuddleSec"], mult = p[&"Mult"], piece = piece,
+				max_hits = int(p[&"Count"]), slow = p[&"Slow"], slow_sec = p[&"SlowSec"], fx = &"mud" if piece.row.element == &"토" else &"puddle"})
 	else:
 		for i in int(p.get(&"Repeat", 1.0)):
 			for target in targets:
 				_hit(battle, cell, piece, target, p, power)
-				if p.has(&"BounceEnergy"):
-					for near in battle.get_near(cell):
-						near.add_energy(p[&"BounceEnergy"])
 	if p.has(&"FloorSec"):
 		battle.add_zone({pos = targets[0].position, radius = p[&"FloorRadius"] * TrackLayout.CELL, left = p[&"FloorSec"], mult = p[&"FloorMult"], piece = piece, tick = 0.0, fx = &"fire_floor"})
 	_support(battle, cell, piece, p, power)
+	return true
+
+
+## 젯부기 삼형제: 요령(기운) -> 신칼(피해) -> 산판(공격력)을 차례로 쓴다. 3성은 한꺼번에.
+static func _cast_tools(battle: BattleManager, cell: int, piece: UnitPiece, p: Dictionary) -> bool:
+	var tools: Array = [0, 1, 2] if p.has(&"CycleAll") else [piece.tool_next]
+	var targets: Array[EnemyUnit] = []
+	if tools.has(1):
+		targets = battle.get_targets(TrackLayout.cells[cell], battle.stats[cell].get_reach(), int(p[&"KnifeCount"]))
+	if battle.enemies.is_empty() or (tools == [1] and targets.is_empty()):
+		return false
+	piece.tool_next = (piece.tool_next + 1) % 3
+	if battle.fx != null:
+		battle.fx.skill(cell, piece, targets)
+	for target in targets:
+		battle.hit(cell, piece, target, p[&"KnifeMult"], true)
+	for ally in battle.get_near(cell):
+		if tools.has(0):
+			ally.add_energy(p[&"BellEnergy"])
+		if tools.has(2):
+			ally.add_atk_buff(piece.row.id, p[&"BoardAtk"], p[&"BoardSec"])
 	return true
 
 
@@ -51,11 +72,6 @@ static func _pick(battle: BattleManager, cell: int, piece: UnitPiece, p: Diction
 	if p.has(&"PuddleSec"):
 		count = int(p[&"Puddles"])
 	var found := battle.get_targets(at, battle.stats[cell].get_reach(), 999)
-	if p.has(&"Cross"):
-		for enemy in battle.enemies:
-			var gap := (enemy.position - at).abs()
-			if not enemy.is_dead and minf(gap.x, gap.y) <= TrackLayout.CELL / 2 and not found.has(enemy):
-				found.append(enemy)
 	if p.has(&"TopHp"):
 		found.sort_custom(func(a: EnemyUnit, b: EnemyUnit) -> bool: return a.hp > b.hp if a.is_boss == b.is_boss else a.is_boss)
 	elif p.has(&"Bounce") and not found.is_empty():

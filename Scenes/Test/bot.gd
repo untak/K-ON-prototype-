@@ -1,10 +1,10 @@
 class_name Bot
 extends RefCounted
 
-## 화면 없이 한 판을 하는 자동 플레이. 밸런스 비교용이라 전투 중에는 손대지 않는다.
-##   tags    가장 많이 모인 태그를 노려 사고, 엽전이 남으면 새로고침
+## 화면 없이 한 판을 하는 자동 플레이. 밸런스 비교용이라 전투 중에는 손대지 않고 조기 호출도 하지 않는다.
+##   tags    가장 많이 모인 태그를 노려 사고, 좋은 자리에 센 기물을 놓는다
 ##   random  살 수 있는 것을 아무거나 산다
-##   idle / fire / both  후반 체험: 그대로 / 화 9만 완성 / 화 9와 저승 9 완성 (엽전은 무시하고 필요한 기물만 놓는다)
+##   idle / fire / both  후반 체험: 그대로 / 화 5단계만 / 화와 저승 5단계 (엽전은 쓰지 않고 필요한 것만 받는다)
 
 const STEP := 1.0 / 30.0
 
@@ -23,25 +23,41 @@ func play() -> Dictionary:
 	var results: Array[Dictionary] = []
 	while true:
 		match state.get_segment().kind:
+			&"REWARD":
+				state.roll_offers(&"FIXED")
+				state.take_treasure(0 if plan == &"both" or plan == &"tags" else 1)
+				if plan == &"fire" or plan == &"both":
+					state.receive(DataTables.units[&"bulgasari"], 1, state.get_best_cell(DataTables.units[&"bulgasari"]))
 			&"BATTLE":
 				state.begin_prep()
-				_prepare()
-				var number: int = state.get_battle().number
+				if plan == &"tags" or plan == &"random":
+					_prepare()
 				var result := _fight()
-				result.lost = state.end_battle(result)
-				state.log.end_battle(result, result.lost, 0.0)
-				result.number = number
+				state.end_battle()
+				state.log.end_battle(result, 0.0)
+				result.number = state.get_battle().number
 				results.append(result)
+				if state.hp > 0 and not state.is_last_segment():
+					state.roll_offers(&"BATTLE")
+					state.take_treasure(_pick_offer())
 			&"EVENT":
-				state.choose_event(&"shrine", 1)
+				if state.has_room():
+					state.choose_event(&"shrine", 1)
 			&"TREASURE":
-				state.roll_treasures()
-				state.buy_treasure(state.treasure_offers[0], &"화")
-		if state.hp <= 0 or state.is_last_segment():
+				state.roll_offers(&"SHOP")
+				state.take_treasure(_pick_offer(), DataTables.config_coins(&"TreasureCostSC"))
+		if state.hp <= 0 or state.is_last_segment() or (not results.is_empty() and results.back().boss_leaked):
 			break
 		state.advance()
 	battle.free()
-	return {results = results, hp = state.hp, level = state.level, units = state.units.size(), tiers = state.tiers, log = state.log}
+	return {results = results, hp = state.hp, tiers = state.tiers}
+
+
+func _pick_offer() -> int:
+	for i in state.offers.size():
+		if state.offers[i].id == &"token" and state.chosen.has(state.offers[i].tag) and plan != &"random":
+			return i
+	return 0
 
 
 func _fight() -> Dictionary:
@@ -56,28 +72,19 @@ func _fight() -> Dictionary:
 
 
 func _prepare() -> void:
-	match plan:
-		&"idle":
-			return
-		&"fire", &"both":
-			var wanted: Array[StringName] = [&"dokkaebibul"]
-			if plan == &"both":
-				wanted.append_array([&"amhaeng", &"gangrim"])
-			for id in wanted:
-				if state.segment == 0:
-					state.receive(DataTables.units[id], 1)
-			return
-	_put_on_tiles()
 	for i in 200:
 		var pick := _pick_slot()
 		if pick >= 0:
 			state.buy(pick)
 			_merge_all()
+			if not state.has_room():
+				_arrange()
+				state.sell(TrackLayout.SLOT_COUNT - 1)
 		elif state.level < 4 and state.coins >= DataTables.coins(6) and plan == &"tags":
 			state.buy_exp()
 		elif state.coins < DataTables.coins(1) or not state.reroll_shop():
 			break
-	_put_on_tiles()
+	_arrange()
 
 
 ## 짝이 있는 기물을 모두 겹친다.
@@ -99,10 +106,10 @@ func _pick_slot() -> int:
 		var row := state.shop[i]
 		var score := 1.0
 		if plan == &"tags":
-			score = row.grade * 0.6 + state.counts[row.element] + state.counts[row.job] * 0.8
+			score = row.grade * 0.6 + state.get_main_gains(row).size() * 3.0
 			if state.units.values().any(func(p: UnitPiece) -> bool: return p.row == row and p.star < 3):
 				score += 3.0
-			if state.units.size() > 3 and score < 3.0:
+			if state.units.size() > 8 and score < 2.5:
 				continue
 		if score > best_score:
 			best_score = score
@@ -110,14 +117,22 @@ func _pick_slot() -> int:
 	return best
 
 
-## 공격력이 가장 높은 기물을 양 칸에 올린다.
-func _put_on_tiles() -> void:
-	if plan != &"tags" or state.units.is_empty():
-		return
-	for cell in state.yang:
-		var best := -1
-		for c in state.units:
-			if not state.yang.has(c) and (best < 0 or state.get_stats(c).get_atk() > state.get_stats(best).get_atk()):
-				best = c
-		if best >= 0 and TrackLayout.get_cells_by_coverage(state.units[best].row.range_cells).find(cell) < 24:
-			state.move(best, cell)
+## 센 기물부터 길이 많이 닿는 칸에 놓고 나머지는 대기석에 둔다. 무작위 봇은 빈칸만 채운다.
+func _arrange() -> void:
+	var pieces: Array = state.units.values()
+	var seen: Array[UnitRow] = []
+	var score: Dictionary[UnitPiece, float] = {}
+	for p: UnitPiece in pieces:
+		score[p] = p.row.atk * p.get_star_mult() * p.row.aps * p.row.targets
+		if plan == &"tags" and not seen.has(p.row):
+			score[p] *= 1.0 + 0.5 * state.chosen.filter(func(t: StringName) -> bool: return p.row.has_tag(t)).size()
+			seen.append(p.row)
+	pieces.sort_custom(func(a: UnitPiece, b: UnitPiece) -> bool: return score[a] > score[b])
+	state.units.clear()
+	for p: UnitPiece in pieces:
+		var cell := state.get_best_cell(p.row) if plan == &"tags" else state.find_room(p.row)
+		if plan == &"random" and state.units.size() < TrackLayout.CELL_COUNT:
+			var free := range(TrackLayout.CELL_COUNT).filter(func(c: int) -> bool: return not state.units.has(c) and TrackLayout.can_reach_track(c, p.row.range_cells))
+			cell = free[state.rng.randi_range(0, free.size() - 1)] if not free.is_empty() else state.get_best_cell(p.row)
+		state.units[cell if cell >= 0 else state.find_room(p.row)] = p
+	state._update()

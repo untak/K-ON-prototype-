@@ -3,6 +3,9 @@ extends Node2D
 
 ## 전투 연출: 기본 공격 선, 스킬 이펙트, 피해 숫자, 효과음. 판정에는 관여하지 않는다.
 
+## 생명력을 잃었다 (화면 가장자리 연출용)
+signal hurt(amount: int)
+
 const SHOT_LIFE := 0.13
 
 var damage_text: DamageText
@@ -63,6 +66,22 @@ func enemy_down(enemy: EnemyUnit) -> void:
 	GameSfx.enemy_down()
 
 
+func leak(amount: int, is_boss: bool) -> void:
+	var exit := TrackLayout.sample(TrackLayout.length)
+	PixelFxSprite.spawn(self, &"ink_heavy", exit, 2.0 if is_boss else 1.0)
+	damage_text.add(exit + Vector2(-6, -10), "-%d" % amount if amount > 0 else "막음", Color("#ff6a5a") if amount > 0 else Color("#8ad8ff"), 24 if is_boss else 18, 1.1)
+	hurt.emit(amount)
+	GameSfx.leak(is_boss)
+
+
+func echo(cell: int) -> void:
+	damage_text.add(TrackLayout.cells[cell], "한 번 더!", Color("#ffe27a"), 12, 0.9)
+
+
+func wave_started(_wave: int) -> void:
+	GameSfx.wave()
+
+
 func gaze(from: Vector2, cells: Array[int]) -> void:
 	for cell in cells:
 		PixelFxSprite.spawn(self, &"ink_heavy", TrackLayout.cells[cell])
@@ -73,7 +92,7 @@ func gaze(from: Vector2, cells: Array[int]) -> void:
 func add_zone_view(parent: Node2D, zone: Dictionary) -> Node2D:
 	var view := PixelFxSprite.new()
 	parent.add_child(view)
-	view.setup(zone.fx, zone.radius / 24.0)
+	view.setup(zone.fx, zone.radius / 22.0)
 	view.position = zone.pos
 	return view
 

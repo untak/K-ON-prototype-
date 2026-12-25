@@ -3,9 +3,9 @@ config_version=5
 
 [application]
 
-config/name="Project K-ON"
+config/name="Project K-ON Exit"
 config/use_custom_user_dir=true
-config/custom_user_dir_name="ProjectKON"
+config/custom_user_dir_name="ProjectKONExit"
 run/main_scene="res://Scenes/Main/main.tscn"
 config/icon="res://asset/icon.png"
 config/features=PackedStringArray("4.7", "Mobile")

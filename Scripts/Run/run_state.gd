@@ -1,7 +1,7 @@
 class_name RunState
 extends RefCounted
 
-## 한 판의 상태와 규칙: 구간·생명력·엽전·상점·합성·시너지·음/양 칸·보물·이벤트.
+## 한 판의 상태와 규칙: 구간·생명력·엽전·상점·대기석·합성·주력 태그·음/양 칸·보물·이벤트.
 ## 화면을 모르는 순수 로직이라 헤드리스로 테스트할 수 있다.
 
 signal changed
@@ -13,7 +13,7 @@ signal unit_merged(cell: int)
 signal unit_moved(piece: UnitPiece)
 signal unit_sold
 signal leveled_up
-## 켜진 단계가 올라갔다 (최고 단계면 tier == DataTables.get_top_tier)
+## 켜진 단계가 올라갔다 (5단계면 tier == DataTables.TOP_TIER)
 signal tier_raised(tag: StringName, tier: int)
 signal notice(text: String)
 
@@ -28,25 +28,33 @@ var coins: int
 var level: int = 1
 var experience: int = 0
 var shop: Array[UnitRow] = []
+## 칸 번호 -> 기물. 0~14는 배치 칸, 15~17은 대기석(싸우지 않고 시너지에도 세지 않는다)
 var units: Dictionary[int, UnitPiece] = {}
 var yang: Array[int] = []
 var yin: Array[int] = []
 ## 목야유광의 눈빛으로 잠깐 음이 된 칸
 var gaze: Array[int] = []
 var treasures: Array[StringName] = []
-var treasure_offers: Array[StringName] = []
-var ribbon_tag: StringName
+## 증표를 가진 태그
+var tokens: Array[StringName] = []
+## 지금 고를 수 있는 보물: [{id, tag}] (tag는 증표만)
+var offers: Array[Dictionary] = []
 var in_battle: bool = false
 ## 목 시너지가 세는 지난 전투 수
 var past_battles: int = 0
-## 켜기로 고른 최고 단계 (최대 2개)
+## 주력 태그 (최대 3개). 3단계와 5단계는 여기 있는 태그만 켜진다.
 var chosen: Array[StringName] = []
+## 많이 모인 태그부터 저절로 주력으로 삼는다. 직접 고르면 꺼진다.
+var is_auto_main: bool = true
 var counts: Dictionary[StringName, int] = {}
 var tiers: Dictionary[StringName, int] = {}
 
 var _refund_used := false
-var _upgrade_used := false
 var _star_coins_used := false
+var _gifts_used := 0
+var _rerolls_used := 0
+var _guard_used := 0
+var _token_seen := false
 
 
 func _init(run_mode: StringName, seed_value: int = 0) -> void:
@@ -66,10 +74,26 @@ func _init(run_mode: StringName, seed_value: int = 0) -> void:
 		coins = DataTables.config_coins(&"TrialCoinsSC")
 		level = DataTables.config_int(&"TrialLevel")
 		past_battles = DataTables.config_int(&"TrialPastBattles")
-		for t in DataTables.trial_units:
-			units[find_free_cell(t.unit)] = UnitPiece.new(t.unit, t.star)
+		_place_trial_units()
 	_fill_shop()
 	_refresh_tags()
+
+
+## 후반 체험의 시작 배치: 사거리가 짧은 기물부터 길이 많이 닿는 칸에 놓는다.
+func _place_trial_units() -> void:
+	var list := DataTables.trial_units.duplicate()
+	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.unit.range_cells < b.unit.range_cells or (a.unit.range_cells == b.unit.range_cells and a.star > b.star))
+	for t: Dictionary in list:
+		units[get_best_cell(t.unit)] = UnitPiece.new(t.unit, t.star)
+
+
+## 빈 배치 칸 가운데 길이 가장 많이 닿는 칸 (없으면 -1)
+func get_best_cell(row: UnitRow) -> int:
+	var best := -1
+	for cell in TrackLayout.CELL_COUNT:
+		if not units.has(cell) and (best < 0 or TrackLayout.get_coverage(cell, row.range_cells) > TrackLayout.get_coverage(best, row.range_cells)):
+			best = cell
+	return best
 
 
 #region 구간
@@ -84,51 +108,60 @@ func get_battle() -> Dictionary:
 
 ## 전투 준비 시간 시작: 엽전 지급, 음/양 칸 공개. 후반 체험의 첫 전투는 시작 엽전에 이미 들어 있다.
 func begin_prep() -> void:
-	if mode != &"TRIAL" or segment > 0:
+	if mode != &"TRIAL" or not log.battles.is_empty():
 		coins += DataTables.acts[get_battle().act].pay
 		if treasures.has(&"purse"):
 			coins += DataTables.coins(DataTables.treasures[&"purse"].value)
 	_refund_used = false
-	_upgrade_used = false
+	_gifts_used = 0
+	_rerolls_used = 0
+	_guard_used = 0
 	_roll_tiles()
 	_update()
 
 
 func begin_battle() -> void:
 	in_battle = true
-	for piece: UnitPiece in units.values():
+	for cell in units:
+		var piece := units[cell]
 		piece.reset_battle()
 		if treasures.has(&"bell"):
 			piece.energy = DataTables.treasures[&"bell"].value
+		if not TrackLayout.is_bench(cell):
+			coins += DataTables.coins(piece.get_params().get(&"DeployCoins", 0.0))
 	if tiers[&"도깨비"] > 0:
 		coins += DataTables.coins(get_tier_info(&"도깨비").a)
 	_update()
 
 
-## 전투 결과를 반영하고 잃은 생명력을 돌려준다.
-func end_battle(result: Dictionary) -> int:
+## 적이 빠져나갔다. 문무대왕이 막은 만큼을 빼고 실제로 잃은 생명력을 돌려준다.
+func lose_hp(amount: int, is_boss: bool) -> int:
+	if not is_boss:
+		var guard := 0
+		for piece in get_field_pieces():
+			guard = maxi(guard, int(piece.get_params().get(&"Guard", 0.0)))
+		var blocked := clampi(guard - _guard_used, 0, amount)
+		_guard_used += blocked
+		amount -= blocked
+	amount = mini(amount, hp)
+	hp -= amount
+	return amount
+
+
+## 전투가 끝났다. 생명력은 적이 빠져나갈 때 이미 깎였다.
+func end_battle() -> void:
 	in_battle = false
 	gaze.clear()
-	var act: Dictionary = DataTables.acts[get_battle().act]
-	var lost := 0
-	if not result.won:
-		if result.overrun:
-			lost = act.max_damage
-		elif result.boss_alive:
-			lost = act.boss_damage
-		else:
-			lost = ceili(float(result.left) / result.total * act.max_damage)
-	hp = maxi(hp - lost, 0)
 	past_battles += 1
 	_gain_exp(DataTables.config_int(&"ExpPerBattle"))
 	_fill_shop()
 	_update()
-	return lost
 
 
 ## 다음 구간으로 간다. 전투가 아닌 구간에는 음/양 칸이 없다.
 func advance() -> void:
 	segment += 1
+	offers.clear()
 	yang.clear()
 	yin.clear()
 	_update()
@@ -166,11 +199,22 @@ func set_gaze(cells: Array[int]) -> void:
 
 #region 상점 · 엽전
 
+## 새로고침 비용. 책가도가 있으면 전투마다 몇 번은 무료다.
+func get_reroll_cost() -> int:
+	if treasures.has(&"bookscreen") and _rerolls_used < int(DataTables.treasures[&"bookscreen"].value):
+		return 0
+	return DataTables.config_coins(&"RerollCostSC")
+
+
 func reroll_shop() -> bool:
-	if not _pay(DataTables.config_coins(&"RerollCostSC")):
+	if not _pay(get_reroll_cost()):
 		return false
 	log.rerolls += 1
+	_rerolls_used += 1
 	_fill_shop()
+	if treasures.has(&"club") and _rerolls_used == 1:
+		var is_legendary: bool = rng.randf() * 100.0 < DataTables.treasures[&"club"].value
+		shop[rng.randi_range(0, shop.size() - 1)] = pick_unit(4 if is_legendary else 3)
 	_update()
 	return true
 
@@ -188,8 +232,9 @@ func buy_exp() -> bool:
 	return true
 
 
-func has_free_cell() -> bool:
-	return units.size() < TrackLayout.CELL_COUNT
+## 대기석이나 배치 칸에 빈자리가 있는가
+func has_room() -> bool:
+	return units.size() < TrackLayout.SLOT_COUNT
 
 
 ## 살 수 있는가. cell을 주면 그 칸에 놓을 수 있는지도 본다 (빈칸이거나, 겹치면 합성되는 1성).
@@ -198,11 +243,11 @@ func can_buy(slot: int, cell: int = -1) -> bool:
 	if row == null or coins < row.get_cost():
 		return false
 	if cell < 0:
-		return has_free_cell() or (auto_merge and _find_twin(row, 1) >= 0)
+		return has_room() or (auto_merge and _find_twin(row, 1) >= 0)
 	return not units.has(cell) or (units[cell].row == row and units[cell].star == 1)
 
 
-## 기물을 사서 cell에 놓는다. 칸을 정하지 않으면 무작위 빈칸에 놓는다.
+## 기물을 사서 cell에 놓는다. 칸을 정하지 않으면 빈 대기석, 없으면 무작위 빈 배치 칸에 놓는다.
 func buy(slot: int, cell: int = -1) -> bool:
 	if not can_buy(slot, cell):
 		return false
@@ -214,13 +259,13 @@ func buy(slot: int, cell: int = -1) -> bool:
 	return true
 
 
-## 기물을 받아 놓는다. 칸을 고르지 않으면 무작위 빈칸(자동 합성이면 짝이 있는 칸)이고, 같은 기물이 있는 칸이면 합성한다.
+## 기물을 받아 놓는다. 칸을 고르지 않으면 빈자리(자동 합성이면 짝이 있는 칸)이고, 같은 기물이 있는 칸이면 합성한다.
 func receive(row: UnitRow, star: int, cell: int = -1) -> void:
 	var piece := UnitPiece.new(row, star)
 	if cell < 0 and auto_merge:
 		cell = _find_twin(row, star)
 	if cell < 0:
-		cell = find_free_cell(row)
+		cell = find_room(row)
 	if units.has(cell):
 		_merge(piece, cell)
 	elif cell >= 0:
@@ -239,17 +284,19 @@ func set_auto_merge(on: bool) -> void:
 	_update()
 
 
-## 먼저 놓인 같은 기물의 칸. 없으면 -1.
+## 합쳐질 같은 기물의 칸. 배치 칸이 대기석보다, 먼저 놓인 쪽이 나중보다 앞선다. 없으면 -1.
 func _find_twin(row: UnitRow, star: int) -> int:
 	var found := -1
 	for cell in units:
 		var piece := units[cell]
-		if piece.row == row and piece.star == star and star < UnitRow.MAX_STAR and (found < 0 or piece.order < units[found].order):
+		if piece.row != row or piece.star != star or star >= UnitRow.MAX_STAR:
+			continue
+		if found < 0 or (TrackLayout.is_bench(found) and not TrackLayout.is_bench(cell)) or (TrackLayout.is_bench(found) == TrackLayout.is_bench(cell) and piece.order < units[found].order):
 			found = cell
 	return found
 
 
-## 자동 합성: 짝이 남지 않을 때까지, 먼저 놓인 쪽 자리에서 합친다.
+## 자동 합성: 짝이 남지 않을 때까지 합친다.
 func _merge_pairs() -> void:
 	for cell: int in units.keys():
 		var piece := units[cell]
@@ -263,6 +310,7 @@ func _merge_pairs() -> void:
 
 func sell(cell: int) -> void:
 	coins += units[cell].get_sell_price()
+	log.add_sell(units[cell].row)
 	units.erase(cell)
 	unit_sold.emit()
 	_update()
@@ -295,27 +343,49 @@ func _gain_exp(amount: int) -> void:
 func _fill_shop() -> void:
 	shop.clear()
 	for i in DataTables.config_int(&"ShopSize"):
-		var roll := rng.randi_range(1, 100)
-		var grade := 1
-		for odds: int in DataTables.shop_odds[level - 1].odds:
-			if roll <= odds:
-				break
-			roll -= odds
-			grade += 1
-		shop.append(pick_unit(grade))
+		shop.append(pick_unit(_roll_grade(DataTables.shop_odds[level - 1].odds)))
+
+
+## 확률(%) 목록에서 하나를 뽑아 1부터 센 번호를 돌려준다.
+func _roll_grade(odds: Array) -> int:
+	var roll := rng.randi_range(1, 100)
+	for i in odds.size():
+		if roll <= odds[i]:
+			return i + 1
+		roll -= odds[i]
+	return odds.size()
 
 
 func pick_unit(grade: int) -> UnitRow:
 	var pool: Array = DataTables.units_by_grade[grade]
 	return pool[rng.randi_range(0, pool.size() - 1)]
 
+
+## 사면 수가 오르는 주력 태그들
+func get_main_gains(row: UnitRow) -> Array[StringName]:
+	if row == null or get_field_pieces().any(func(p: UnitPiece) -> bool: return p.row == row):
+		return []
+	return chosen.filter(func(tag: StringName) -> bool: return row.has_tag(tag))
+
 #endregion
 
 
 #region 배치 · 합성
 
-## 무작위 빈칸. 사거리가 길에 닿지 않는 칸은 다른 빈칸이 없을 때만 고른다.
-func find_free_cell(row: UnitRow) -> int:
+## 배치 칸의 기물들 (대기석 제외)
+func get_field_pieces() -> Array[UnitPiece]:
+	var pieces: Array[UnitPiece] = []
+	for cell in units:
+		if not TrackLayout.is_bench(cell):
+			pieces.append(units[cell])
+	return pieces
+
+
+## 빈 대기석을 먼저, 없으면 길이 닿는 무작위 빈 배치 칸을 고른다. 자리가 없으면 -1.
+func find_room(row: UnitRow) -> int:
+	for cell in range(TrackLayout.CELL_COUNT, TrackLayout.SLOT_COUNT):
+		if not units.has(cell):
+			return cell
 	var free := range(TrackLayout.CELL_COUNT).filter(func(c: int) -> bool: return not units.has(c))
 	var useful := free.filter(func(c: int) -> bool: return TrackLayout.can_reach_track(c, row.range_cells))
 	if useful.is_empty():
@@ -327,12 +397,13 @@ static func can_merge(a: UnitPiece, b: UnitPiece) -> bool:
 	return a != b and a.star < UnitRow.MAX_STAR and a.is_same(b)
 
 
-## 이 기물과 합성할 수 있는 짝이 보드에 있는가
+## 이 기물과 합성할 수 있는 짝이 있는가 (대기석 포함)
 func has_twin(piece: UnitPiece) -> bool:
 	return units.values().any(func(p: UnitPiece) -> bool: return can_merge(p, piece))
 
 
 ## 기물을 끌어 놓았을 때: 같은 기물·같은 별이면 합성, 다른 기물이면 자리 교환, 빈칸이면 이동.
+## '옮기면' 효과는 배치 칸에서 배치 칸으로 옮길 때만 켜진다.
 func move(from: int, to: int) -> void:
 	if from == to or not units.has(from):
 		return
@@ -346,8 +417,10 @@ func move(from: int, to: int) -> void:
 	units[to] = moving
 	if other != null:
 		units[from] = other
-		unit_moved.emit(other)
-	unit_moved.emit(moving)
+	if not TrackLayout.is_bench(from) and not TrackLayout.is_bench(to):
+		if other != null:
+			unit_moved.emit(other)
+		unit_moved.emit(moving)
 	_update()
 
 
@@ -357,6 +430,10 @@ func _merge(piece: UnitPiece, cell: int) -> void:
 	units[cell] = kept
 	kept.star += 1
 	kept.orbs = maxi(kept.orbs, int(kept.get_params().get(&"OrbStart", 0.0)))
+	if in_battle and treasures.has(&"samsin"):
+		var info: Dictionary = DataTables.treasures[&"samsin"]
+		kept.energy = kept.row.max_energy
+		kept.add_atk_buff(&"samsin", info.value, info.value2)
 	_apply_merge_rewards(kept)
 	unit_merged.emit(cell)
 
@@ -373,66 +450,84 @@ func _apply_merge_rewards(kept: UnitPiece) -> void:
 		var reward := DataTables.coins(p[&"StarCoins"])
 		coins += reward
 		notice.emit("%s 3성 +%d엽전" % [kept.row.name, reward])
-	# 도깨비 6: 한 등급 높은 1성 기물이 따라온다
-	if tiers[&"도깨비"] >= 2 and not _upgrade_used and kept.row.grade < 4 and has_free_cell():
-		if rng.randf() * 100.0 < get_tier_info(&"도깨비").chance:
-			_upgrade_used = true
-			var gift := pick_unit(kept.row.grade + 1)
-			notice.emit("도깨비의 선물: %s" % gift.name)
-			receive(gift, 1)
+	# 도깨비 3·5단계: 한 등급 높은 1성 기물이 따라온다
+	if tiers[&"도깨비"] < 2 or kept.row.grade >= 4 or not has_room():
+		return
+	var info := get_tier_info(&"도깨비")
+	if _gifts_used < int(info.b) and rng.randf() * 100.0 < info.chance:
+		_gifts_used += 1
+		var gift := pick_unit(kept.row.grade + 1)
+		notice.emit("도깨비의 선물: %s" % gift.name)
+		receive(gift, 1)
 
 #endregion
 
 
 #region 시너지
 
-func is_top_reached(tag: StringName) -> bool:
-	return counts[tag] >= DataTables.synergies[tag].back().count
-
-
 func get_tier_info(tag: StringName) -> Dictionary:
 	return DataTables.synergies[tag][tiers[tag] - 1]
 
 
-## 최고 단계를 켜거나 끈다. 전투 중에는 바꾸지 못한다.
-func toggle_top(tag: StringName) -> bool:
-	if in_battle or not is_top_reached(tag):
+## 태그 수만 봤을 때의 단계 (주력이 아니면 1단계까지만 켜진다)
+func get_reached_tier(tag: StringName) -> int:
+	return DataTables.synergies[tag].filter(func(info: Dictionary) -> bool: return counts[tag] >= info.count).size()
+
+
+func has_top_tier() -> bool:
+	return tiers.values().has(DataTables.TOP_TIER)
+
+
+## 주력을 켜거나 끈다. 전투 중에는 바꾸지 못한다.
+func toggle_main(tag: StringName) -> bool:
+	if in_battle:
 		return false
 	if chosen.has(tag):
 		chosen.erase(tag)
-	elif chosen.size() < DataTables.config_int(&"TopTierLimit"):
+	elif chosen.size() < DataTables.config_int(&"MainTags"):
 		chosen.append(tag)
 	else:
 		return false
+	is_auto_main = false
 	_update()
 	return true
 
 
-## 별 등급만큼 세고, 같은 기물은 합쳐서 3까지만 인정한다.
+func set_auto_main() -> void:
+	if not in_battle:
+		is_auto_main = true
+		_update()
+
+
+## 많이 모인 태그부터 채운다. 수가 같으면 이미 주력인 쪽을 두고, 전투 중에는 빈자리만 채운다.
+func _fill_main_tags() -> void:
+	var order := DataTables.get_all_tags().filter(func(t: StringName) -> bool: return counts[t] > 0)
+	var score := func(t: StringName) -> int: return counts[t] * 100 + (50 if chosen.has(t) else 0) - DataTables.get_all_tags().find(t)
+	order.sort_custom(func(a: StringName, b: StringName) -> bool: return score.call(a) > score.call(b))
+	if not in_battle:
+		chosen.assign(order.slice(0, DataTables.config_int(&"MainTags")))
+		return
+	for tag: StringName in order:
+		if chosen.size() < DataTables.config_int(&"MainTags") and not chosen.has(tag):
+			chosen.append(tag)
+
+
+## 배치 칸의 서로 다른 기물 수만 센다. 별 등급과 같은 기물 여럿은 상관없다.
 func _refresh_tags() -> void:
-	var stars: Dictionary[UnitRow, int] = {}
-	for piece: UnitPiece in units.values():
-		stars[piece.row] = mini(stars.get(piece.row, 0) + piece.star, UnitRow.MAX_STAR)
+	var rows: Dictionary[UnitRow, bool] = {}
+	for piece in get_field_pieces():
+		rows[piece.row] = true
 	for tag in DataTables.get_all_tags():
-		var was_reached := is_top_reached(tag)
-		counts[tag] = 0
-		for row in stars:
-			if row.has_tag(tag):
-				counts[tag] += stars[row]
-		if tag == ribbon_tag:
-			counts[tag] += int(DataTables.treasures[&"ribbon"].value)
-		if not is_top_reached(tag):
-			chosen.erase(tag)
-		elif not was_reached and not chosen.has(tag) and chosen.size() < DataTables.config_int(&"TopTierLimit"):
-			chosen.append(tag)  # 새로 채운 최고 단계는 빈자리가 있으면 바로 켜진다
+		counts[tag] = rows.keys().filter(func(r: UnitRow) -> bool: return r.has_tag(tag)).size()
+		if counts[tag] > 0 and tokens.has(tag):
+			counts[tag] += int(DataTables.treasures[&"token"].value)
+	if is_auto_main:
+		_fill_main_tags()
 	var raised: Array[StringName] = []
 	for tag in counts:
-		var tier := 0
-		for info: Dictionary in DataTables.synergies[tag]:
-			if counts[tag] >= info.count:
-				tier += 1
-		if tier == DataTables.get_top_tier(tag) and not chosen.has(tag):
-			tier -= 1
+		var tier := get_reached_tier(tag)
+		if not chosen.has(tag):
+			tier = mini(tier, 1)
 		if tier > tiers[tag]:
 			raised.append(tag)
 		tiers[tag] = tier
@@ -441,9 +536,9 @@ func _refresh_tags() -> void:
 		tier_raised.emit(tag, tiers[tag])
 
 
-## 최고 단계가 아군 전체에 걸리는 태그인가 (9단계만 그렇다)
-static func is_for_all(tag: StringName, tier: int) -> bool:
-	return tier == 3
+## 아군 전체에 걸리는 단계인가 (5단계만 그렇다)
+static func is_for_all(tier: int) -> bool:
+	return tier == DataTables.TOP_TIER
 
 #endregion
 
@@ -458,76 +553,142 @@ func is_yang_cell(cell: int) -> bool:
 	return yang.has(cell) and not gaze.has(cell)
 
 
+## 그 칸에 있는 기물의 능력치. 대기석이면 칸과 시너지를 뺀 기본값이다.
 func get_stats(cell: int) -> UnitStats:
 	var piece := units[cell]
 	var row := piece.row
-	var p := piece.get_params()
 	var s := UnitStats.new()
 	s.base_atk = row.atk * piece.get_star_mult()
 	s.aps = row.aps
 	s.range_cells = row.range_cells
 	s.targets = row.targets
+	if TrackLayout.is_bench(cell):
+		return s
+	_apply_tile(s, cell, piece)
+	for tag in tiers:
+		if tiers[tag] > 0 and (row.has_tag(tag) or is_for_all(tiers[tag])):
+			s.effects[tag] = get_tier_info(tag)
+	if tiers[&"무당"] > 0:
+		var near_shaman := TrackLayout.get_neighbors(cell).any(func(c: int) -> bool: return units.has(c) and units[c].row.job == &"무당")
+		if near_shaman or is_for_all(tiers[&"무당"]):
+			s.atk_pct += get_tier_info(&"무당").a
+			s.aps_pct += get_tier_info(&"무당").a
+	if s.effects.has(&"도사"):
+		s.atk_pct += s.effects[&"도사"].a if row.job == &"도사" else s.effects[&"도사"].b
+	if s.effects.has(&"목"):
+		s.atk_pct += s.effects[&"목"].b * past_battles
+	if s.effects.has(&"도깨비"):
+		s.atk_pct += s.effects[&"도깨비"].c
+	if s.effects.has(&"신궁") and row.job == &"신궁":
+		s.range_cells += int(s.effects[&"신궁"].a)
+	if treasures.has(&"whetstone"):
+		s.atk_pct += DataTables.treasures[&"whetstone"].value
+	if treasures.has(&"flute") and has_top_tier():
+		s.atk_pct += DataTables.treasures[&"flute"].value
+	return s
+
+
+func _apply_tile(s: UnitStats, cell: int, piece: UnitPiece) -> void:
+	var p := piece.get_params()
 	s.is_yin = is_yin_cell(cell)
 	s.is_yang = is_yang_cell(cell)
-	var near_shaman := false
-	var yin_penalty := -DataTables.config(&"YinAtk")
-	var guard := 0.0
+	var guard := 100.0 if p.has(&"YinNoPenalty") else 0.0
 	for near in TrackLayout.get_neighbors(cell):
 		if not units.has(near):
 			continue
-		var other := units[near]
-		var q := other.get_params()
-		near_shaman = near_shaman or other.row.job == &"무당"
+		var q := units[near].get_params()
 		guard = maxf(guard, q.get(&"YinGuardNear", 0.0))
 		if s.is_yin and q.has(&"YinYangNear"):  # 황룡 옆의 음 칸은 양 효과도 낸다
 			s.is_yang = true
 			guard = 100.0
-	if p.has(&"YinNoPenalty"):
+	if treasures.has(&"taegeuk") and (s.is_yin or s.is_yang):
+		s.is_yin = true
+		s.is_yang = true
 		guard = 100.0
 	if s.is_yang:
 		s.atk_pct += DataTables.config(&"YangAtk")
 		s.aps_pct += p.get(&"YangAps", 0.0)
 		s.targets = maxi(s.targets, int(p.get(&"YangTargets", 0.0)))
 	if s.is_yin:
-		s.atk_pct -= yin_penalty * (1.0 - guard / 100.0)
+		s.atk_pct += DataTables.config(&"YinAtk") * (1.0 - guard / 100.0)
 		s.energy_mult += DataTables.config(&"YinEnergy") / 100.0 * p.get(&"YinEnergyMult", 1.0)
 		s.targets = maxi(s.targets, int(p.get(&"YinTargets", 0.0)))
-	for tag in tiers:
-		if tiers[tag] > 0 and (row.has_tag(tag) or is_for_all(tag, tiers[tag])):
-			s.effects[tag] = get_tier_info(tag)
-	if tiers[&"무당"] > 0 and (near_shaman or is_for_all(&"무당", tiers[&"무당"])):
-		s.atk_pct += get_tier_info(&"무당").a
-		s.aps_pct += get_tier_info(&"무당").a
-	if s.effects.has(&"도사"):
-		s.atk_pct += s.effects[&"도사"].a
-	if s.effects.has(&"목"):
-		s.atk_pct += s.effects[&"목"].b * past_battles
-	if s.effects.has(&"신궁"):
-		s.range_cells += int(s.effects[&"신궁"].a)
-	return s
 
 #endregion
 
 
 #region 보물 · 이벤트
 
-func roll_treasures() -> void:
-	treasure_offers.assign(DataTables.treasures.keys().filter(func(id: StringName) -> bool: return not treasures.has(id)))
-	_shuffle(treasure_offers)
-	treasure_offers = treasure_offers.slice(0, DataTables.config_int(&"TreasureChoices"))
+## 보물을 뽑는다. source: BATTLE 전투 보상 / BOSS 보스 보상 / SHOP 상점 구간. 후반 체험의 첫 보물은 정해져 있다.
+func roll_offers(source: StringName) -> void:
+	offers.clear()
+	if source == &"FIXED":
+		offers.assign([{id = &"token", tag = &"저승"}, {id = &"brush", tag = &""}, {id = &"yeouiju", tag = &""}])
+		_update()
+		return
+	var tag := _pick_token_tag()
+	if source == &"BATTLE" and not _token_seen and get_battle().number == DataTables.config_int(&"TokenBattle") and tag != &"":
+		offers.append({id = &"token", tag = tag})
+	while offers.size() < DataTables.config_int(&"TreasureChoices"):
+		var id := _pick_treasure(_roll_grade(DataTables.treasure_odds[source]), tag != &"")
+		if id == &"":
+			break
+		offers.append({id = id, tag = tag if id == &"token" else &""})
+	_shuffle(offers)
+	_token_seen = _token_seen or offers.any(func(o: Dictionary) -> bool: return o.id == &"token")
 	_update()
 
 
-## 오방색 띠는 tag에 고른 오행을 넘긴다.
-func buy_treasure(id: StringName, tag: StringName = &"") -> bool:
-	if not treasure_offers.has(id) or not _pay(DataTables.config_coins(&"TreasureCostSC")):
+## 그 등급에서 아직 없는 보물. 다 가졌으면 다른 등급에서 찾는다.
+func _pick_treasure(grade: int, allow_token: bool) -> StringName:
+	for g: int in [grade, 2, 1, 3]:
+		var pool := DataTables.treasures.keys().filter(func(id: StringName) -> bool:
+			if DataTables.treasures[id].grade != g or offers.any(func(o: Dictionary) -> bool: return o.id == id):
+				return false
+			return allow_token if id == &"token" else not treasures.has(id))
+		if not pool.is_empty():
+			return pool[rng.randi_range(0, pool.size() - 1)]
+	return &""
+
+
+## 증표의 태그: 배치된 태그 중 많이 모인 순서로 몇 개를 추려 무작위로 고른다. 이미 증표가 있으면 뺀다.
+func _pick_token_tag() -> StringName:
+	var pool: Array = DataTables.get_all_tags().filter(func(t: StringName) -> bool: return counts[t] > 0 and not tokens.has(t))
+	_shuffle(pool)
+	pool.sort_custom(func(a: StringName, b: StringName) -> bool: return counts[a] > counts[b])
+	pool = pool.slice(0, DataTables.config_int(&"TokenTagPool"))
+	return &"" if pool.is_empty() else pool[rng.randi_range(0, pool.size() - 1)]
+
+
+static func get_treasure_name(offer: Dictionary) -> String:
+	return "%s 증표" % offer.tag if offer.id == &"token" else DataTables.treasures[offer.id].name
+
+
+## 보물 하나를 가진다. cost는 상점 구간에서만 낸다.
+func take_treasure(index: int, cost: int = 0) -> bool:
+	if index >= offers.size() or not _pay(cost):
 		return false
-	treasures.append(id)
-	treasure_offers.clear()
-	if id == &"ribbon":
-		ribbon_tag = tag
+	var offer := offers[index]
+	log.add_treasure(offers, index)
+	offers.clear()
+	if offer.id == &"token":
+		tokens.append(offer.tag)
+	else:
+		treasures.append(offer.id)
+	if offer.id == &"wellwater":
+		hp = mini(hp + int(DataTables.treasures[&"wellwater"].value), DataTables.config_int(&"MaxHp"))
 	_update()
 	return true
+
+
+## 가진 보물 [{id, tag}]
+func get_owned() -> Array[Dictionary]:
+	var owned: Array[Dictionary] = []
+	for id in treasures:
+		owned.append({id = id, tag = &""})
+	for tag in tokens:
+		owned.append({id = &"token", tag = tag})
+	return owned
 
 
 func roll_event() -> StringName:
@@ -541,9 +702,9 @@ func can_choose(event: StringName, choice: int) -> bool:
 		&"bet":
 			return coins >= cost
 		&"shaman":
-			return hp > cost and has_free_cell()
+			return hp > cost and has_room()
 		_:
-			return choice == 0 or has_free_cell()
+			return choice == 0 or has_room()
 
 
 ## 이벤트 선택을 적용하고 결과 문장을 돌려준다.

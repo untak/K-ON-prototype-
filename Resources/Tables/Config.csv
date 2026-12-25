@@ -1,16 +1,23 @@
 Key,Value,Desc
-SH,260,기준 체력(Standard Hp): 전투 1의 불여우 한 마리. 모든 적과 보스의 체력은 이 값의 몇 배로 정한다
+SH,300,기준 체력(Standard Hp): 전투 1의 불여우 한 마리. 모든 적과 보스의 체력은 이 값의 몇 배로 정한다
 SA,10,기준 공격력(Standard Atk): 1성 일반 기물의 평균쯤. 기물 공격력은 이 값의 몇 배로 정한다
 SC,1,기준 엽전(Standard Coin): 일반 기물 하나의 값. 모든 엽전 수치는 이 값의 몇 배로 정한다
 MaxHp,100,플레이어 생명력
-BattleSeconds,120,전투 제한 시간(초)
-SpawnSeconds,60,일반 적이 나오는 시간(초)
-BossSpawnAt,5,보스가 나오는 시각(초)
-EnemyLimit,100,이만큼 쌓이면 즉시 패배
+WaveSpawnSeconds,12,한 웨이브의 적이 나오는 시간(초)
+WaveInterval,25,앞 웨이브가 시작되고 다음 웨이브가 저절로 시작되기까지(초)
+WaveClearDelay,2,앞 웨이브를 다 잡으면 이만큼 뒤에 시작(초)
+Wave1Hp,1,1웨이브 체력(배)
+Wave2Hp,1.15,2웨이브 체력(배)
+Wave3Hp,1.3,3웨이브 체력(배). 뒤로 갈수록 조금씩 조인다
+BossDelay,2,3웨이브가 시작되고 보스가 나오기까지(초)
+CallBonusLeft,10,자동 시작까지 이만큼(초) 남았을 때 부르면 엽전을 받는다
+CallBonusSC,1,조기 호출 보너스(SC의 배수). 위험을 산 값
+CallBonusMax,2,한 전투에서 조기 호출 보너스를 받는 횟수
+KillRewards,2,처치 보상 횟수: 전체의 1/n을 잡을 때마다 1SC (2면 50%와 100%)
 DragTimeScale,0.2,전투 중 기물을 끄는 동안의 속도(배)
 DragSlowSeconds,20,한 전투에서 느려질 수 있는 실제 시간 합계(초)
 ShopSize,5,상점 칸
-StartCoinsSC,2,시작 엽전(SC의 배수). 첫 지급과 합쳐 첫 상점에서 고를 여유를 준다
+StartCoinsSC,2,시작 엽전(SC의 배수)
 RerollCostSC,1,새로고침 비용(SC의 배수). 일반 기물 하나와 맞바꾸는 값
 ExpCostSC,4,레벨업 버튼 비용(SC의 배수). 지금 전력을 포기하고 나중 확률을 산다
 ExpGain,4,레벨업 버튼 경험치
@@ -18,8 +25,8 @@ ExpPerBattle,2,전투마다 얻는 경험치
 Star2Atk,2.2,2성 공격력(배)
 Star3Atk,5,3성 공격력(배)
 RangeExtra,0.5,사거리에 더하는 거리(칸)
-YangCount,2,양 칸 수
-YinCount,2,음 칸 수
+YangCount,1,양 칸 수
+YinCount,1,음 칸 수
 YangAtk,30,양 칸 공격력(%)
 YinAtk,-15,음 칸 공격력(%)
 YinEnergy,50,음 칸 기운 회복(%)
@@ -30,14 +37,18 @@ EnergyLock,1,스킬 뒤 기운이 차지 않는 시간(초)
 WeakenPct,25,약화: 받는 피해 증가(%)
 WeakenSeconds,4,약화 시간(초)
 HoldImmune,5,기절·속박·빙결에 다시 안 걸리는 시간(초)
+KnockImmune,2,한 적이 다시 밀리기까지(초)
 BossSlowPct,50,보스가 받는 느려짐(원래의 %)
 BossBurnPct,12.5,보스가 받는 화상(원래의 %)
-TopTierLimit,2,동시에 켜지는 최고 단계 수
-TreasureCostSC,4,보물 값(SC의 배수). 영웅보다 비싸고 전설보다 싸다. 한 판 내내 쓰는 값
+MainTags,3,주력 태그 수. 3단계와 5단계는 주력만 켜진다
+TreasureCostSC,4,상점 구간의 보물 값(SC의 배수)
 TreasureChoices,3,보여 주는 보물 수
-GazeEvery,20,목야유광 눈빛 간격(초)
-GazeSeconds,8,눈빛으로 음 칸이 되는 시간(초)
-GazeCells,3,눈빛에 걸리는 칸 수
+TokenBattle,3,이 전투까지 증표가 안 떴으면 보상에 반드시 하나 넣는다
+TokenTagPool,5,증표의 태그를 뽑는 범위: 많이 모인 순서로 이만큼
+SandalsCooldown,8,짚신이 같은 기물에 다시 걸리기까지(초)
+GazeEvery,10,목야유광 눈빛 간격(초)
+GazeSeconds,6,눈빛으로 음 칸이 되는 시간(초)
+GazeCells,2,눈빛에 걸리는 칸 수
 TrialLevel,6,후반 체험 시작 레벨
-TrialCoinsSC,40,후반 체험 시작 엽전(SC의 배수). 빠진 기물을 찾을 만큼 넉넉하게
+TrialCoinsSC,30,후반 체험 시작 엽전(SC의 배수)
 TrialPastBattles,10,후반 체험의 지난 전투 수(목 시너지)

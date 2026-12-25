@@ -3,7 +3,7 @@ extends Control
 
 ## 구간 지도. 지나온 구간은 묵으로 칠하고, 지금 구간은 금색으로 두른다.
 
-const MARKS: Dictionary[StringName, String] = {&"BATTLE": "전", &"EVENT": "연", &"TREASURE": "보"}
+const MARKS: Dictionary[StringName, String] = {&"BATTLE": "전", &"EVENT": "연", &"TREASURE": "상", &"REWARD": "보"}
 const INK := Color("#08070c")
 
 var state: RunState

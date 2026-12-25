@@ -1,7 +1,7 @@
-Id,Name,HpMult,Speed,Folder,View,Scale
-fire_fox,불여우,1,1.0,fire_fox,DIR,1
-white_fox,백여우,0.45,1.1,white_fox,DIR,0.9
-bimok_eo,비목어,0.7,1.8,bimok_eo,TURN,0.75
-dark_goblin,도깨비,3.2,0.7,dark_goblin,DIR,0.857
-boss_fox,큰 불여우,1,0.6,fire_fox,DIR,1.5
-mokya_yugwang,목야유광,1,0.6,mokya_yugwang,WHALE,1
+Id,Name,HpMult,Speed,Leak,Fox,Folder,View,Scale,Intent
+fire_fox,불여우,1,1.0,2,1,fire_fox,DIR,1,기본. 다른 적은 모두 이 적과 비교한다
+white_fox,백여우,0.45,1.1,1,1,white_fox,DIR,1,떼로 나온다. 하나하나는 약해 놓쳐도 덜 아프다
+bimok_eo,비목어,0.7,1.8,2,0,bimok_eo,TURN,1,빠르다. 짧은 사거리만으로는 놓친다
+dark_goblin,도깨비,3.2,0.7,5,0,dark_goblin,DIR,1,단단하고 느리다. 놓치면 크게 아프다
+boss_fox,큰 불여우,1,0.4,0,1,fire_fox,DIR,1.5,1막 보스. 그림은 임시로 불여우를 키워 쓴다
+mokya_yugwang,목야유광,1,0.4,0,0,mokya_yugwang,WHALE,1,최종 보스. 놓치면 바로 끝난다

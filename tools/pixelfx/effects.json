@@ -24,5 +24,14 @@
   {"id": "kon/quake", "out": "quake"},
   {"id": "kon/ring", "out": "ring_wood"},
   {"id": "kon/ring", "out": "ring_water", "opts": {"seed": 7, "palette": ["#0a2440", "#14508c", "#1c76bc", "#36a2e0", "#a8e4ff", "#ffffff"]}},
-  {"id": "kon/ring", "out": "ring_gold", "opts": {"seed": 11, "palette": ["#3a2408", "#7a5210", "#c08a1c", "#ffcf4a", "#fff0b0", "#ffffff"]}}
+  {"id": "kon/ring", "out": "ring_gold", "opts": {"seed": 11, "palette": ["#3a2408", "#7a5210", "#c08a1c", "#ffcf4a", "#fff0b0", "#ffffff"]}},
+  {"id": "kon/club-hit", "out": "water_arrow", "opts": {"seed": 14, "palette": ["#0a2440", "#14508c", "#1c76bc", "#36a2e0", "#78ccf4", "#e4f8ff"]}},
+  {"id": "kon/fox-fire", "out": "ghost_fire", "opts": {"radius": 21, "petals": 6, "seed": 31, "palette": ["#062a2a", "#0c5a5a", "#189a94", "#4adcc8", "#b0fff0", "#ffffff"]}},
+  {"id": "kon/claw", "out": "stone_claw", "opts": {"seed": 15, "palette": ["#2a1a10", "#5a3a20", "#8a5c30", "#b88a4c", "#e0be84", "#fff0d0"]}},
+  {"id": "kon/fox-fire", "out": "ghost_bridge", "opts": {"radius": 24, "petals": 8, "seed": 44, "palette": ["#142a0c", "#2a5a1c", "#5aa83a", "#a0e85a", "#dcffb0", "#ffffff"]}},
+  {"id": "kon/ink-splash", "out": "mud_splash", "opts": {"radius": 17, "seed": 6, "palette": ["#2a1a10", "#5a3a20", "#8a5c30", "#b88a4c", "#e0be84", "#fff0d0"]}},
+  {"id": "kon/puddle", "out": "mud", "opts": {"seed": 3, "palette": ["#2a1a10", "#5a3a20", "#8a5c30", "#b88a4c", "#e0be84", "#fff0d0"]}},
+  {"id": "kon/talisman", "out": "gold_talisman", "opts": {"seed": 5, "seal": "#2a6ad4", "palette": ["#3a2408", "#c08a1c", "#ffcf4a", "#fff0b0", "#ffffff"]}},
+  {"id": "kon/sun-burst", "out": "star_arrow", "opts": {"radius": 26, "seed": 8, "palette": ["#1a1440", "#3a3a9a", "#7a8af0", "#ffe08a", "#fff6cc", "#ffffff"]}},
+  {"id": "kon/ink-splash", "out": "tide", "opts": {"radius": 20, "seed": 9, "palette": ["#0a2440", "#14508c", "#1c76bc", "#36a2e0", "#78ccf4", "#e4f8ff"]}}
 ]

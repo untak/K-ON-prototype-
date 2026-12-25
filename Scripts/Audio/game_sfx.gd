@@ -31,6 +31,13 @@ const SKILLS: Dictionary[StringName, Array] = {
 	&"iron_shell": [METAL, -13.0, 0.3, 0.8],
 	&"frost_shell": [METAL, -10.0, 0.3, 1.4],
 	&"ring_wood": [METAL, -14.0, 0.3, 1.9],
+	&"ring_gold": [METAL, -14.0, 0.3, 2.2],
+	&"stone_claw": [SLASH, -8.0, 0.12, 0.75],
+	&"ghost_fire": [FLAME, -22.0, 0.25, 1.4],
+	&"ghost_bridge": [WIND, -14.0, 0.25, 0.8],
+	&"star_arrow": [THUNDER, -14.0, 0.4, 1.4],
+	&"tide": [WIND, -10.0, 0.3, 0.6],
+	&"mud_splash": [WIND, -14.0, 0.3, 0.5],
 }
 
 
@@ -39,7 +46,7 @@ static func skill(fx: StringName) -> void:
 	Pools.play_sound(s[0], s[1], s[3] * randf_range(0.95, 1.05), s[2])
 
 
-## 기본 공격은 30칸이 쉬지 않고 때리므로 아주 작게
+## 기본 공격은 15칸이 쉬지 않고 때리므로 아주 작게
 static func hit() -> void:
 	Pools.play_sound(TICK, -24.0, randf_range(0.8, 1.2), 0.07)
 
@@ -56,6 +63,19 @@ static func gaze() -> void:
 
 static func enemy_down() -> void:
 	Pools.play_sound(PICKUP, -17.0, randf_range(0.9, 1.05), 0.06)
+
+
+static func wave() -> void:
+	Pools.play_sound(METAL, -12.0, 1.2)
+
+
+static func leak(is_boss: bool) -> void:
+	Pools.play_sound(THUNDER if is_boss else TICK, -6.0, 0.5 if is_boss else 0.6, 0.1)
+
+
+## 전설 보물이 나올 때
+static func legend() -> void:
+	Pools.play_sound(LEVEL_UP, -5.0, 1.3)
 
 
 static func place() -> void:

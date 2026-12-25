@@ -10,6 +10,10 @@ var id: StringName
 var name: String
 var hp_mult: float
 var speed: float
+## 빠져나갈 때 잃는 생명력 (보스는 막마다 다르다)
+var leak: int
+## 거타지가 더 아프게 때리는 여우인가
+var is_fox: bool
 var view: StringName
 var scale: float
 ## 진행 방향 -> 그림 (한 장짜리는 모두 같은 그림)
@@ -22,6 +26,8 @@ static func from_csv(r: Dictionary) -> EnemyRow:
 	e.name = r.Name
 	e.hp_mult = float(r.HpMult)
 	e.speed = float(r.Speed)
+	e.leak = int(r.Leak)
+	e.is_fox = r.Fox == "1"
 	e.view = r.View
 	e.scale = float(r.Scale)
 	for d in DIRECTIONS:

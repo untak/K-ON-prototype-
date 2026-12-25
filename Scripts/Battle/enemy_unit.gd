@@ -1,7 +1,7 @@
 class_name EnemyUnit
 extends Node2D
 
-## 길을 도는 적 하나. 이동·행동 방해·화상·약화를 스스로 관리하고, 언제 움직일지는 BattleManager가 정한다.
+## 길을 따라 출구로 가는 적 하나. 이동·행동 방해·화상·약화를 스스로 관리하고, 언제 움직일지는 BattleManager가 정한다.
 
 ## 화상 피해를 모아서 주는 간격(초)
 const BURN_TICK := 0.5
@@ -18,6 +18,7 @@ var hold_left: float
 var burn_left: float
 
 var _hold_immune: float
+var _knock_immune: float
 var _slow_pct: float
 var _slow_left: float
 var _weaken_left: float
@@ -46,6 +47,7 @@ func setup(enemy_row: EnemyRow, health: float, boss: bool, lane: float) -> void:
 	hold_left = 0.0
 	burn_left = 0.0
 	_hold_immune = 0.0
+	_knock_immune = 0.0
 	_slow_pct = 0.0
 	_slow_left = 0.0
 	_weaken_left = 0.0
@@ -64,6 +66,7 @@ func step(delta: float, speed_mult: float) -> float:
 	_flash -= delta
 	_bob += delta * 7.0
 	_hold_immune -= delta
+	_knock_immune -= delta
 	_weaken_left -= delta
 	_slow_left -= delta
 	if _slow_left <= 0.0:
@@ -84,6 +87,11 @@ func step(delta: float, speed_mult: float) -> float:
 			is_dead = hp <= 0.0
 	_refresh()
 	return burned
+
+
+## 출구에 닿았는가
+func has_escaped() -> bool:
+	return not is_dead and distance >= TrackLayout.length
 
 
 func take_damage(amount: float) -> void:
@@ -129,8 +137,10 @@ func apply_hold(kind: StringName, seconds: float) -> bool:
 	return true
 
 
+## 한 적은 잠깐에 한 번만 밀린다. 이 규칙이 없으면 출구 앞에 영원히 묶어 둘 수 있다.
 func knock_back(cells: float) -> void:
-	if not is_boss:
+	if not is_boss and _knock_immune <= 0.0:
+		_knock_immune = DataTables.config(&"KnockImmune")
 		distance = maxf(distance - cells * TrackLayout.CELL, 0.0)
 
 
@@ -171,7 +181,7 @@ func _refresh_burn() -> void:
 		_burn_fx.set_glow(0.15)
 	if _burn_fx != null:
 		_burn_fx.visible = burn_left > 0.0
-		# 화 9처럼 센 화상일수록 불길이 크다
+		# 화 5단계처럼 센 화상일수록 불길이 크다
 		_burn_fx.scale = Vector2.ONE * clampf(0.45 + _burn_rate * 0.13, 0.5, 0.9) * (1.5 if is_boss else 1.0)
 		_burn_fx.position.y = 18.0
 

@@ -1,0 +1,4 @@
+Source,Common,Rare,Legendary,Intent
+BATTLE,60,32,8,전투마다 보는 확률. 전설은 한 판에 한두 번 스친다
+BOSS,0,80,20,보스를 잡은 상. 일반은 나오지 않는다
+SHOP,40,50,10,엽전을 내고 사는 만큼 희귀가 더 많다

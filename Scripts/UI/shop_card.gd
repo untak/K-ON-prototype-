@@ -1,8 +1,8 @@
 class_name ShopCard
 extends Button
 
-## 상점 기물 카드 한 장. 짧게 누르면 무작위 빈칸에, 끌면 놓은 칸에 산다. 길게 누르면 설명을 본다.
-## 합성할 1성이 보드에 있으면 테두리가 빛난다.
+## 상점 기물 카드 한 장. 짧게 누르면 대기석(없으면 빈칸)에, 끌면 놓은 칸에 산다. 길게 누르면 설명을 본다.
+## 합성할 1성이 있으면 테두리가 빛나고, 사면 수가 오르는 주력 태그는 오른쪽 위에 표시한다.
 
 signal buy_pressed
 signal drag_started
@@ -14,6 +14,7 @@ const DRAG_THRESHOLD := 8.0
 var _row: UnitRow
 var _affordable: bool
 var _mergeable: bool
+var _gains: Array[StringName] = []
 var _held := -1.0
 var _info_shown := false
 var _dragged := false
@@ -41,7 +42,8 @@ func _gui_input(event: InputEvent) -> void:
 		drag_started.emit()
 
 
-func show_unit(row: UnitRow, affordable: bool, mergeable: bool) -> void:
+func show_unit(row: UnitRow, affordable: bool, mergeable: bool, gains: Array[StringName]) -> void:
+	_gains = gains
 	_row = row
 	_affordable = affordable
 	_mergeable = mergeable
@@ -68,10 +70,17 @@ func _draw() -> void:
 	if _row == null:
 		return
 	var font := UiStyle.get_font()
-	UnitShape.draw(self, _row, Vector2(size.x / 2, 30), 17.0, 0, 11)
-	draw_string(font, Vector2(0, 64), _row.name, HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, UiStyle.TEXT)
-	draw_string(font, Vector2(0, 78), "%s · %s" % [_row.element, _row.job], HORIZONTAL_ALIGNMENT_CENTER, size.x, 10, UiStyle.TEXT_DIM)
-	draw_string(font, Vector2(0, 93), "%d엽전" % _row.get_cost(), HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, UiStyle.GOLD)
+	UnitShape.draw(self, _row, Vector2(size.x / 2, 36), 17.0, 0, 11)
+	draw_string(font, Vector2(0, 70), _row.name, HORIZONTAL_ALIGNMENT_CENTER, size.x, 11 if _row.name.length() < 6 else 10, UiStyle.TEXT)
+	draw_string(font, Vector2(0, 85), "%s · %s" % [_row.element, _row.job], HORIZONTAL_ALIGNMENT_CENTER, size.x, 10, UiStyle.TEXT_DIM)
+	draw_string(font, Vector2(0, 101), "%d엽전" % _row.get_cost(), HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, UiStyle.GOLD)
+	for i in _gains.size():
+		var color := BoardView.get_tag_color(_gains[i])
+		var box := Rect2(size.x - 2 - 9.0 * _gains[i].length() - 13, 2 + i * 15, 9.0 * _gains[i].length() + 13, 14)
+		draw_rect(box, color.darkened(0.25))
+		draw_rect(box, UiStyle.GOLD, false, 1.0)
+		draw_string_outline(font, box.position + Vector2(0, 11), "%s+1" % _gains[i], HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 9, 3, UnitShape.INK)
+		draw_string(font, box.position + Vector2(0, 11), "%s+1" % _gains[i], HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 9, Color.WHITE)
 	if _mergeable:
 		draw_rect(Rect2(Vector2.ONE, size - Vector2.ONE * 2), Color("#7affb0"), false, 2.0)
 		draw_string_outline(font, Vector2(3, 11), "합성", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, 3, UnitShape.INK)
