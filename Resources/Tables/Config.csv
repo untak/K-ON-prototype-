@@ -1,4 +1,5 @@
 Key,Value,Desc
+SH,260,기준 체력(Standard Hp): 전투 1의 불여우 한 마리. 모든 적과 보스의 체력은 이 값의 몇 배로 정한다
 MaxHp,100,플레이어 생명력
 BattleSeconds,120,전투 제한 시간(초)
 SpawnSeconds,60,일반 적이 나오는 시간(초)

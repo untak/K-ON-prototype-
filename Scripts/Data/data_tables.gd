@@ -41,12 +41,13 @@ static func _static_init() -> void:
 		shop_odds.append({exp = int(r.Exp), odds = [int(r.Common), int(r.Rare), int(r.Epic), int(r.Legendary)]})
 	for r in CsvTable.read(DIR + "Synergy.csv"):
 		synergies.get_or_add(StringName(r.Tag), []).append({count = int(r.Count), chance = float(r.Chance), a = float(r.A), b = float(r.B), c = float(r.C), desc = r.Desc})
+	var standard_hp := config(&"SH")
 	for r in CsvTable.read(DIR + "Battle.csv"):
 		var counts: Dictionary[StringName, int] = {}
 		for id in ENEMY_IDS:
 			counts[id] = int(r[id])
-		battles[int(r.Battle)] = {number = int(r.Battle), act = int(r.Act), name = r.Name, hp = float(r.Hp), counts = counts,
-			boss = StringName(r.Boss), boss_hp = float(r.BossHp), is_final = r.Final == "1", bgm = int(r.Bgm)}
+		battles[int(r.Battle)] = {number = int(r.Battle), act = int(r.Act), name = r.Name, hp = float(r.HpSH) * standard_hp, counts = counts,
+			boss = StringName(r.Boss), boss_hp = float(r.BossHpSH) * standard_hp, is_final = r.Final == "1", bgm = int(r.Bgm)}
 	for r in CsvTable.read(DIR + "Act.csv"):
 		acts[int(r.Act)] = {pay = int(r.Pay), kill_rewards = int(r.KillRewards), max_damage = int(r.MaxDamage), boss_damage = int(r.BossDamage)}
 	for r in CsvTable.read(DIR + "Stage.csv"):

@@ -79,6 +79,7 @@ func _test_tables() -> void:
 	for id in DataTables.synergies:
 		var members := DataTables.units.values().filter(func(r: UnitRow) -> bool: return r.has_tag(id))
 		_check(members.size() * 3 >= DataTables.synergies[id].back().count, "%s 최고 단계를 채울 수 있다" % id)
+	_check(is_equal_approx(DataTables.battles[1].hp, DataTables.config(&"SH")) and is_equal_approx(DataTables.battles[4].boss_hp, 48 * DataTables.config(&"SH")), "적 체력은 기준 체력의 배수")
 	for o in DataTables.shop_odds:
 		_check(o.odds[0] + o.odds[1] + o.odds[2] + o.odds[3] == 100, "등장 확률의 합 100")
 	for row: UnitRow in DataTables.units.values():
