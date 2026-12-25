@@ -90,7 +90,7 @@ func _test_tables() -> void:
 		_check(DataTables.units_by_grade[4].filter(func(r: UnitRow) -> bool: return r.job == j).size() == 1, "직업마다 전설 하나")
 	for tag in DataTables.synergies:
 		_check(DataTables.synergies[tag].map(func(t: Dictionary) -> int: return t.count) == [1, 3, 5], "1 / 3 / 5 단계")
-	_check(is_equal_approx(DataTables.battles[1].hp, DataTables.config(&"SH")) and is_equal_approx(DataTables.battles[4].boss_hp, 29 * DataTables.config(&"SH")), "적 체력은 기준 체력의 배수")
+	_check(is_equal_approx(DataTables.battles[1].hp, DataTables.config(&"SH")) and is_equal_approx(DataTables.battles[4].boss_hp, 33 * DataTables.config(&"SH")), "적 체력은 기준 체력의 배수")
 	for o in DataTables.shop_odds:
 		_check(o.odds[0] + o.odds[1] + o.odds[2] + o.odds[3] == 100, "등장 확률의 합 100")
 	for odds: Array in DataTables.treasure_odds.values():
@@ -457,11 +457,14 @@ func _test_passives() -> void:
 
 func _test_treasures() -> void:
 	var s := _new_state({0: [&"bulgae", 1], 1: [&"samjogo", 1]})
+	var passed: Array = []
 	for i in 40:
 		s.roll_offers(&"SHOP")
 		var ids := s.offers.map(func(o: Dictionary) -> StringName: return o.id)
 		_check(s.offers.size() == 3 and ids[0] != ids[1] and ids[1] != ids[2] and ids[0] != ids[2], "서로 다른 보물 3개")
+		_check(not ids.any(func(id: StringName) -> bool: return id != &"token" and passed.has(id)), "바로 전에 거른 보물은 나오지 않는다")
 		s.roll_offers(&"BOSS")
+		passed = s.offers.map(func(o: Dictionary) -> StringName: return o.id)
 		_check(s.offers.all(func(o: Dictionary) -> bool: return DataTables.treasures[o.id].grade >= 2), "보스 보상은 희귀 이상")
 	s.segment = 3
 	s._token_seen = false

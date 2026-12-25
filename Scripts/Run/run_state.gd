@@ -55,6 +55,8 @@ var _gifts_used := 0
 var _rerolls_used := 0
 var _guard_used := 0
 var _token_seen := false
+## 바로 전 보상에서 고르지 않은 보물. 다음 보상 한 번은 나오지 않는다 (증표는 태그가 매번 달라서 뺀다)
+var _passed: Array[StringName] = []
 
 
 func _init(run_mode: StringName, seed_value: int = 0) -> void:
@@ -624,30 +626,34 @@ func roll_offers(source: StringName) -> void:
 	offers.clear()
 	if source == &"FIXED":
 		offers.assign([{id = &"token", tag = &"저승"}, {id = &"brush", tag = &""}, {id = &"yeouiju", tag = &""}])
+		_passed.assign([&"brush", &"yeouiju"])
 		_update()
 		return
 	var tag := _pick_token_tag()
 	if source == &"BATTLE" and not _token_seen and get_battle().number == DataTables.config_int(&"TokenBattle") and tag != &"":
 		offers.append({id = &"token", tag = tag})
 	while offers.size() < DataTables.config_int(&"TreasureChoices"):
-		var id := _pick_treasure(_roll_grade(DataTables.treasure_odds[source]), tag != &"")
+		var odds: Array = DataTables.treasure_odds[source]
+		var id := _pick_treasure(_roll_grade(odds), tag != &"", odds[0] == 0)
 		if id == &"":
 			break
 		offers.append({id = id, tag = tag if id == &"token" else &""})
 	_shuffle(offers)
+	_passed.assign(offers.map(func(o: Dictionary) -> StringName: return o.id))
 	_token_seen = _token_seen or offers.any(func(o: Dictionary) -> bool: return o.id == &"token")
 	_update()
 
 
-## 그 등급에서 아직 없는 보물. 다 가졌으면 다른 등급에서 찾는다.
-func _pick_treasure(grade: int, allow_token: bool) -> StringName:
-	for g: int in [grade, 2, 1, 3]:
-		var pool := DataTables.treasures.keys().filter(func(id: StringName) -> bool:
-			if DataTables.treasures[id].grade != g or offers.any(func(o: Dictionary) -> bool: return o.id == id):
-				return false
-			return allow_token if id == &"token" else not treasures.has(id))
-		if not pool.is_empty():
-			return pool[rng.randi_range(0, pool.size() - 1)]
+## 그 등급에서 아직 없고 바로 전에 거르지도 않은 보물. 모자라면 다른 등급, 그래도 없으면 거른 것도 다시 낸다.
+func _pick_treasure(grade: int, allow_token: bool, no_common: bool) -> StringName:
+	for avoid: Array[StringName] in [_passed, [] as Array[StringName]]:
+		for g: int in [grade, 2, 3] if no_common else [grade, 2, 1, 3]:
+			var pool := DataTables.treasures.keys().filter(func(id: StringName) -> bool:
+				if DataTables.treasures[id].grade != g or offers.any(func(o: Dictionary) -> bool: return o.id == id):
+					return false
+				return allow_token if id == &"token" else not treasures.has(id) and not avoid.has(id))
+			if not pool.is_empty():
+				return pool[rng.randi_range(0, pool.size() - 1)]
 	return &""
 
 
