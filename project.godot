@@ -7,6 +7,7 @@ config/name="Project K-ON"
 config/use_custom_user_dir=true
 config/custom_user_dir_name="ProjectKON"
 run/main_scene="res://Scenes/Main/main.tscn"
+config/icon="res://asset/icon.png"
 config/features=PackedStringArray("4.7", "Mobile")
 
 [autoload]
@@ -32,5 +33,7 @@ theme/custom_font="res://asset/fonts/NotoSansKR-Subset.ttf"
 
 textures/canvas_textures/default_texture_filter=0
 renderer/rendering_method="mobile"
+renderer/rendering_method.mobile="gl_compatibility"
 renderer/rendering_method.web="gl_compatibility"
+textures/vram_compression/import_etc2_astc=true
 environment/defaults/default_clear_color=Color(0.075, 0.085, 0.115, 1)
