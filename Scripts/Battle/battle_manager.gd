@@ -72,7 +72,10 @@ func clear() -> void:
 
 
 func start() -> void:
-	_info = state.get_battle()
+	_info = state.get_battle().duplicate()
+	if not state.has_field_limit:  # 비교 시험: 15칸을 모두 쓰는 판은 적도 그만큼 단단하다
+		_info.hp = _info.hp_free
+		_info.boss_hp = _info.boss_hp_free
 	elapsed = 0.0
 	wave = 0
 	kills = 0

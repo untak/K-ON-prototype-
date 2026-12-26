@@ -18,10 +18,12 @@ DragTimeScale,0.2,전투 중 기물을 끄는 동안의 속도(배)
 DragSlowSeconds,20,한 전투에서 느려질 수 있는 실제 시간 합계(초)
 ShopSize,5,상점 칸
 StartCoinsSC,2,시작 엽전(SC의 배수)
-RerollCostSC,1,새로고침 비용(SC의 배수). 일반 기물 하나와 맞바꾸는 값
+RerollCostSC,2,새로고침 비용(SC의 배수). 일반 기물 둘을 포기하는 값이라 마구 돌리지 못한다
 ExpCostSC,4,레벨업 버튼 비용(SC의 배수). 지금 전력을 포기하고 나중 확률을 산다
 ExpGain,4,레벨업 버튼 경험치
 ExpPerBattle,2,전투마다 얻는 경험치
+FieldBase,3,출전 수 제한: 레벨 x FieldPerLevel + 이 값 (칸 수를 넘지 않는다)
+FieldPerLevel,2,레벨이 오를 때마다 늘어나는 출전 수. 기물 대신 레벨을 살 이유가 된다
 Star2Atk,2.2,2성 공격력(배)
 Star3Atk,5,3성 공격력(배)
 RangeExtra,0.5,사거리에 더하는 거리(칸)

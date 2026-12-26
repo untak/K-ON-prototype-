@@ -73,6 +73,9 @@ func _fight() -> Dictionary:
 
 func _prepare() -> void:
 	for i in 200:
+		# 자리가 찼으면 레벨부터 올린다 (무작위 봇은 레벨을 사지 않는다)
+		if plan == &"tags" and state.has_field_limit and state.level < 6 and state.get_field_count() + _bench_count() >= state.get_field_limit() and state.buy_exp():
+			continue
 		var pick := _pick_slot()
 		if pick >= 0:
 			state.buy(pick)
@@ -85,6 +88,10 @@ func _prepare() -> void:
 		elif state.coins < DataTables.coins(1) or not state.reroll_shop():
 			break
 	_arrange()
+
+
+func _bench_count() -> int:
+	return state.units.size() - state.get_field_count()
 
 
 ## 짝이 있는 기물을 모두 겹친다.
@@ -131,7 +138,7 @@ func _arrange() -> void:
 	state.units.clear()
 	for p: UnitPiece in pieces:
 		var cell := state.get_best_cell(p.row) if plan == &"tags" else state.find_room(p.row)
-		if plan == &"random" and state.units.size() < TrackLayout.CELL_COUNT:
+		if plan == &"random" and not state.is_field_full():
 			var free := range(TrackLayout.CELL_COUNT).filter(func(c: int) -> bool: return not state.units.has(c) and TrackLayout.can_reach_track(c, p.row.range_cells))
 			cell = free[state.rng.randi_range(0, free.size() - 1)] if not free.is_empty() else state.get_best_cell(p.row)
 		state.units[cell if cell >= 0 else state.find_room(p.row)] = p

@@ -51,7 +51,8 @@ static func _static_init() -> void:
 		for id in ENEMY_IDS:
 			counts[id] = int(r[id])
 		battles[int(r.Battle)] = {number = int(r.Battle), act = int(r.Act), name = r.Name, hp = float(r.HpSH) * standard_hp, counts = counts,
-			boss = StringName(r.Boss), boss_hp = float(r.BossHpSH) * standard_hp, is_final = r.Final == "1", bgm = int(r.Bgm)}
+			boss = StringName(r.Boss), boss_hp = float(r.BossHpSH) * standard_hp,
+			hp_free = float(r.HpFreeSH) * standard_hp, boss_hp_free = float(r.BossHpFreeSH) * standard_hp, is_final = r.Final == "1", bgm = int(r.Bgm)}
 	for r in CsvTable.read(DIR + "Act.csv"):
 		acts[int(r.Act)] = {pay = coins(float(r.PaySC)), boss_damage = int(r.BossDamage)}
 	for r in CsvTable.read(DIR + "Stage.csv"):

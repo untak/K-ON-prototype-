@@ -184,9 +184,27 @@ func _test_input() -> void:
 	_check(s.units.size() == 3 and s.coins == coins + 1, "아래로 끌어 판매")
 	coins = s.coins
 	await _press("새로고침")
-	_check(s.coins == coins - 1, "새로고침")
+	_check(s.coins == coins - 2, "새로고침")
 	await _press("레벨업")
 	_check(s.level == 2, "레벨업")
+	# 출전 수가 차면 대기석에서 빈칸으로 못 나가고, 자리 교환은 된다
+	s.level = 1
+	var extra: Array[int] = []
+	for c in [6, 7, 8, 9, 10]:
+		if not s.is_field_full() and not s.units.has(c):
+			s.units[c] = UnitPiece.new(DataTables.units[&"geotaji"])
+			extra.append(c)
+	s.units[15] = UnitPiece.new(DataTables.units[&"gumiho"])
+	s._update()
+	await _drag(_cell(15), _cell(12))
+	_check(s.units.has(15) and not s.units.has(12), "꽉 차면 배치할 수 없다")
+	await _shot("i_full")
+	await _drag(_cell(15), _cell(extra[0]))
+	_check(s.units[extra[0]].row.id == &"gumiho", "꽉 차도 교환은 된다")
+	for c in extra + [15]:
+		s.units.erase(c)
+	s.level = 2
+	s._update()
 	# 주력 고르기
 	await _tap(Vector2(60, 46))
 	_check(hud.synergy.visible, "시너지 줄을 눌러 창 열기")

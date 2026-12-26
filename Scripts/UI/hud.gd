@@ -284,7 +284,7 @@ func show_cancel_zone(active: bool) -> void:
 
 func _buy(slot: int) -> void:
 	if _check_coins(slot) and not state.buy(slot):
-		toast("자리가 없다. 같은 1성 위로 끌어 놓자")
+		toast("자리가 없다. 합성하거나 레벨업하자" if state.has_field_limit else "자리가 없다. 같은 1성 위로 끌어 놓자")
 
 
 func _drag_card(slot: int) -> void:
@@ -359,6 +359,9 @@ func show_title(on_start: Callable) -> void:
 	popup.add_text("화·저승·목 4에서 5단계를 켜고 목야유광 막기", 11, UiStyle.TEXT_DIM)
 	_add_merge_button(func() -> void:
 		RunState.auto_merge = not RunState.auto_merge
+		show_title(on_start))
+	popup.add_button("출전 수 제한: %s" % ("켬 (레벨에 따라)" if RunState.limit_field else "끔 (15칸 모두)"), UiStyle.BLUE, func() -> void:
+		RunState.limit_field = not RunState.limit_field
 		show_title(on_start))
 
 

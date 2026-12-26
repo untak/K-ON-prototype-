@@ -163,7 +163,8 @@ func _drop_card(to: int) -> void:
 	var slot := _buy_slot
 	cancel_drag()
 	if to >= 0 and not state.buy(slot, to):
-		state.notice.emit("빈칸이나 같은 1성 위에 놓아야 한다")
+		var is_full := not state.units.has(to) and state.is_field_full()
+		state.notice.emit("출전 수가 꽉 찼다 (%d명)" % state.get_field_limit() if is_full else "빈칸이나 같은 1성 위에 놓아야 한다")
 
 
 func _drop_unit(to: int, is_sell: bool) -> void:
@@ -212,6 +213,8 @@ func _draw() -> void:
 		draw_polyline([at - dir * 4 + dir.orthogonal() * 7, at + dir * 4, at - dir * 4 - dir.orthogonal() * 7], TRACK_EDGE, 2.0)
 	# 입구와 출구 사이는 놓을 수 없는 빈자리
 	draw_rect(Rect2(Vector2(1, 6) * TrackLayout.CELL, Vector2(3, 1) * TrackLayout.CELL), Color("#13161d"))
+	if state != null:
+		_draw_field_count(Rect2(Vector2(1, 6) * TrackLayout.CELL, Vector2(3, 1) * TrackLayout.CELL))
 	for cell in TrackLayout.SLOT_COUNT:
 		var rect := TrackLayout.get_rect(cell)
 		if TrackLayout.is_bench(cell):
@@ -229,6 +232,17 @@ func _draw() -> void:
 			_draw_yang(self, rect, 0.4)
 	_draw_gate(0.0, "입구", Color("#6f8a5a"))
 	_draw_gate(TrackLayout.length, "출구", Color("#c0483a"))
+
+
+## 출전 수. 더 세울 수 있으면 금색으로 알린다.
+func _draw_field_count(rect: Rect2) -> void:
+	var limit := state.get_field_limit()
+	var hint := "더 세울 수 있다"
+	if state.is_field_full():
+		hint = "전장이 꽉 찼다" if limit >= TrackLayout.CELL_COUNT else "레벨업하면 +%d" % mini(DataTables.config_int(&"FieldPerLevel"), TrackLayout.CELL_COUNT - limit)
+	var color := UiStyle.TEXT if state.is_field_full() else UiStyle.GOLD
+	draw_string(UiStyle.get_font(), rect.position + Vector2(0, 25), "출전 %d/%d" % [state.get_field_count(), limit], HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 17, color)
+	draw_string(UiStyle.get_font(), rect.position + Vector2(0, 42), hint, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 11, UiStyle.TEXT_DIM)
 
 
 func _draw_gate(distance: float, text: String, color: Color) -> void:

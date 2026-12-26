@@ -8,6 +8,8 @@ signal changed
 signal unit_placed(cell: int)
 ## 합성 방식 비교 시험용. 끄면 직접 겹쳐야 합성되고, 켜면 짝이 모이는 대로 합쳐진다. 앱을 켜 둔 동안 다음 판에도 이어진다.
 static var auto_merge: bool = false
+## 출전 수 제한 비교 시험용. 판을 시작할 때의 값이 그 판 끝까지 간다.
+static var limit_field: bool = true
 
 signal unit_merged(cell: int)
 signal unit_moved(piece: UnitPiece)
@@ -21,6 +23,7 @@ var mode: StringName
 var segments: Array
 var segment: int = 0
 var log: RunLog
+var has_field_limit: bool = limit_field
 var rng := RandomNumberGenerator.new()
 
 var hp: int
@@ -89,9 +92,11 @@ func _place_trial_units() -> void:
 		units[get_best_cell(t.unit)] = UnitPiece.new(t.unit, t.star)
 
 
-## 빈 배치 칸 가운데 길이 가장 많이 닿는 칸 (없으면 -1)
+## 빈 배치 칸 가운데 길이 가장 많이 닿는 칸 (없거나 출전 수가 찼으면 -1)
 func get_best_cell(row: UnitRow) -> int:
 	var best := -1
+	if is_field_full():
+		return best
 	for cell in TrackLayout.CELL_COUNT:
 		if not units.has(cell) and (best < 0 or TrackLayout.get_coverage(cell, row.range_cells) > TrackLayout.get_coverage(best, row.range_cells)):
 			best = cell
@@ -229,14 +234,30 @@ func get_exp_needed() -> int:
 func buy_exp() -> bool:
 	if get_exp_needed() == 0 or not _pay(DataTables.config_coins(&"ExpCostSC")):
 		return false
+	log.levelups += 1
 	_gain_exp(DataTables.config_int(&"ExpGain"))
 	_update()
 	return true
 
 
+## 전장에 세울 수 있는 기물 수. 레벨이 오르면 늘어난다.
+func get_field_limit() -> int:
+	if not has_field_limit:
+		return TrackLayout.CELL_COUNT
+	return mini(DataTables.config_int(&"FieldBase") + level * DataTables.config_int(&"FieldPerLevel"), TrackLayout.CELL_COUNT)
+
+
+func get_field_count() -> int:
+	return units.keys().filter(func(c: int) -> bool: return not TrackLayout.is_bench(c)).size()
+
+
+func is_field_full() -> bool:
+	return get_field_count() >= get_field_limit()
+
+
 ## 대기석이나 배치 칸에 빈자리가 있는가
 func has_room() -> bool:
-	return units.size() < TrackLayout.SLOT_COUNT
+	return units.size() - get_field_count() < TrackLayout.SLOT_COUNT - TrackLayout.CELL_COUNT or not is_field_full()
 
 
 ## 살 수 있는가. cell을 주면 그 칸에 놓을 수 있는지도 본다 (빈칸이거나, 겹치면 합성되는 1성).
@@ -246,7 +267,9 @@ func can_buy(slot: int, cell: int = -1) -> bool:
 		return false
 	if cell < 0:
 		return has_room() or (auto_merge and _find_twin(row, 1) >= 0)
-	return not units.has(cell) or (units[cell].row == row and units[cell].star == 1)
+	if not units.has(cell):
+		return TrackLayout.is_bench(cell) or not is_field_full()
+	return units[cell].row == row and units[cell].star == 1
 
 
 ## 기물을 사서 cell에 놓는다. 칸을 정하지 않으면 빈 대기석, 없으면 무작위 빈 배치 칸에 놓는다.
@@ -388,6 +411,8 @@ func find_room(row: UnitRow) -> int:
 	for cell in range(TrackLayout.CELL_COUNT, TrackLayout.SLOT_COUNT):
 		if not units.has(cell):
 			return cell
+	if is_field_full():
+		return -1
 	var free := range(TrackLayout.CELL_COUNT).filter(func(c: int) -> bool: return not units.has(c))
 	var useful := free.filter(func(c: int) -> bool: return TrackLayout.can_reach_track(c, row.range_cells))
 	if useful.is_empty():
@@ -411,6 +436,9 @@ func move(from: int, to: int) -> void:
 		return
 	var moving := units[from]
 	var other: UnitPiece = units.get(to)
+	if other == null and TrackLayout.is_bench(from) and not TrackLayout.is_bench(to) and is_field_full():
+		notice.emit("출전 수가 꽉 찼다 (%d명)" % get_field_limit())
+		return
 	units.erase(from)
 	if other != null and can_merge(moving, other):
 		_merge(moving, to)

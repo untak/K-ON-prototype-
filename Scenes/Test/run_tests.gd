@@ -9,8 +9,12 @@ var _failed := 0
 
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
+	for pair in OS.get_environment("HP").split(",", false):  # 예: HP=2:2.0,4b:24 (전투 번호와 SH의 배수, b는 보스)
+		var part := pair.split(":")
+		DataTables.battles[int(part[0])][&"boss_hp" if part[0].ends_with("b") else &"hp"] = float(part[1]) * DataTables.config(&"SH")
+	RunState.limit_field = not OS.has_environment("NOLIMIT")
 	if args.is_empty():
-		for test: Callable in [_test_track, _test_tables, _test_shop, _test_merge, _test_auto_merge, _test_synergy, _test_main_tags, _test_tiles, _test_enemy, _test_waves, _test_leak, _test_skills, _test_passives, _test_treasures, _test_events, _test_trial, _test_log, _test_damage_meter]:
+		for test: Callable in [_test_track, _test_tables, _test_shop, _test_merge, _test_auto_merge, _test_synergy, _test_main_tags, _test_tiles, _test_enemy, _test_waves, _test_leak, _test_skills, _test_passives, _test_treasures, _test_events, _test_trial, _test_log, _test_field_limit, _test_damage_meter]:
 			test.call()
 		print("규칙 테스트: %s" % ("전부 통과" if _failed == 0 else "%d개 실패" % _failed))
 	else:
@@ -19,6 +23,8 @@ func _ready() -> void:
 		for battle: Dictionary in DataTables.battles.values():
 			battle.hp *= scale
 			battle.boss_hp *= boss_scale
+			battle.hp_free *= scale
+			battle.boss_hp_free *= boss_scale
 		_simulate(int(args[0]), args[1], args[2])
 	get_tree().quit(1 if _failed > 0 else 0)
 
@@ -90,7 +96,7 @@ func _test_tables() -> void:
 		_check(DataTables.units_by_grade[4].filter(func(r: UnitRow) -> bool: return r.job == j).size() == 1, "직업마다 전설 하나")
 	for tag in DataTables.synergies:
 		_check(DataTables.synergies[tag].map(func(t: Dictionary) -> int: return t.count) == [1, 3, 5], "1 / 3 / 5 단계")
-	_check(is_equal_approx(DataTables.battles[1].hp, DataTables.config(&"SH")) and is_equal_approx(DataTables.battles[4].boss_hp, 33 * DataTables.config(&"SH")), "적 체력은 기준 체력의 배수")
+	_check(is_equal_approx(DataTables.battles[1].hp, DataTables.config(&"SH")) and is_equal_approx(DataTables.battles[4].boss_hp, 19 * DataTables.config(&"SH")), "적 체력은 기준 체력의 배수")
 	for o in DataTables.shop_odds:
 		_check(o.odds[0] + o.odds[1] + o.odds[2] + o.odds[3] == 100, "등장 확률의 합 100")
 	for odds: Array in DataTables.treasure_odds.values():
@@ -105,10 +111,10 @@ func _test_shop() -> void:
 	_check(s.coins == 10 and s.hp == 100, "시작 엽전 2 + 지급 8")
 	s.shop[0] = _unit(&"jangseung")
 	_check(s.buy(0) and s.coins == 9 and s.units.keys() == [15] and not s.can_buy(0), "산 기물은 빈 대기석에 먼저")
-	_check(s.reroll_shop() and s.coins == 8, "새로고침 1엽전")
-	_check(s.buy_exp() and s.level == 2 and s.coins == 4 and s.experience == 0, "레벨업")
+	_check(s.reroll_shop() and s.coins == 7, "새로고침 2엽전")
+	_check(s.buy_exp() and s.level == 2 and s.coins == 3 and s.experience == 0, "레벨업")
 	s.sell(15)
-	_check(s.coins == 5, "1성 판매는 가격 그대로")
+	_check(s.coins == 4, "1성 판매는 가격 그대로")
 	_check(UnitPiece.new(_unit(&"baekho"), 2).get_sell_price() == 9 and UnitPiece.new(_unit(&"baekho"), 3).get_sell_price() == 18, "2성·3성 판매 가격")
 	for i in 3:
 		s.receive(_unit(&"hwarang"), 3)
@@ -507,7 +513,7 @@ func _test_treasures() -> void:
 	s.reroll_shop()
 	_check(s.shop.any(func(r: UnitRow) -> bool: return r.grade >= 3), "도깨비방망이")
 	s.reroll_shop()
-	_check(s.coins == coins and s.get_reroll_cost() == 1, "책가도: 2번 무료")
+	_check(s.coins == coins and s.get_reroll_cost() == 2, "책가도: 2번 무료")
 	_check(s.get_stats(0).atk_pct == 6.0, "숫돌")
 	var b := _new_battle(s)
 	_check(s.units[0].energy == 20.0, "청동 방울")
@@ -555,6 +561,36 @@ func _test_log() -> void:
 	_check(text.contains("전투 1") and text.contains("산 기물") and text.contains("[") and text.contains("주력"), "기록 내용")
 	if OS.has_environment("SHOW_LOG"):
 		print(text)
+
+
+func _test_field_limit() -> void:
+	var s := _new_state({0: [&"jangseung", 1], 1: [&"bulgae", 1], 2: [&"hwarang", 1], 3: [&"bari", 1], 15: [&"gumiho", 1], 16: [&"jumong", 1], 17: [&"jangseung", 1]})
+	s.coins = 50
+	_check(s.get_field_limit() == 5 and s.get_field_count() == 4 and s.has_room(), "레벨 1은 5명")
+	s.move(15, 4)
+	_check(s.is_field_full() and s.units.has(4), "다섯째까지 배치")
+	s.move(16, 5)
+	_check(s.units.has(16) and not s.units.has(5), "꽉 차면 대기석에서 빈칸으로 못 나간다")
+	s.move(16, 4)
+	_check(s.units[4].row.id == &"jumong" and s.units[16].row.id == &"gumiho", "꽉 차도 자리 교환은 된다")
+	s.move(3, 9)
+	_check(s.units.has(9), "꽉 차도 전장 안에서는 옮긴다")
+	s.shop[0] = _unit(&"geotaji")
+	s.shop[1] = _unit(&"bulgae")
+	_check(s.can_buy(0) and not s.can_buy(0, 6) and s.can_buy(1, 1), "빈칸 구매는 막히고 합성 구매는 된다")
+	s.move(17, 0)
+	_check(s.units[0].star == 2 and s.get_field_count() == 5, "대기석에서 겹쳐 합성")
+	s.receive(_unit(&"geotaji"), 1)
+	s.receive(_unit(&"geotaji"), 1)
+	s.shop[2] = _unit(&"geotaji")
+	_check(not s.has_room() and s.find_room(_unit(&"bulgae")) == -1 and not s.can_buy(2), "대기석까지 차면 못 산다")
+	s.buy_exp()
+	_check(s.level == 2 and s.get_field_limit() == 7 and s.has_room() and s.can_buy(2, 6), "레벨업하면 두 명 더")
+	s.level = 7
+	_check(s.get_field_limit() == 15, "칸 수를 넘지 않는다")
+	RunState.limit_field = false
+	_check(RunState.new(&"ACT1", 1).get_field_limit() == 15 and s.has_field_limit, "제한을 꺼도 하던 판은 그대로")
+	RunState.limit_field = true
 
 
 func _test_damage_meter() -> void:

@@ -7,6 +7,8 @@ const QUESTIONS: Array[String] = ["빌드가 완성될 때 짜릿했는가", "�
 
 var battles: Array[Dictionary] = []
 var rerolls: int = 0
+## 레벨업 버튼을 누른 횟수
+var levelups: int = 0
 ## 기물 이름 -> 산 횟수 / 판 횟수
 var bought: Dictionary[String, int] = {}
 var sold: Dictionary[String, int] = {}
@@ -66,7 +68,8 @@ func begin_battle() -> void:
 	var state: RunState = _state.get_ref()
 	var on_tile := func(cells: Array[int]) -> Array:
 		return cells.filter(func(c: int) -> bool: return state.units.has(c)).map(func(c: int) -> String: return state.units[c].row.name)
-	battles.append({name = state.get_battle().name, moves = 0, slow = 0.0, yang = on_tile.call(state.yang), yin = on_tile.call(state.yin)})
+	battles.append({name = state.get_battle().name, moves = 0, slow = 0.0, yang = on_tile.call(state.yang), yin = on_tile.call(state.yin),
+		field = "%d/%d" % [state.get_field_count(), state.get_field_limit()]})
 
 
 func end_battle(result: Dictionary, slow: float) -> void:
@@ -92,14 +95,14 @@ func get_run_meter() -> DamageMeter:
 func to_text() -> String:
 	var state: RunState = _state.get_ref()
 	var lines: Array[String] = ["[K-ON 출구 방어 시험 기록] %s · %s" % ["후반 체험" if state.mode == &"TRIAL" else "1막", ending],
-		"생명력 %d · 레벨 %d · 남은 엽전 %d · 새로고침 %d번 · 합성 %s" % [state.hp, state.level, state.coins, rerolls, " → ".join(merge_modes)], ""]
+		"생명력 %d · 레벨 %d · 남은 엽전 %d · 새로고침 %d번 · 레벨업 구매 %d번 · 출전 제한 %s · 합성 %s" % [state.hp, state.level, state.coins, rerolls, levelups, "켬" if state.has_field_limit else "끔", " → ".join(merge_modes)], ""]
 	for b in battles:
 		if not b.has("time"):
 			lines.append("%s: 도중에 그만둠" % b.name)
 			continue
 		lines.append("%s: %d초 · 빠져나간 적 %d/%d · 생명력 -%d · 조기 호출 %d번" % [b.name, roundi(b.time), b.leaked, b.total, b.lost, b.calls])
 		lines.append("  주력 %s · 켜진 시너지 %s" % [_join(b.main), _join(b.tiers)])
-		lines.append("  이동 %d번 · 느려진 시간 %.1f초 · 양: %s / 음: %s" % [b.moves, b.slow, _join(b.yang), _join(b.yin)])
+		lines.append("  출전 %s · 이동 %d번 · 느려진 시간 %.1f초 · 양: %s / 음: %s" % [b.field, b.moves, b.slow, _join(b.yang), _join(b.yin)])
 		lines.append("  피해량 " + b.meter.to_text())
 	lines.append("")
 	lines.append("피해량 합계: " + get_run_meter().to_text())
