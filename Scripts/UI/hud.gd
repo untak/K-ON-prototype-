@@ -13,6 +13,8 @@ const BOTTOM_TOP := 550.0
 const BOTTOM := Rect2(6, BOTTOM_TOP + 1, 348, 167)
 ## 대기석 오른쪽 자리
 const SIDE := Rect2(184, 492, 170, 56)
+## 길 오른쪽 여백의 피해량 버튼
+const DAMAGE_BUTTON := Rect2(320, 440, 38, 44)
 
 var state: RunState
 var battle: BattleManager
@@ -21,6 +23,7 @@ var popup := PopupBox.new()
 var awaken := AwakenFx.new()
 var synergy := SynergyPanel.new()
 var hurt := HurtFx.new()
+var damage := DamagePanel.new()
 
 var _top := Control.new()
 var _bottom := Control.new()
@@ -65,6 +68,7 @@ func _ready() -> void:
 	add_child(hurt)
 	add_child(awaken)
 	add_child(popup)
+	UiStyle.place(damage, Rect2(6, 551, 348, 163), self)  # 보상과 기록 창 위에서도 보이게
 
 
 func setup(run_state: RunState) -> void:
@@ -72,12 +76,14 @@ func setup(run_state: RunState) -> void:
 	_map.state = state
 	_strip.state = state
 	synergy.state = state
+	damage.state = state
 	state.changed.connect(refresh)
 	state.tier_raised.connect(_on_tier_raised)
 	state.notice.connect(toast)
 	_detail.hide()
 	_sell_zone.hide()
 	synergy.hide()
+	damage.hide()
 	popup.hide()
 	_pending = Callable()
 	_top.show()
@@ -90,6 +96,7 @@ func hide_game() -> void:
 	_bottom.hide()
 	_detail.hide()
 	synergy.hide()
+	damage.hide()
 
 
 #region 만들기
@@ -110,6 +117,7 @@ func _build_top() -> void:
 
 
 func _build_bottom() -> void:
+	UiStyle.place(UiStyle.button("피해\n통계", UiStyle.PANEL.lightened(0.08), 11, toggle_damage), DAMAGE_BUTTON, _bottom)
 	_start_button = UiStyle.button("", UiStyle.RED, 14, start_pressed.emit)
 	UiStyle.place(_start_button, SIDE, _bottom)
 	UiStyle.place(_wave_text, Rect2(SIDE.position, Vector2(SIDE.size.x, 14)), _bottom)
@@ -216,11 +224,21 @@ func refresh_info(slow_left: float = 0.0) -> void:
 	_start_button.text = "고르러 돌아가기" if has_pending() else "기물을 끌어\n칸에 놓으세요" if _start_button.disabled else "%s 시작" % state.get_battle().name if kind == &"BATTLE" else ""
 
 
+func toggle_damage() -> void:
+	if damage.visible:
+		damage.hide()
+		return
+	board.select(-1)
+	_detail.hide()
+	damage.open()
+
+
 func show_detail(cell: int) -> void:
 	_detail_row = null
 	_detail.visible = cell >= 0 and state.units.has(cell)
 	if not _detail.visible:
 		return
+	damage.hide()
 	var piece := state.units[cell]
 	var s := state.get_stats(cell)
 	var head := "공격력 %d · 초당 %.2f회 · 사거리 %d" % [roundi(s.get_atk(piece.get_atk_bonus())), 1.0 / s.get_interval(piece.get_haste()), s.range_cells]
@@ -254,6 +272,7 @@ func _describe(row: UnitRow, star: int, head: String) -> String:
 
 func show_sell_zone(cell: int) -> void:
 	_sell_zone.visible = cell >= 0
+	damage.modulate.a = 0.0 if cell >= 0 else 1.0  # 끄는 동안에는 판매 자리를 가리지 않는다
 	if cell >= 0:
 		_sell_text.text = "여기에 놓으면 판매\n+%d엽전" % state.units[cell].get_sell_price()
 
@@ -379,6 +398,8 @@ func show_reward(title: String, summary: String, on_done: Callable) -> void:
 	add_big_map()
 	popup.add_text("보물을 하나 고른다", 12, UiStyle.GOLD)
 	_add_cards(0, true, on_done)
+	if not state.log.battles.is_empty():
+		popup.add_button("기물별 피해량", UiStyle.BLUE, toggle_damage)
 	_add_peek_button("내 기물과 시너지 보기")
 
 
@@ -481,6 +502,7 @@ func show_record(on_title: Callable) -> void:
 			b.custom_minimum_size = Vector2(44, 26)
 			row.add_child(b)
 			buttons.append(b)
+	popup.add_button("기물별 피해량", UiStyle.BLUE, toggle_damage)
 	var copy := popup.add_button("기록 복사", UiStyle.GREEN, Callable())
 	copy.pressed.connect(func() -> void:
 		if OS.has_feature("web"):

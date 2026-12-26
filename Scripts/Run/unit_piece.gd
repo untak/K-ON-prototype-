@@ -30,6 +30,8 @@ var stun_next: float
 var merges_seen: int
 var aura_burn_pct: float
 var aura_burn_left: float
+## 화상을 나눠 준 기물의 id
+var aura_burn_by: StringName
 ## 꽹과리가 끝날 때 기운을 나눠 주기까지 남은 시간 (0이면 없음)
 var end_energy_left: float
 
@@ -60,6 +62,7 @@ func reset_battle() -> void:
 	merges_seen = 0
 	aura_burn_pct = 0.0
 	aura_burn_left = 0.0
+	aura_burn_by = &""
 	end_energy_left = 0.0
 
 

@@ -10,7 +10,7 @@ var _failed := 0
 func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	if args.is_empty():
-		for test: Callable in [_test_track, _test_tables, _test_shop, _test_merge, _test_auto_merge, _test_synergy, _test_main_tags, _test_tiles, _test_enemy, _test_waves, _test_leak, _test_skills, _test_passives, _test_treasures, _test_events, _test_trial, _test_log]:
+		for test: Callable in [_test_track, _test_tables, _test_shop, _test_merge, _test_auto_merge, _test_synergy, _test_main_tags, _test_tiles, _test_enemy, _test_waves, _test_leak, _test_skills, _test_passives, _test_treasures, _test_events, _test_trial, _test_log, _test_damage_meter]:
 			test.call()
 		print("규칙 테스트: %s" % ("전부 통과" if _failed == 0 else "%d개 실패" % _failed))
 	else:
@@ -555,6 +555,43 @@ func _test_log() -> void:
 	_check(text.contains("전투 1") and text.contains("산 기물") and text.contains("[") and text.contains("주력"), "기록 내용")
 	if OS.has_environment("SHOW_LOG"):
 		print(text)
+
+
+func _test_damage_meter() -> void:
+	var s := _new_state({4: [&"bulgae", 1], 7: [&"samjogo", 1]})
+	var b := _new_battle(s)
+	_check(b.meter.entries.size() == 2 and b.meter.get_total() == 0.0, "싸우는 기물은 0부터 보인다")
+	var e := _add_enemy(b, 200.0, 1000.0)
+	b.hit(4, s.units[4], e, 1.0, false)
+	b.hit(4, s.units[4], e, 1.0, true)
+	var amounts: Array = b.meter.entries[&"bulgae"].amounts
+	_check(amounts[0] > 0.0 and amounts[1] > 0.0 and is_equal_approx(amounts[0] + amounts[1], 1000.0 - e.hp), "기본 공격과 스킬을 나눠 센다")
+	b.hit(4, s.units[4], e, 1000.0, true)
+	_check(is_equal_approx(b.meter.get_total(), 1000.0), "넘친 피해는 세지 않는다")
+	e = _add_enemy(b, 200.0, 1000.0)
+	e.apply_burn(3.0, 3.0, &"samjogo")
+	e.apply_burn(1.0, 3.0, &"bulgae")
+	for i in 20:
+		var burned := e.step(0.1, 0.0)
+		b.meter.add(e.burn_by, DamageMeter.Kind.EFFECT, burned)
+	_check(b.meter.entries[&"samjogo"].amounts[2] > 0.0 and b.meter.entries[&"bulgae"].amounts[2] == 0.0, "화상은 센 화상을 건 기물의 몫")
+	b.free()
+	# 실제 전투 하나를 돌려 합계가 적이 잃은 체력과 맞는지 본다
+	s = _new_state({1: [&"bulgae", 3], 4: [&"gumiho", 3], 3: [&"dokkaebibul", 3], 5: [&"samjogo", 3], 7: [&"gangrim", 3]})
+	b = BattleManager.new()
+	b.setup(s)
+	s.begin_battle()
+	b.start()
+	var lost := 0.0
+	while b.is_running:
+		b.step(1.0 / 30.0)
+	var info := s.get_battle()
+	for wave in BattleManager.WAVES:
+		var ids: Array = b._waves[wave]
+		for id: StringName in ids:
+			lost += info.hp * DataTables.config(StringName("Wave%dHp" % (wave + 1))) * DataTables.enemies[id].hp_mult
+	_check(b.leaked == 0 and absf(b.meter.get_total() - lost) < 1.0, "합계 = 잡은 적의 체력 (%.1f / %.1f)" % [b.meter.get_total(), lost])
+	b.free()
 
 
 func _simulate(runs: int, mode: StringName, plan: StringName) -> void:

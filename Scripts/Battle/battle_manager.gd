@@ -24,6 +24,8 @@ var lost: int = 0
 var calls: int = 0
 var stats: Dictionary[int, UnitStats] = {}
 var fx: BattleFx
+## 이번(또는 방금 끝난) 전투의 기물별 피해량
+var meter := DamageMeter.new()
 var floor_layer := Node2D.new()
 
 var _info: Dictionary
@@ -85,6 +87,8 @@ func start() -> void:
 	_gaze_off = INF
 	_split_waves()
 	is_running = true
+	meter = DamageMeter.new()
+	_refresh_stats()
 	_start_wave()
 
 
@@ -192,8 +196,10 @@ func step(delta: float) -> void:
 		speed -= DataTables.treasures[&"map"].value / 100.0
 	for enemy in enemies:
 		var burned := enemy.step(delta, speed)
-		if burned > 0.0 and fx != null:
-			fx.burn(enemy, burned)
+		if burned > 0.0:
+			meter.add(enemy.burn_by, DamageMeter.Kind.EFFECT, burned)
+			if fx != null:
+				fx.burn(enemy, burned)
 	_step_zones(delta)
 	_step_units(delta)
 	_remove_gone()
@@ -217,7 +223,7 @@ func get_boss() -> EnemyUnit:
 
 func _finish() -> void:
 	is_running = false
-	var result := {total = total, kills = kills, leaked = leaked, lost = lost, calls = calls, boss_leaked = _boss_leaked, boss_hp = _boss_hp, time = elapsed, wave = wave}
+	var result := {total = total, kills = kills, leaked = leaked, lost = lost, calls = calls, boss_leaked = _boss_leaked, boss_hp = _boss_hp, time = elapsed, wave = wave, meter = meter}
 	clear()
 	finished.emit(result)
 
@@ -287,6 +293,8 @@ func _refresh_stats() -> void:
 	for cell in state.units:
 		if not TrackLayout.is_bench(cell):  # 대기석은 싸우지 않는다
 			stats[cell] = state.get_stats(cell)
+			if is_running:
+				meter.join(state.units[cell].row, state.units[cell].star)
 
 
 func _step_units(delta: float) -> void:
@@ -404,7 +412,7 @@ func hit(cell: int, piece: UnitPiece, enemy: EnemyUnit, mult: float, is_skill: b
 	if enemy.row.is_fox:
 		damage *= p.get(&"FoxMult", 1.0)
 	damage *= 1.0 + piece.merges_seen * p.get(&"MergeDamage", 0.0) / 100.0
-	enemy.take_damage(damage)
+	meter.add(piece.row.id, DamageMeter.Kind.SKILL if is_skill else DamageMeter.Kind.BASIC, enemy.take_damage(damage))
 	if fx != null:
 		fx.damage(enemy, damage, piece, is_skill, is_crit)
 	if enemy.is_dead:
@@ -412,7 +420,7 @@ func hit(cell: int, piece: UnitPiece, enemy: EnemyUnit, mult: float, is_skill: b
 	_apply_tags(s, piece, enemy)
 	var execute: float = p.get(&"ExecPlus", 0.0) + (s.effects[&"저승"].a if s.effects.has(&"저승") else 0.0)
 	if not enemy.is_boss and enemy.hp / enemy.max_hp * 100.0 <= execute:
-		enemy.take_damage(enemy.hp)
+		meter.add(piece.row.id, DamageMeter.Kind.EFFECT, enemy.take_damage(enemy.hp))
 		if fx != null:
 			fx.execute(enemy)
 		if p.has(&"ExecAtk") and piece.exec_count < int(p[&"ExecAtkMax"]):
@@ -422,9 +430,9 @@ func hit(cell: int, piece: UnitPiece, enemy: EnemyUnit, mult: float, is_skill: b
 
 func _apply_tags(s: UnitStats, piece: UnitPiece, enemy: EnemyUnit) -> void:
 	if s.effects.has(&"화"):
-		enemy.apply_burn(s.effects[&"화"].a, s.effects[&"화"].b)
+		enemy.apply_burn(s.effects[&"화"].a, s.effects[&"화"].b, piece.row.id)
 	if piece.aura_burn_left > 0.0:
-		enemy.apply_burn(piece.aura_burn_pct, 3.0)
+		enemy.apply_burn(piece.aura_burn_pct, 3.0, piece.aura_burn_by)
 	if s.effects.has(&"수"):
 		enemy.apply_slow(s.effects[&"수"].a, s.effects[&"수"].c)
 	if s.effects.has(&"목") and _roll(s.effects[&"목"].chance):

@@ -120,7 +120,7 @@ static func _hit(battle: BattleManager, cell: int, piece: UnitPiece, target: Ene
 	if p.has(&"Slow"):
 		target.apply_slow(p[&"Slow"], p[&"SlowSec"])
 	if p.has(&"Burn"):
-		target.apply_burn(p[&"Burn"], p[&"BurnSec"])
+		target.apply_burn(p[&"Burn"], p[&"BurnSec"], piece.row.id)
 	for kind: StringName in [&"Stun", &"Root", &"Freeze"]:
 		if p.has(kind):
 			target.apply_hold(StringName(String(kind).to_upper()), p[kind])
@@ -143,4 +143,5 @@ static func _support(battle: BattleManager, cell: int, piece: UnitPiece, p: Dict
 			ally.add_energy(p[&"NearEnergy"])
 		if p.has(&"AuraBurn"):
 			ally.aura_burn_pct = p[&"AuraBurn"] * power
+			ally.aura_burn_by = piece.row.id
 			ally.aura_burn_left = p[&"AuraBurnSec"]

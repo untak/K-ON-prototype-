@@ -16,6 +16,8 @@ var is_dead: bool
 var hold: StringName
 var hold_left: float
 var burn_left: float
+## 지금 타는 화상을 건 기물의 id. 피해량을 셀 때 쓴다.
+var burn_by: StringName
 
 var _hold_immune: float
 var _knock_immune: float
@@ -46,6 +48,7 @@ func setup(enemy_row: EnemyRow, health: float, boss: bool, lane: float) -> void:
 	hold = &""
 	hold_left = 0.0
 	burn_left = 0.0
+	burn_by = &""
 	_hold_immune = 0.0
 	_knock_immune = 0.0
 	_slow_pct = 0.0
@@ -82,7 +85,7 @@ func step(delta: float, speed_mult: float) -> float:
 		_burn_tick -= delta
 		if _burn_tick <= 0.0:
 			_burn_tick += BURN_TICK
-			burned = max_hp * _burn_rate / 100.0 * BURN_TICK
+			burned = minf(max_hp * _burn_rate / 100.0 * BURN_TICK, hp)
 			hp -= burned
 			is_dead = hp <= 0.0
 	_refresh()
@@ -94,11 +97,14 @@ func has_escaped() -> bool:
 	return not is_dead and distance >= TrackLayout.length
 
 
-func take_damage(amount: float) -> void:
+## 실제로 잃은 체력을 돌려준다.
+func take_damage(amount: float) -> float:
+	var dealt := minf(amount, hp)
 	hp -= amount
 	_flash = 0.07
 	if hp <= 0.0:
 		is_dead = true
+	return dealt
 
 
 func is_weakened() -> bool:
@@ -110,10 +116,12 @@ func apply_weaken() -> void:
 
 
 ## seconds 동안 최대 체력의 pct%를 태운다. 겹치지 않고, 더 센 쪽으로 시간만 새로 시작한다.
-func apply_burn(pct: float, seconds: float) -> void:
+func apply_burn(pct: float, seconds: float, by: StringName = &"") -> void:
 	var rate := pct / seconds
 	if is_boss:
 		rate *= DataTables.config(&"BossBurnPct") / 100.0
+	if burn_left <= 0.0 or rate >= _burn_rate:
+		burn_by = by
 	_burn_rate = maxf(_burn_rate, rate) if burn_left > 0.0 else rate
 	burn_left = maxf(burn_left, seconds)
 

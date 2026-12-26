@@ -75,6 +75,20 @@ func end_battle(result: Dictionary, slow: float) -> void:
 	battles.back().merge(result.merged({slow = slow, tiers = on, main = state.chosen.duplicate()}), true)
 
 
+## 가장 최근 전투의 피해량 (전투 중이면 지금까지)
+func get_last_meter() -> DamageMeter:
+	return DamageMeter.new() if battles.is_empty() else battles.back().get("meter", DamageMeter.new())
+
+
+## 이번 판의 모든 전투를 더한 피해량
+func get_run_meter() -> DamageMeter:
+	var sum := DamageMeter.new()
+	for b in battles:
+		if b.has("meter"):
+			sum.absorb(b.meter)
+	return sum
+
+
 func to_text() -> String:
 	var state: RunState = _state.get_ref()
 	var lines: Array[String] = ["[K-ON 출구 방어 시험 기록] %s · %s" % ["후반 체험" if state.mode == &"TRIAL" else "1막", ending],
@@ -86,7 +100,9 @@ func to_text() -> String:
 		lines.append("%s: %d초 · 빠져나간 적 %d/%d · 생명력 -%d · 조기 호출 %d번" % [b.name, roundi(b.time), b.leaked, b.total, b.lost, b.calls])
 		lines.append("  주력 %s · 켜진 시너지 %s" % [_join(b.main), _join(b.tiers)])
 		lines.append("  이동 %d번 · 느려진 시간 %.1f초 · 양: %s / 음: %s" % [b.moves, b.slow, _join(b.yang), _join(b.yin)])
+		lines.append("  피해량 " + b.meter.to_text())
 	lines.append("")
+	lines.append("피해량 합계: " + get_run_meter().to_text())
 	lines.append("보물 (고른 것 [ ])")
 	for t in treasures:
 		lines.append("  " + t)

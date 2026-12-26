@@ -131,6 +131,7 @@ func _start_battle() -> void:
 	state.begin_battle()
 	state.log.begin_battle()
 	battle.start()
+	state.log.battles.back().meter = battle.meter
 	GameSfx.battle_start()
 	hud.refresh()
 
