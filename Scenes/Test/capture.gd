@@ -217,6 +217,7 @@ func _test_input() -> void:
 	await _press("자동으로")
 	_check(s.is_auto_main and s.chosen.size() == 3, "자동 선택으로 되돌리기")
 	await _press("닫기")
+	await _test_tip()
 	# 전투: 웨이브 부르기, 끄는 동안 느려지기
 	await _press("시작")
 	_check(main.battle.is_running and main.battle.wave == 1, "전투 시작")
@@ -265,6 +266,45 @@ func _test_input() -> void:
 	await _press("기록 복사")
 	await _press("처음 화면으로")
 	_check(_find_button("새로 시작") != null, "처음 화면으로")
+
+
+## 음양 도움말: 마우스는 올려 두면, 터치는 누르면 뜬다.
+func _test_tip() -> void:
+	var s := main.state
+	s.yang.assign([10])
+	s.yin.assign([12])
+	s._update()
+	var tip := hud.tip
+	var gauge := hud.gauge.get_global_rect().get_center()
+	var point := func(at: Vector2) -> void:
+		if _touch:
+			await _tap(at)
+		else:
+			await _send("move", at)
+		await _wait(0.5)
+	_check(not s.units.has(10) and not s.units.has(12), "도움말 시험 칸이 비어 있다")
+	await point.call(_cell(10))
+	_check(tip.visible and tip._text.get_parsed_text().begins_with("양 칸"), "양 칸 도움말")
+	await _shot("i_tip_yang")
+	await point.call(_cell(12))
+	_check(tip.visible and tip._text.get_parsed_text().begins_with("음 칸"), "음 칸 도움말")
+	await _shot("i_tip_yin")
+	await point.call(gauge)
+	_check(tip.visible and tip._text.get_parsed_text().begins_with("태극"), "태극 게이지 도움말")
+	_check(Rect2(0, 0, 360, 720).encloses(tip.get_global_rect()), "도움말이 화면 안에")
+	await _shot("i_tip_gauge")
+	await point.call(gauge if _touch else Vector2(180, 470))
+	_check(not tip.visible, "다시 누르거나 벗어나면 닫힌다")
+	# 음 칸에 끌어다 놓아도 도움말이 끼어들지 않는다
+	var from: int = s.units.keys().filter(func(c: int) -> bool: return c < 15)[0]
+	await _drag(_cell(from), _cell(12))
+	await _wait(0.5)
+	_check(s.units.has(12) and not tip.visible, "끌어다 놓은 뒤에는 뜨지 않는다")
+	await _drag(_cell(12), _cell(from))
+	await _press("설화\n책")
+	await point.call(_cell(10))
+	_check(not tip.visible, "다른 창에 가려지면 뜨지 않는다")
+	await _press("닫기")
 
 
 ## 단추와 카드만 눌러 한 판을 끝까지 간다. 전투는 계산만 빨리 돌리고, 끝까지 가도록 센 기물을 준다.

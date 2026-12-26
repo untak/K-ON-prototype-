@@ -44,3 +44,7 @@ func _draw() -> void:
 		draw_circle(dot, 3.6, UnitShape.INK)
 		draw_circle(dot, 2.6, Color("#fff0b0") if i < gauge else UiStyle.LINE)
 	draw_string(UiStyle.get_font(), Vector2(0, 55), "조화 %d/%d" % [gauge, need], HORIZONTAL_ALIGNMENT_CENTER, size.x, 9, UiStyle.TEXT if gauge > 0 else UiStyle.TEXT_DIM)
+	# 누르면 설명이 뜬다는 표시
+	var badge := Vector2(size.x - 7, 5)
+	draw_circle(badge, 5.5, UiStyle.LINE)
+	draw_string(UiStyle.get_font(), badge + Vector2(-5, 3.5), "?", HORIZONTAL_ALIGNMENT_CENTER, 10, 9, UiStyle.TEXT)

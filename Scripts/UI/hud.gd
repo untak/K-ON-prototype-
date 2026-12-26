@@ -27,6 +27,7 @@ var damage := DamagePanel.new()
 var stories := StoryPanel.new()
 var story_bar := StoryBar.new()
 var gauge := HarmonyGauge.new()
+var tip := HarmonyTip.new()
 
 var _top := Control.new()
 var _bottom := Control.new()
@@ -68,6 +69,10 @@ func _ready() -> void:
 	synergy.hide()
 	UiStyle.place(stories, Rect2(8, 104, 344, 100), self)
 	stories.hide()
+	tip.gauge = gauge
+	tip.is_covered = func(point: Vector2) -> bool:
+		return popup.visible or [synergy, stories, damage, _detail].any(func(c: Control) -> bool: return c.visible and c.get_global_rect().has_point(point))
+	add_child(tip)
 	_toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	UiStyle.place(_toasts, Rect2(0, 340, 360, 40), self)
 	add_child(hurt)
@@ -86,6 +91,10 @@ func setup(run_state: RunState) -> void:
 	story_bar.state = state
 	story_bar.battle = battle
 	gauge.battle = battle
+	tip.state = state
+	tip.battle = battle
+	tip.board = board
+	tip.close()
 	state.changed.connect(refresh)
 	state.tier_raised.connect(_on_tier_raised)
 	state.notice.connect(toast)
