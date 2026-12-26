@@ -533,7 +533,7 @@ func show_menu(on_quit: Callable, on_close: Callable) -> void:
 func show_record(on_title: Callable) -> void:
 	popup.open(state.log.ending)
 	var record := RichTextLabel.new()
-	record.custom_minimum_size = Vector2(290, 220)
+	record.custom_minimum_size = Vector2(290, 190)
 	record.add_theme_font_size_override(&"normal_font_size", 11)
 	popup.add(record)
 	record.text = state.log.to_text()
