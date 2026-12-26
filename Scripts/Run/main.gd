@@ -30,6 +30,7 @@ func _ready() -> void:
 	fx.get_view = board.get_view
 	battle.fx = fx
 	battle.finished.connect(_on_battle_finished)
+	battle.story_cast.connect(hud.show_story_cast)
 	fx.hurt.connect(hud.show_hurt)
 	board.is_sell_area = hud.is_sell_area
 	board.cell_selected.connect(hud.show_detail)
@@ -125,6 +126,7 @@ func go() -> void:
 
 func _start_battle() -> void:
 	hud.synergy.hide()
+	hud.stories.hide()
 	board.select(-1)
 	slow_left = DataTables.config(&"DragSlowSeconds")
 	_slow_used = 0.0

@@ -57,6 +57,20 @@ static func awaken() -> void:
 	Pools.play_sound(LEVEL_UP, -3.0, 0.9)
 
 
+static func charged() -> void:
+	Pools.play_sound(PICKUP, -13.0, 0.75, 0.1)
+
+
+## 조화가 쌓일수록 음이 올라간다
+static func harmony(count: int) -> void:
+	Pools.play_sound(SELECT, -8.0, 1.0 + 0.1 * count)
+
+
+static func taegeuk() -> void:
+	Pools.play_sound(THUNDER, -6.0, 0.7)
+	Pools.play_sound(FLUTE, -3.0, 1.2)
+
+
 static func gaze() -> void:
 	Pools.play_sound(METAL, -6.0, 0.45)
 

@@ -4,6 +4,9 @@ extends RefCounted
 ## 화면 없이 한 판을 하는 자동 플레이. 밸런스 비교용이라 전투 중에는 손대지 않고 조기 호출도 하지 않는다.
 ##   tags    가장 많이 모인 태그를 노려 사고, 좋은 자리에 센 기물을 놓는다
 ##   random  살 수 있는 것을 아무거나 산다
+##   move    tags처럼 사고, 전투 중에 3초에 한 번(사람 손 속도) 옮겨 조화를 낸다
+##   story   tags처럼 사되 설화도 노린다
+##   active  move + story. casual은 같은데 7초에 한 번만 옮긴다
 ##   idle / fire / both  후반 체험: 그대로 / 화 5단계만 / 화와 저승 5단계 (엽전은 쓰지 않고 필요한 것만 받는다)
 
 const STEP := 1.0 / 30.0
@@ -11,10 +14,17 @@ const STEP := 1.0 / 30.0
 var state: RunState
 var battle := BattleManager.new()
 var plan: StringName
+## 전투 중에 손을 쓰는가
+var is_active := false
+var move_every := 3.0
+var likes_stories := false
 
 
 func _init(mode: StringName, bot_plan: StringName, seed_value: int) -> void:
-	plan = bot_plan
+	is_active = [&"active", &"casual", &"move"].has(bot_plan)
+	move_every = 7.0 if bot_plan == &"casual" else 3.0
+	likes_stories = [&"active", &"casual", &"story"].has(bot_plan)
+	plan = &"tags" if is_active or likes_stories else bot_plan
 	state = RunState.new(mode, seed_value)
 	battle.setup(state)
 
@@ -66,9 +76,40 @@ func _fight() -> Dictionary:
 	var box: Array[Dictionary] = []
 	battle.finished.connect(func(r: Dictionary) -> void: box.append(r), CONNECT_ONE_SHOT)
 	battle.start()
+	var wait := move_every
 	while box.is_empty():
 		battle.step(STEP)
+		wait -= STEP
+		if is_active and wait <= 0.0 and _play_harmony():
+			wait = move_every
 	return box[0]
+
+
+## 사람처럼 한 번 옮긴다. 옮겼으면 true.
+## 1 기운을 머금은 기물을 반대 칸으로  2 빈 음·양 칸으로 기물 보내기  3 길이 덜 닿는 칸에 남은 기물을 좋은 빈칸으로
+func _play_harmony() -> bool:
+	var field: Array[int] = []
+	field.assign(state.units.keys().filter(func(c: int) -> bool: return not TrackLayout.is_bench(c)))
+	var gain := func(from: int, to: int) -> int:
+		var reach := state.units[from].row.range_cells
+		return TrackLayout.get_coverage(to, reach) - TrackLayout.get_coverage(from, reach)
+	for from in field:
+		for to in TrackLayout.CELL_COUNT:
+			if state.units[from].charge != &"" and state.get_tile(to) == Harmony.get_opposite(state.units[from].charge) and TrackLayout.can_reach_track(to, state.units[from].row.range_cells):
+				state.move(from, to)
+				return true
+	var best := [0, -1, -1]
+	for from in field:
+		var is_idle := state.get_tile(from) == &"" and state.units[from].charge == &""
+		for to in TrackLayout.CELL_COUNT:
+			if state.units.has(to) or state.get_tile(from) != &"":
+				continue
+			var score: int = gain.call(from, to) + (4 if is_idle and state.get_tile(to) != &"" else -1)
+			if score > best[0]:
+				best = [score, from, to]
+	if best[1] >= 0:
+		state.move(best[1], best[2])
+	return best[1] >= 0
 
 
 func _prepare() -> void:
@@ -116,6 +157,8 @@ func _pick_slot() -> int:
 			score = row.grade * 0.6 + state.get_main_gains(row).size() * 3.0
 			if state.units.values().any(func(p: UnitPiece) -> bool: return p.row == row and p.star < 3):
 				score += 3.0
+			if likes_stories:
+				score += state.get_story_gains(row).size() * 2.0
 			if state.units.size() > 8 and score < 2.5:
 				continue
 		if score > best_score:

@@ -25,6 +25,8 @@ static var treasures: Dictionary[StringName, Dictionary] = {}
 static var treasure_odds: Dictionary[StringName, Array] = {}
 static var events: Dictionary[StringName, Dictionary] = {}
 static var trial_units: Array[Dictionary] = []
+## 설화 id -> {name, short, need, units, color, fx, fx_scale, params, desc, lore}
+static var stories: Dictionary[StringName, Dictionary] = {}
 
 static var _config: Dictionary[StringName, float] = {}
 
@@ -67,6 +69,13 @@ static func _static_init() -> void:
 		events[StringName(r.Id)] = {name = r.Name, desc = r.Desc, cost = roundi(float(r.Cost) * unit_value), gain = roundi(float(r.Gain) * unit_value), chance = int(r.Chance)}
 	for r in CsvTable.read(DIR + "Trial.csv"):
 		trial_units.append({unit = units[StringName(r.Unit)], star = int(r.Star)})
+	for r in CsvTable.read(DIR + "Story.csv"):
+		var rows: Array[UnitRow] = []
+		for id: String in r.Units.split(";"):
+			rows.append(units[StringName(id)])
+		var params: Dictionary[StringName, float] = {}
+		UnitRow._parse(r.Params, params)
+		stories[StringName(r.Id)] = {name = r.Name, short = r.Short, need = int(r.Need), units = rows, color = Color(r.Color), fx = StringName(r.Fx), fx_scale = float(r.FxScale), params = params, desc = r.Desc, lore = r.Lore}
 
 
 static func config(key: StringName) -> float:

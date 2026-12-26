@@ -64,8 +64,28 @@ func _draw() -> void:
 		var arrow := PackedVector2Array([tip, tip + Vector2(6, 7), tip + Vector2(2, 7), tip + Vector2(2, 12), tip + Vector2(-2, 12), tip + Vector2(-2, 7), tip + Vector2(-6, 7), tip])
 		draw_polyline(arrow, UnitShape.INK, 3.0)
 		draw_colored_polygon(arrow.slice(0, 7), BoardView.MERGE)
+	_draw_charge()
 	for i in piece.orbs:  # 청룡의 여의주
 		draw_circle(Vector2(-13.5 + i * 9, 14), 3.0, Color("#aef4ff"))
+
+
+## 머금은 기운: 왼쪽 위의 해나 달. 머금는 동안에는 고리가 차오르고, 다 머금으면 통통 뛴다.
+func _draw_charge() -> void:
+	var kind := piece.charge if piece.charge != &"" else piece.absorb_kind
+	if kind == &"":
+		return
+	var full := piece.charge != &""
+	var at := Vector2(-21, -21 + (sin(_time * 5.0) * 1.5 if full else 0.0))
+	var color := Color("#ffd24a") if kind == &"양" else Color("#9aa8ff")
+	draw_circle(at, 9.0, UnitShape.INK)
+	if not full:
+		draw_arc(at, 6.5, -PI / 2, -PI / 2 + TAU * clampf(piece.absorb / DataTables.config(&"ChargeSeconds"), 0.0, 1.0), 20, color, 3.0)
+		return
+	draw_circle(at, 7.0, color)
+	if kind == &"음":
+		draw_circle(at + Vector2(3, -2), 5.5, Color("#1c2260"))
+	else:
+		draw_circle(at, 4.0, Color("#fff6cc"))
 
 
 ## 발밑 등급 원 (일반 하양, 희귀 파랑, 영웅 보라, 전설 노랑). 색은 Grade.csv에 있다.

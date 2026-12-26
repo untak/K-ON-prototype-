@@ -24,6 +24,9 @@ var awaken := AwakenFx.new()
 var synergy := SynergyPanel.new()
 var hurt := HurtFx.new()
 var damage := DamagePanel.new()
+var stories := StoryPanel.new()
+var story_bar := StoryBar.new()
+var gauge := HarmonyGauge.new()
 
 var _top := Control.new()
 var _bottom := Control.new()
@@ -63,6 +66,8 @@ func _ready() -> void:
 	_build_detail()
 	UiStyle.place(synergy, Rect2(8, 106, 344, 100), self)
 	synergy.hide()
+	UiStyle.place(stories, Rect2(8, 104, 344, 100), self)
+	stories.hide()
 	_toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	UiStyle.place(_toasts, Rect2(0, 340, 360, 40), self)
 	add_child(hurt)
@@ -77,12 +82,18 @@ func setup(run_state: RunState) -> void:
 	_strip.state = state
 	synergy.state = state
 	damage.state = state
+	stories.state = state
+	story_bar.state = state
+	story_bar.battle = battle
+	gauge.battle = battle
 	state.changed.connect(refresh)
 	state.tier_raised.connect(_on_tier_raised)
 	state.notice.connect(toast)
+	state.story_completed.connect(_on_story_completed)
 	_detail.hide()
 	_sell_zone.hide()
 	synergy.hide()
+	stories.hide()
 	damage.hide()
 	popup.hide()
 	_pending = Callable()
@@ -96,6 +107,7 @@ func hide_game() -> void:
 	_bottom.hide()
 	_detail.hide()
 	synergy.hide()
+	stories.hide()
 	damage.hide()
 
 
@@ -117,6 +129,10 @@ func _build_top() -> void:
 
 
 func _build_bottom() -> void:
+	UiStyle.place(UiStyle.button("설화\n책", UiStyle.PANEL.lightened(0.08), 11, _toggle_stories), Rect2(2, 440, 38, 44), _bottom)
+	story_bar.story_pressed.connect(_press_story)
+	UiStyle.place(story_bar, Rect2(2, 106, 38, 330), _bottom)
+	UiStyle.place(gauge, Rect2(318, 374, 42, 62), _bottom)
 	UiStyle.place(UiStyle.button("피해\n통계", UiStyle.PANEL.lightened(0.08), 11, toggle_damage), DAMAGE_BUTTON, _bottom)
 	_start_button = UiStyle.button("", UiStyle.RED, 14, start_pressed.emit)
 	UiStyle.place(_start_button, SIDE, _bottom)
@@ -183,7 +199,7 @@ func refresh() -> void:
 	for i in _cards.size():
 		var row := state.shop[i]
 		var mergeable := row != null and state.units.values().any(func(p: UnitPiece) -> bool: return p.row == row and p.star == 1)
-		_cards[i].show_unit(row, row != null and state.coins >= row.get_cost() and (state.has_room() or mergeable), mergeable, state.get_main_gains(row))
+		_cards[i].show_unit(row, row != null and state.coins >= row.get_cost() and (state.has_room() or mergeable), mergeable, state.get_main_gains(row), state.get_story_gains(row))
 	var need := state.get_exp_needed()
 	var cost := DataTables.config_coins(&"ExpCostSC")
 	_exp_button.text = "LV %d · 최대" % state.level if need == 0 else "LV %d   EXP %d/%d\n레벨업 %d엽전 (+%d)" % [state.level, state.experience, need, cost, DataTables.config_int(&"ExpGain")]
@@ -195,6 +211,7 @@ func refresh() -> void:
 	_map.queue_redraw()
 	_strip.queue_redraw()
 	synergy.refresh()
+	stories.refresh()
 	if _detail.visible:
 		show_detail(board.selected) if _detail_row == null else show_row(_detail_row)
 
@@ -222,6 +239,36 @@ func refresh_info(slow_left: float = 0.0) -> void:
 	_info.text = {&"BATTLE": "준비", &"EVENT": "이벤트", &"TREASURE": "상점", &"REWARD": "보물"}[kind]
 	_start_button.disabled = not has_pending() and state.get_field_pieces().is_empty()
 	_start_button.text = "고르러 돌아가기" if has_pending() else "기물을 끌어\n칸에 놓으세요" if _start_button.disabled else "%s 시작" % state.get_battle().name if kind == &"BATTLE" else ""
+
+
+func _toggle_stories() -> void:
+	board.select(-1)
+	synergy.hide()
+	if stories.visible:
+		stories.hide()
+	else:
+		stories.open()
+
+
+## 전투 중이면 터뜨리고, 준비 중이면 설화 책을 연다.
+func _press_story(id: StringName) -> void:
+	if battle.can_cast_story(id):
+		stories.hide()
+		battle.cast_story(id)
+	elif battle.is_running:
+		toast("이번 전투에서 이미 썼다" if battle.used_stories.has(id) else "적이 나오면 쓸 수 있다" if state.is_story_done(id) else "%d명이 더 필요하다" % (DataTables.stories[id].need - state.story_counts[id]))
+	else:
+		_toggle_stories()
+
+
+func show_story_cast(id: StringName) -> void:
+	var info: Dictionary = DataTables.stories[id]
+	awaken.play_text(info.name, info.desc, info.color)
+
+
+func _on_story_completed(id: StringName) -> void:
+	toast("설화 완성: %s" % DataTables.stories[id].name, DataTables.stories[id].color.lightened(0.2))
+	GameSfx.legend()
 
 
 func toggle_damage() -> void:

@@ -6,8 +6,8 @@ extends RefCounted
 
 signal changed
 signal unit_placed(cell: int)
-## 합성 방식 비교 시험용. 끄면 직접 겹쳐야 합성되고, 켜면 짝이 모이는 대로 합쳐진다. 앱을 켜 둔 동안 다음 판에도 이어진다.
-static var auto_merge: bool = false
+## 합성 방식 비교 시험용. 켜면 짝이 모이는 대로 합쳐지고, 끄면 직접 겹쳐야 합성된다. 앱을 켜 둔 동안 다음 판에도 이어진다.
+static var auto_merge: bool = true
 ## 출전 수 제한 비교 시험용. 판을 시작할 때의 값이 그 판 끝까지 간다.
 static var limit_field: bool = true
 
@@ -18,6 +18,8 @@ signal leveled_up
 ## 켜진 단계가 올라갔다 (5단계면 tier == DataTables.TOP_TIER)
 signal tier_raised(tag: StringName, tier: int)
 signal notice(text: String)
+## 이 판에서 처음 완성한 설화
+signal story_completed(id: StringName)
 
 var mode: StringName
 var segments: Array
@@ -51,6 +53,10 @@ var chosen: Array[StringName] = []
 var is_auto_main: bool = true
 var counts: Dictionary[StringName, int] = {}
 var tiers: Dictionary[StringName, int] = {}
+## 설화마다 배치 칸에 있는 서로 다른 기물 수
+var story_counts: Dictionary[StringName, int] = {}
+## 이 판에서 한 번이라도 완성한 설화
+var seen_stories: Array[StringName] = []
 
 var _refund_used := false
 var _star_coins_used := false
@@ -551,6 +557,7 @@ func _refresh_tags() -> void:
 		counts[tag] = rows.keys().filter(func(r: UnitRow) -> bool: return r.has_tag(tag)).size()
 		if counts[tag] > 0 and tokens.has(tag):
 			counts[tag] += int(DataTables.treasures[&"token"].value)
+	_refresh_stories(rows)
 	if is_auto_main:
 		_fill_main_tags()
 	var raised: Array[StringName] = []
@@ -564,6 +571,29 @@ func _refresh_tags() -> void:
 	for tag in raised:
 		log.add_tier(tag, tiers[tag])
 		tier_raised.emit(tag, tiers[tag])
+
+
+func _refresh_stories(rows: Dictionary[UnitRow, bool]) -> void:
+	for id in DataTables.stories:
+		story_counts[id] = DataTables.stories[id].units.filter(func(r: UnitRow) -> bool: return rows.has(r)).size()
+		if is_story_done(id) and not seen_stories.has(id):
+			seen_stories.append(id)
+			story_completed.emit(id)
+
+
+func is_story_done(id: StringName) -> bool:
+	return story_counts.get(id, 0) >= DataTables.stories[id].need
+
+
+## 이 기물을 배치하면 진행되는 설화 가운데 둘 이상 모이게 되는 것
+func get_story_gains(row: UnitRow) -> Array[StringName]:
+	var gains: Array[StringName] = []
+	if row == null or get_field_pieces().any(func(p: UnitPiece) -> bool: return p.row == row):
+		return gains
+	for id in DataTables.stories:
+		if DataTables.stories[id].units.has(row) and story_counts[id] > 0 and not is_story_done(id):
+			gains.append(id)
+	return gains
 
 
 ## 아군 전체에 걸리는 단계인가 (5단계만 그렇다)
@@ -581,6 +611,34 @@ func is_yin_cell(cell: int) -> bool:
 
 func is_yang_cell(cell: int) -> bool:
 	return yang.has(cell) and not gaze.has(cell)
+
+
+## 그 칸의 기운: &"양" / &"음" / 없으면 빈 이름
+func get_tile(cell: int) -> StringName:
+	return &"음" if is_yin_cell(cell) else &"양" if is_yang_cell(cell) else &""
+
+
+## 조화에 쓴 칸을 없앤다. 다시 생겨야 하는 칸이면 true (목야유광의 눈빛으로 바뀐 칸은 다시 생기지 않는다).
+func use_tile(cell: int) -> bool:
+	var was_gaze := gaze.has(cell)
+	gaze.erase(cell)
+	if not was_gaze:
+		yin.erase(cell)
+		yang.erase(cell)
+	_update()
+	return not was_gaze
+
+
+## 칸이 새 자리에 생긴다. avoid(방금 쓴 칸)는 피한다.
+func add_tile(kind: StringName, avoid: int) -> int:
+	var free: Array[int] = []
+	for cell in TrackLayout.CELL_COUNT:
+		if cell != avoid and not yang.has(cell) and not yin.has(cell):
+			free.append(cell)
+	var cell := free[rng.randi_range(0, free.size() - 1)]
+	(yang if kind == &"양" else yin).append(cell)
+	_update()
+	return cell
 
 
 ## 그 칸에 있는 기물의 능력치. 대기석이면 칸과 시너지를 뺀 기본값이다.

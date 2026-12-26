@@ -78,6 +78,34 @@ func echo(cell: int) -> void:
 	damage_text.add(TrackLayout.cells[cell], "한 번 더!", Color("#ffe27a"), 12, 0.9)
 
 
+func charged(cell: int, kind: StringName) -> void:
+	PixelFxSprite.spawn(self, &"ring_gold" if kind == &"양" else &"ring_water", TrackLayout.cells[cell], 0.45)
+	GameSfx.charged()
+
+
+func harmony(cell: int, count: int) -> void:
+	PixelFxSprite.spawn(self, &"harmony", TrackLayout.cells[cell])
+	damage_text.add(TrackLayout.cells[cell] + Vector2(0, -8), "조화 %d" % count, Color("#fff0b0"), 15, 1.0)
+	GameSfx.harmony(count)
+
+
+func taegeuk() -> void:
+	PixelFxSprite.spawn(self, &"taegeuk", Vector2(TrackLayout.SIZE.x / 2, TrackLayout.CELL * 3.5), 1.4)
+	damage_text.add(Vector2(TrackLayout.SIZE.x / 2, TrackLayout.CELL * 1.6), "태극!", Color("#fff0b0"), 34, 1.5)
+	GameSfx.taegeuk()
+
+
+## 길 전체를 설화의 이펙트로 덮고, 모인 기물마다 고리를 띄운다.
+func story(id: StringName) -> void:
+	var info: Dictionary = DataTables.stories[id]
+	for i in 7:
+		_spawn_later(i * 0.07, info.fx, TrackLayout.sample(TrackLayout.length * (1.0 - (i + 0.5) / 7.0)), info.fx_scale)
+
+
+func _spawn_later(delay: float, fx_name: StringName, at: Vector2, size: float) -> void:
+	get_tree().create_timer(delay, false).timeout.connect(func() -> void: PixelFxSprite.spawn(self, fx_name, at, size))
+
+
 func wave_started(_wave: int) -> void:
 	GameSfx.wave()
 

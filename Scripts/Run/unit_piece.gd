@@ -34,6 +34,11 @@ var aura_burn_left: float
 var aura_burn_by: StringName
 ## 꽹과리가 끝날 때 기운을 나눠 주기까지 남은 시간 (0이면 없음)
 var end_energy_left: float
+## 머금은 기운 (&"양" / &"음", 없으면 빈 이름). 반대 칸에 닿으면 조화가 터진다.
+var charge: StringName
+## 지금 밟은 칸의 기운과 머금은 정도(초)
+var absorb_kind: StringName
+var absorb: float
 
 
 func _init(unit_row: UnitRow, unit_star: int = 1) -> void:
@@ -64,6 +69,9 @@ func reset_battle() -> void:
 	aura_burn_left = 0.0
 	aura_burn_by = &""
 	end_energy_left = 0.0
+	charge = &""
+	absorb_kind = &""
+	absorb = 0.0
 
 
 func get_params() -> Dictionary[StringName, float]:

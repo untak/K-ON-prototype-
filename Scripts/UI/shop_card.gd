@@ -15,6 +15,7 @@ var _row: UnitRow
 var _affordable: bool
 var _mergeable: bool
 var _gains: Array[StringName] = []
+var _stories: Array[StringName] = []
 var _held := -1.0
 var _info_shown := false
 var _dragged := false
@@ -42,8 +43,9 @@ func _gui_input(event: InputEvent) -> void:
 		drag_started.emit()
 
 
-func show_unit(row: UnitRow, affordable: bool, mergeable: bool, gains: Array[StringName]) -> void:
+func show_unit(row: UnitRow, affordable: bool, mergeable: bool, gains: Array[StringName], stories: Array[StringName]) -> void:
 	_gains = gains
+	_stories = stories
 	_row = row
 	_affordable = affordable
 	_mergeable = mergeable
@@ -81,6 +83,10 @@ func _draw() -> void:
 		draw_rect(box, UiStyle.GOLD, false, 1.0)
 		draw_string_outline(font, box.position + Vector2(0, 11), "%s+1" % _gains[i], HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 9, 3, UnitShape.INK)
 		draw_string(font, box.position + Vector2(0, 11), "%s+1" % _gains[i], HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 9, Color.WHITE)
+	if not _stories.is_empty() and not _mergeable:  # 사면 진행되는 설화 하나
+		var info: Dictionary = DataTables.stories[_stories[0]]
+		draw_string_outline(font, Vector2(3, 12), "◆" + info.short, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, 4, UnitShape.INK)
+		draw_string(font, Vector2(3, 12), "◆" + info.short, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, info.color.lightened(0.2))
 	if _mergeable:
 		draw_rect(Rect2(Vector2.ONE, size - Vector2.ONE * 2), Color("#7affb0"), false, 2.0)
 		draw_string_outline(font, Vector2(3, 11), "합성", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, 3, UnitShape.INK)

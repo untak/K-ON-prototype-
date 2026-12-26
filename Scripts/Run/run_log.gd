@@ -3,7 +3,7 @@ extends RefCounted
 
 ## 시험 기록. 한 판이 끝나면 to_text()를 보여 주고 복사하게 한다.
 
-const QUESTIONS: Array[String] = ["빌드가 완성될 때 짜릿했는가", "무엇을 뺄지 고민했는가", "보물 고르기가 기다려졌는가", "전투 중 옮기기가 힘들었는가"]
+const QUESTIONS: Array[String] = ["빌드가 완성될 때 짜릿했는가", "무엇을 뺄지 고민했는가", "보물 고르기가 기다려졌는가", "전투 중 옮기기가 재미있었는가", "전투 중 옮기기가 힘들었는가"]
 
 var battles: Array[Dictionary] = []
 var rerolls: int = 0
@@ -17,7 +17,7 @@ var tier_battles: Dictionary[String, String] = {}
 ## 제시된 보물과 고른 보물
 var treasures: Array[String] = []
 var events: Array[String] = []
-var answers: Array[int] = [0, 0, 0, 0]
+var answers: Array[int] = [0, 0, 0, 0, 0]
 var ending: String
 ## 이 판에서 쓴 합성 방식. 도중에 바꾸면 바꾼 때와 함께 이어 적는다.
 var merge_modes: Array[String] = [get_merge_name()]
@@ -103,6 +103,7 @@ func to_text() -> String:
 		lines.append("%s: %d초 · 빠져나간 적 %d/%d · 생명력 -%d · 조기 호출 %d번" % [b.name, roundi(b.time), b.leaked, b.total, b.lost, b.calls])
 		lines.append("  주력 %s · 켜진 시너지 %s" % [_join(b.main), _join(b.tiers)])
 		lines.append("  출전 %s · 이동 %d번 · 느려진 시간 %.1f초 · 양: %s / 음: %s" % [b.field, b.moves, b.slow, _join(b.yang), _join(b.yin)])
+		lines.append("  조화 %d번 · 태극 %d번 · 설화 %s" % [b.harmonies, b.taegeuks, _join(b.stories.map(func(id: StringName) -> String: return DataTables.stories[id].name))])
 		lines.append("  피해량 " + b.meter.to_text())
 	lines.append("")
 	lines.append("피해량 합계: " + get_run_meter().to_text())

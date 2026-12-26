@@ -15,63 +15,67 @@ const BOUNCE_REACH := 3.0
 const PUDDLE_RADIUS := 0.6
 
 
-## 쓸 대상이 없으면 false를 돌려주고 기운을 아낀다.
-static func cast(battle: BattleManager, cell: int, piece: UnitPiece) -> bool:
+## 쓸 대상이 없으면 false를 돌려주고 기운을 아낀다. boost는 조화로 쓸 때의 위력(배)이고, 그때는 사거리도 보지 않는다.
+static func cast(battle: BattleManager, cell: int, piece: UnitPiece, boost: float = 1.0) -> bool:
 	var p := piece.get_params()
 	var s := battle.stats[cell]
 	if p.has(&"BellEnergy"):
-		return _cast_tools(battle, cell, piece, p)
+		return _cast_tools(battle, cell, piece, p, boost)
 	var targets: Array[EnemyUnit] = []
 	if p.has(&"Count"):
-		targets = _pick(battle, cell, piece, p)
+		targets = _pick(battle, cell, piece, p, _get_reach(battle, cell, boost))
 		if targets.is_empty():
 			return false
 	elif battle.enemies.is_empty():
 		return false
-	var power: float = p.get(&"YangSkill", 1.0) if s.is_yang else 1.0
+	var power: float = boost * (p.get(&"YangSkill", 1.0) if s.is_yang else 1.0)
 	if battle.fx != null:
 		battle.fx.skill(cell, piece, targets)
 	if p.has(&"PuddleSec"):
 		for i in mini(int(p[&"Puddles"]), targets.size()):
-			battle.add_zone({pos = targets[i].position, radius = p.get(&"PuddleRadius", PUDDLE_RADIUS) * TrackLayout.CELL, left = p[&"PuddleSec"], mult = p[&"Mult"], piece = piece,
+			battle.add_zone({pos = targets[i].position, radius = p.get(&"PuddleRadius", PUDDLE_RADIUS) * TrackLayout.CELL, left = p[&"PuddleSec"], mult = p[&"Mult"] * power, piece = piece,
 				max_hits = int(p[&"Count"]), slow = p[&"Slow"], slow_sec = p[&"SlowSec"], fx = &"mud" if piece.row.element == &"토" else &"puddle"})
 	else:
 		for i in int(p.get(&"Repeat", 1.0)):
 			for target in targets:
 				_hit(battle, cell, piece, target, p, power)
 	if p.has(&"FloorSec"):
-		battle.add_zone({pos = targets[0].position, radius = p[&"FloorRadius"] * TrackLayout.CELL, left = p[&"FloorSec"], mult = p[&"FloorMult"], piece = piece, tick = 0.0, fx = &"fire_floor"})
+		battle.add_zone({pos = targets[0].position, radius = p[&"FloorRadius"] * TrackLayout.CELL, left = p[&"FloorSec"], mult = p[&"FloorMult"] * power, piece = piece, tick = 0.0, fx = &"fire_floor"})
 	_support(battle, cell, piece, p, power)
 	return true
 
 
 ## 젯부기 삼형제: 요령(기운) -> 신칼(피해) -> 산판(공격력)을 차례로 쓴다. 3성은 한꺼번에.
-static func _cast_tools(battle: BattleManager, cell: int, piece: UnitPiece, p: Dictionary) -> bool:
+static func _cast_tools(battle: BattleManager, cell: int, piece: UnitPiece, p: Dictionary, boost: float) -> bool:
 	var tools: Array = [0, 1, 2] if p.has(&"CycleAll") else [piece.tool_next]
 	var targets: Array[EnemyUnit] = []
 	if tools.has(1):
-		targets = battle.get_targets(TrackLayout.cells[cell], battle.stats[cell].get_reach(), int(p[&"KnifeCount"]))
+		targets = battle.get_targets(TrackLayout.cells[cell], _get_reach(battle, cell, boost), int(p[&"KnifeCount"]))
 	if battle.enemies.is_empty() or (tools == [1] and targets.is_empty()):
 		return false
 	piece.tool_next = (piece.tool_next + 1) % 3
 	if battle.fx != null:
 		battle.fx.skill(cell, piece, targets)
 	for target in targets:
-		battle.hit(cell, piece, target, p[&"KnifeMult"], true)
+		battle.hit(cell, piece, target, p[&"KnifeMult"] * boost, true)
 	for ally in battle.get_near(cell):
 		if tools.has(0):
-			ally.add_energy(p[&"BellEnergy"])
+			ally.add_energy(p[&"BellEnergy"] * boost)
 		if tools.has(2):
-			ally.add_atk_buff(piece.row.id, p[&"BoardAtk"], p[&"BoardSec"])
+			ally.add_atk_buff(piece.row.id, p[&"BoardAtk"] * boost, p[&"BoardSec"])
 	return true
 
 
-static func _pick(battle: BattleManager, cell: int, piece: UnitPiece, p: Dictionary) -> Array[EnemyUnit]:
+static func _get_reach(battle: BattleManager, cell: int, boost: float) -> float:
+	return battle.stats[cell].get_reach() if boost == 1.0 else INF
+
+
+static func _pick(battle: BattleManager, cell: int, piece: UnitPiece, p: Dictionary, reach: float) -> Array[EnemyUnit]:
 	var at := TrackLayout.cells[cell]
 	var count := int(p[&"Count"]) + piece.orbs
 	if p.has(&"PuddleSec"):
 		count = int(p[&"Puddles"])
-	var found := battle.get_targets(at, battle.stats[cell].get_reach(), 999)
+	var found := battle.get_targets(at, reach, 999)
 	if p.has(&"TopHp"):
 		found.sort_custom(func(a: EnemyUnit, b: EnemyUnit) -> bool: return a.hp > b.hp if a.is_boss == b.is_boss else a.is_boss)
 	elif p.has(&"Bounce") and not found.is_empty():
@@ -140,7 +144,7 @@ static func _support(battle: BattleManager, cell: int, piece: UnitPiece, p: Dict
 		piece.end_energy_left = p[&"HasteSec"]
 	for ally in near:
 		if p.has(&"NearEnergy"):
-			ally.add_energy(p[&"NearEnergy"])
+			ally.add_energy(p[&"NearEnergy"] * power)
 		if p.has(&"AuraBurn"):
 			ally.aura_burn_pct = p[&"AuraBurn"] * power
 			ally.aura_burn_by = piece.row.id

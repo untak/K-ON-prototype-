@@ -5,6 +5,7 @@ extends Node2D
 ## 제한 시간은 없다. 모든 적이 죽거나 빠져나가면 끝난다. 연출(fx)이 없어도 돌아가므로 테스트에서는 step()만 부른다.
 
 signal finished(result: Dictionary)
+signal story_cast(id: StringName)
 
 const FLOOR_TICK := 0.5
 const WAVES := 3
@@ -27,6 +28,9 @@ var fx: BattleFx
 ## 이번(또는 방금 끝난) 전투의 기물별 피해량
 var meter := DamageMeter.new()
 var floor_layer := Node2D.new()
+var harmony := Harmony.new(self)
+## 이번 전투에서 이미 쓴 설화
+var used_stories: Array[StringName] = []
 
 var _info: Dictionary
 ## 웨이브마다 나올 적 id 목록
@@ -91,6 +95,8 @@ func start() -> void:
 	_split_waves()
 	is_running = true
 	meter = DamageMeter.new()
+	harmony.reset()
+	used_stories.clear()
 	_refresh_stats()
 	_start_wave()
 
@@ -205,6 +211,8 @@ func step(delta: float) -> void:
 				fx.burn(enemy, burned)
 	_step_zones(delta)
 	_step_units(delta)
+	harmony.step(delta)
+	_step_stories()
 	_remove_gone()
 	_step_gaze()
 	if state.hp <= 0 or (_boss_leaked and _info.is_final) or (wave == WAVES and _spawns.is_empty() and enemies.is_empty()):
@@ -226,7 +234,8 @@ func get_boss() -> EnemyUnit:
 
 func _finish() -> void:
 	is_running = false
-	var result := {total = total, kills = kills, leaked = leaked, lost = lost, calls = calls, boss_leaked = _boss_leaked, boss_hp = _boss_hp, time = elapsed, wave = wave, meter = meter}
+	var result := {total = total, kills = kills, leaked = leaked, lost = lost, calls = calls, boss_leaked = _boss_leaked, boss_hp = _boss_hp, time = elapsed, wave = wave, meter = meter,
+		harmonies = harmony.count, taegeuks = harmony.taegeuks, stories = used_stories.duplicate()}
 	clear()
 	finished.emit(result)
 
@@ -287,6 +296,37 @@ func _step_gaze() -> void:
 	state.set_gaze(cells)
 	if fx != null:
 		fx.gaze(boss.position, cells)
+
+
+#region 설화
+
+func can_cast_story(id: StringName) -> bool:
+	return is_running and not enemies.is_empty() and state.is_story_done(id) and not used_stories.has(id)
+
+
+## 완성한 설화를 터뜨린다. 전투마다 한 번.
+func cast_story(id: StringName) -> void:
+	if not can_cast_story(id):
+		return
+	used_stories.append(id)
+	if fx != null:
+		fx.story(id)
+	StoryCaster.cast(self, id)
+	story_cast.emit(id)
+
+
+## 아껴 둔 설화는 적이 출구에 다가오면 저절로 하나씩 터진다. 보스전에서는 보스만 본다.
+func _step_stories() -> void:
+	var danger := TrackLayout.length * DataTables.config(&"StoryDanger")
+	var is_boss_battle: bool = not _info.boss.is_empty()
+	if not enemies.any(func(e: EnemyUnit) -> bool: return not e.is_dead and e.distance >= danger and e.is_boss == is_boss_battle):
+		return
+	for id in DataTables.stories:
+		if can_cast_story(id):
+			cast_story(id)
+			return
+
+#endregion
 
 
 #region 기물
@@ -401,7 +441,7 @@ func hit(cell: int, piece: UnitPiece, enemy: EnemyUnit, mult: float, is_skill: b
 		return
 	var s := stats[cell]
 	var p := piece.get_params()
-	var damage := s.get_atk(piece.get_atk_bonus()) * mult
+	var damage := s.get_atk(piece.get_atk_bonus() + harmony.get_atk()) * mult
 	var is_crit := false
 	if s.effects.has(&"금") and _roll(s.effects[&"금"].chance):
 		is_crit = true

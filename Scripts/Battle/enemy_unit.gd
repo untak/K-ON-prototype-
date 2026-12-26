@@ -111,8 +111,8 @@ func is_weakened() -> bool:
 	return _weaken_left > 0.0
 
 
-func apply_weaken() -> void:
-	_weaken_left = DataTables.config(&"WeakenSeconds")
+func apply_weaken(seconds: float = DataTables.config(&"WeakenSeconds")) -> void:
+	_weaken_left = maxf(_weaken_left, seconds)
 
 
 ## seconds 동안 최대 체력의 pct%를 태운다. 겹치지 않고, 더 센 쪽으로 시간만 새로 시작한다.
@@ -150,6 +150,11 @@ func knock_back(cells: float) -> void:
 	if not is_boss and _knock_immune <= 0.0:
 		_knock_immune = DataTables.config(&"KnockImmune")
 		distance = maxf(distance - cells * TrackLayout.CELL, 0.0)
+
+
+## 설화의 밀침: 보스와 밀침 대기 시간도 가리지 않는다.
+func push(cells: float) -> void:
+	distance = maxf(distance - cells * TrackLayout.CELL, 0.0)
 
 
 func _refresh() -> void:

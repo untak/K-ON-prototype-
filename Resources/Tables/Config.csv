@@ -15,7 +15,7 @@ CallBonusSC,1,조기 호출 보너스(SC의 배수). 위험을 산 값
 CallBonusMax,2,한 전투에서 조기 호출 보너스를 받는 횟수
 KillRewards,2,처치 보상 횟수: 전체의 1/n을 잡을 때마다 1SC (2면 50%와 100%)
 DragTimeScale,0.2,전투 중 기물을 끄는 동안의 속도(배)
-DragSlowSeconds,20,한 전투에서 느려질 수 있는 실제 시간 합계(초)
+DragSlowSeconds,30,한 전투에서 느려질 수 있는 실제 시간 합계(초)
 ShopSize,5,상점 칸
 StartCoinsSC,2,시작 엽전(SC의 배수)
 RerollCostSC,2,새로고침 비용(SC의 배수). 일반 기물 둘을 포기하는 값이라 마구 돌리지 못한다
@@ -27,8 +27,8 @@ FieldPerLevel,2,레벨이 오를 때마다 늘어나는 출전 수. 기물 대�
 Star2Atk,2.2,2성 공격력(배)
 Star3Atk,5,3성 공격력(배)
 RangeExtra,0.5,사거리에 더하는 거리(칸)
-YangCount,1,양 칸 수
-YinCount,1,음 칸 수
+YangCount,2,양 칸 수. 음·양이 둘씩이면 언제나 옮길 곳이 보인다
+YinCount,2,음 칸 수
 YangAtk,30,양 칸 공격력(%)
 YinAtk,-15,음 칸 공격력(%)
 YinEnergy,50,음 칸 기운 회복(%)
@@ -54,3 +54,10 @@ GazeCells,2,눈빛에 걸리는 칸 수
 TrialLevel,6,후반 체험 시작 레벨
 TrialCoinsSC,30,후반 체험 시작 엽전(SC의 배수)
 TrialPastBattles,10,후반 체험의 지난 전투 수(목 시너지)
+ChargeSeconds,3,음·양 칸에 이만큼(초) 서 있으면 그 기운을 머금는다. 짧을수록 손이 바빠진다
+HarmonyPower,1.2,조화로 쓰는 스킬의 위력(배). 사거리도 보지 않는다. 공짜로 한 번 더 쓰는 것이라 1배여도 이득이다
+HarmonyAtk,2,조화가 터질 때마다 그 전투 동안 아군 전체 공격력(%). 옮길수록 전투가 점점 달아오른다
+TileReturn,2,조화에 쓴 칸이 다른 자리에 다시 생기기까지(초). 매번 새 자리를 보고 판단하게 한다
+TaegeukCount,7,조화가 이만큼 쌓이면 태극. 느긋해도 한 전투에 한 번 부지런하면 세 번쯤 본다
+TaegeukPower,2,태극으로 모두가 쓰는 스킬의 위력(배). 전투의 고점이라 조화보다 확실히 세다
+StoryDanger,0.86,설화를 직접 쓰지 않았을 때 적이 길의 이만큼을 지나면 저절로 터진다(보스전은 보스만 본다)

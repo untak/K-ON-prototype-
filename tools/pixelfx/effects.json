@@ -33,5 +33,7 @@
   {"id": "kon/puddle", "out": "mud", "opts": {"seed": 3, "palette": ["#2a1a10", "#5a3a20", "#8a5c30", "#b88a4c", "#e0be84", "#fff0d0"]}},
   {"id": "kon/talisman", "out": "gold_talisman", "opts": {"seed": 5, "seal": "#2a6ad4", "palette": ["#3a2408", "#c08a1c", "#ffcf4a", "#fff0b0", "#ffffff"]}},
   {"id": "kon/sun-burst", "out": "star_arrow", "opts": {"radius": 26, "seed": 8, "palette": ["#1a1440", "#3a3a9a", "#7a8af0", "#ffe08a", "#fff6cc", "#ffffff"]}},
-  {"id": "kon/ink-splash", "out": "tide", "opts": {"radius": 20, "seed": 9, "palette": ["#0a2440", "#14508c", "#1c76bc", "#36a2e0", "#78ccf4", "#e4f8ff"]}}
+  {"id": "kon/ink-splash", "out": "tide", "opts": {"radius": 20, "seed": 9, "palette": ["#0a2440", "#14508c", "#1c76bc", "#36a2e0", "#78ccf4", "#e4f8ff"]}},
+  {"id": "kon/taegeuk", "out": "taegeuk"},
+  {"id": "kon/harmony", "out": "harmony"}
 ]

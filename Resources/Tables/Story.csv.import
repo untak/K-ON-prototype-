@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://cdiigdm42sd83"
+
+[deps]
+
+files=["res://Resources/Tables/Story.Name.translation", "res://Resources/Tables/Story.Short.translation", "res://Resources/Tables/Story.Need.translation", "res://Resources/Tables/Story.Units.translation", "res://Resources/Tables/Story.Color.translation", "res://Resources/Tables/Story.Fx.translation", "res://Resources/Tables/Story.FxScale.translation", "res://Resources/Tables/Story.Params.translation", "res://Resources/Tables/Story.Desc.translation", "res://Resources/Tables/Story.Lore.translation", "res://Resources/Tables/Story.Intent.translation"]
+
+source_file="res://Resources/Tables/Story.csv"
+dest_files=["res://Resources/Tables/Story.Name.translation", "res://Resources/Tables/Story.Short.translation", "res://Resources/Tables/Story.Need.translation", "res://Resources/Tables/Story.Units.translation", "res://Resources/Tables/Story.Color.translation", "res://Resources/Tables/Story.Fx.translation", "res://Resources/Tables/Story.FxScale.translation", "res://Resources/Tables/Story.Params.translation", "res://Resources/Tables/Story.Desc.translation", "res://Resources/Tables/Story.Lore.translation", "res://Resources/Tables/Story.Intent.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

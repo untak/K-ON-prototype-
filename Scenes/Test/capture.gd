@@ -3,6 +3,7 @@ extends Node
 ## 실제 화면으로 하는 확인. 인자: <저장 폴더> <모드> [값]
 ##   input mouse|touch  상점 구매, 끌어서 이동·교환·판매, 전투 중 느려지기, 메뉴를 진짜 입력으로 시험
 ##   act1 / trial       화면마다 스크린샷
+##   story              설화와 음양 조화를 진짜 입력으로 시험하며 스크린샷
 ##   movie              후반 체험: 화 5단계를 켜는 순간과 전투
 
 var main: Main
@@ -31,6 +32,8 @@ func _ready() -> void:
 			await _shoot_act1()
 		"trial":
 			await _shoot_trial()
+		"story":
+			await _shoot_story()
 		"movie":
 			await _movie()
 	get_tree().quit(_failed)
@@ -132,10 +135,9 @@ func _pick_treasure(index: int) -> void:
 
 
 func _test_input() -> void:
-	_check(not RunState.auto_merge, "기본은 직접 합성")
-	await _press("합성 방식: 직접")
-	_check(RunState.auto_merge, "처음 화면에서 자동 합성으로")
+	_check(RunState.auto_merge, "기본은 자동 합성")
 	await _press("합성 방식: 자동")
+	_check(not RunState.auto_merge, "처음 화면에서 직접 합성으로")
 	await _press("새로 시작")
 	var s := main.state
 	_check(s != null and s.mode == &"ACT1", "새로 시작")
@@ -231,7 +233,7 @@ func _test_input() -> void:
 	var real := (Time.get_ticks_msec() - ticks) / 1000.0
 	var game := main.battle.elapsed - before
 	_check(game < 0.45 and game > 0.15, "끄는 동안 느려진다 (실제 %.1f초에 %.2f초)" % [real, game])
-	_check(main.slow_left < 19.0, "느려지기 시간이 준다")
+	_check(main.slow_left < 29.0, "느려지기 시간이 준다")
 	await _shot("i_drag")
 	await _send("up", _cell(1))
 	await _wait(0.1)
@@ -423,6 +425,59 @@ func _shoot_trial() -> void:
 	hud.show_hurt(5)
 	await _wait(0.05)
 	await _shot("t_hurt")
+
+
+## 자리를 정해 놓고 설화와 조화를 차례로 터뜨린다.
+func _shoot_story() -> void:
+	main.start_run(&"ACT1", 4)
+	var s := main.state
+	var put := func(cell: int, id: StringName) -> void: s.units[cell] = UnitPiece.new(DataTables.units[id], 2)
+	s.level = 3
+	for pair: Array in [[0, &"bihyeong"], [1, &"geotaji"], [2, &"hwarang"], [4, &"gangrim"], [5, &"jetbugi"], [3, &"yeonggam"]]:
+		put.call(pair[0], pair[1])
+	s.yang.assign([1, 7])
+	s.yin.assign([4, 9])
+	s.coins = 30
+	s._update()
+	await _wait(0.5)
+	await _press("설화\n책")
+	_check(hud.stories.visible, "설화 책 열기")
+	await _wait(1.6)
+	await _shot("s_book")
+	await _press("닫기")
+	_check(hud.story_bar.get_shown().slice(0, 2) == [&"silla", &"jeju"], "완성한 설화가 위에")
+	main.go()
+	await _wait(3.4)
+	_check(s.units[1].charge == &"양" and s.units[4].charge == &"음", "기운을 머금는다")
+	await _wait(0.4)
+	await _shot("s_charge")
+	await _drag(_cell(1), _cell(4), false)
+	await _shot("s_drag")
+	await _send("up", _cell(4))
+	await _wait(0.25)
+	await _shot("s_harmony")
+	_check(main.battle.harmony.count == 2, "맞바꿔 조화 두 번")
+	await _wait(3.0)
+	main.battle.harmony.gauge = DataTables.config_int(&"TaegeukCount") - 1
+	s.units[0].charge = &"양"
+	s.yin.append(0)
+	await _wait(0.6)
+	await _shot("s_taegeuk")
+	_check(main.battle.harmony.taegeuks == 1, "태극")
+	await _wait(3.0)
+	var bar := hud.story_bar.get_global_rect().position
+	await _tap(bar + Vector2(19, 25))
+	_check(main.battle.used_stories == [&"silla"], "단추를 눌러 신라의 밤")
+	await _wait(0.45)
+	await _shot("s_silla")
+	while main.battle.enemies.is_empty():
+		await _wait(0.1)
+	await _tap(bar + Vector2(19, 80))
+	_check(main.battle.used_stories.size() == 2, "단추를 눌러 제주 신화")
+	await _wait(0.45)
+	await _shot("s_jeju")
+	await _wait(3.0)
+	await _shot("s_after")
 
 
 func _movie() -> void:

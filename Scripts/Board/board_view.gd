@@ -279,6 +279,7 @@ func _draw_yin(ci: CanvasItem, rect: Rect2, fill: float) -> void:
 func _draw_overlay() -> void:
 	if state == null:
 		return
+	_draw_harmony_hints()
 	var piece: UnitPiece = _ghost.piece if _buy_slot >= 0 else state.units.get(_press_cell if is_dragging else selected)
 	if piece == null:
 		return
@@ -294,9 +295,9 @@ func _draw_overlay() -> void:
 				_overlay.draw_rect(TrackLayout.get_rect(c).grow(-1), Color(0.05, 0.03, 0.06, 0.55))
 				_mark_cell(c, Color("#d0584a"), "닿지 않음", 1.0)
 			elif state.is_yang_cell(c):
-				_mark_cell(c, YANG, "양 공격")
+				_mark_cell(c, YANG, "조화!" if piece.charge == &"음" else "양 공격")
 			elif state.is_yin_cell(c):
-				_mark_cell(c, Color("#9aa8ff"), "음 기운")
+				_mark_cell(c, Color("#9aa8ff"), "조화!" if piece.charge == &"양" else "음 기운")
 		if _hover >= 0:
 			spot = _hover
 			_overlay.draw_rect(TrackLayout.get_rect(_hover).grow(-1), Color.WHITE, false, 2.0)
@@ -305,6 +306,34 @@ func _draw_overlay() -> void:
 	var reach := TrackLayout.get_reach(reach_cells)
 	_overlay.draw_circle(TrackLayout.cells[spot], reach, Color(1, 1, 1, 0.07))
 	_overlay.draw_arc(TrackLayout.cells[spot], reach, 0.0, TAU, 64, Color(1, 1, 1, 0.75), 1.5)
+
+
+## 기운을 머금은 기물에서 갈 수 있는 반대 칸까지 점선을 잇는다.
+func _draw_harmony_hints() -> void:
+	if not state.in_battle:
+		return
+	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008)
+	for from in state.units:
+		var piece := state.units[from]
+		if piece.charge == &"" or TrackLayout.is_bench(from):
+			continue
+		for to in TrackLayout.CELL_COUNT:
+			if to == from or state.get_tile(to) != Harmony.get_opposite(piece.charge):
+				continue
+			var start := TrackLayout.cells[from]
+			var dir := start.direction_to(TrackLayout.cells[to])
+			var color := YANG if piece.charge == &"양" else Color("#9aa8ff")
+			var shift := fposmod(Time.get_ticks_msec() * 0.03, 12.0)
+			var d := 22.0 + shift
+			while d < start.distance_to(TrackLayout.cells[to]) - 16.0:
+				_overlay.draw_line(start + dir * d, start + dir * (d + 6.0), Color(color, 0.85), 2.5)
+				d += 12.0
+			_overlay.draw_rect(TrackLayout.get_rect(to).grow(-1.0 + 2.0 * pulse), Color("#fff0b0"), false, 2.0 + pulse)
+
+
+func _process(_delta: float) -> void:
+	if state != null and state.in_battle:
+		_overlay.queue_redraw()
 
 
 func _mark_cell(cell: int, color: Color, text: String, width: float = 3.0) -> void:
