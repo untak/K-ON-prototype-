@@ -28,7 +28,7 @@ func _draw() -> void:
 	var font := UiStyle.get_font()
 	for item in _items:
 		var t: float = item.time / item.life
-		var at: Vector2 = item.pos + Vector2(-40, -14.0 * (1.0 - (1.0 - t) ** 3))
+		var at: Vector2 = item.pos + Vector2(-100, -14.0 * (1.0 - (1.0 - t) ** 3))
 		var alpha := minf(1.0, (1.0 - t) * 2.5)
-		draw_string_outline(font, at, item.text, HORIZONTAL_ALIGNMENT_CENTER, 80, item.size, 3, Color(0.06, 0.05, 0.1, alpha))
-		draw_string(font, at, item.text, HORIZONTAL_ALIGNMENT_CENTER, 80, item.size, Color(item.color, alpha))
+		draw_string_outline(font, at, item.text, HORIZONTAL_ALIGNMENT_CENTER, 200, item.size, 3, Color(0.06, 0.05, 0.1, alpha))
+		draw_string(font, at, item.text, HORIZONTAL_ALIGNMENT_CENTER, 200, item.size, Color(item.color, alpha))

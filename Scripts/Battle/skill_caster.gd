@@ -15,15 +15,15 @@ const BOUNCE_REACH := 3.0
 const PUDDLE_RADIUS := 0.6
 
 
-## 쓸 대상이 없으면 false를 돌려주고 기운을 아낀다. boost는 조화로 쓸 때의 위력(배)이고, 그때는 사거리도 보지 않는다.
-static func cast(battle: BattleManager, cell: int, piece: UnitPiece, boost: float = 1.0) -> bool:
+## 쓸 대상이 없으면 false를 돌려주고 기운을 아낀다. boost는 위력(배), anywhere면 사거리를 보지 않는다 (조화와 태극).
+static func cast(battle: BattleManager, cell: int, piece: UnitPiece, boost: float = 1.0, anywhere: bool = false) -> bool:
 	var p := piece.get_params()
 	var s := battle.stats[cell]
 	if p.has(&"BellEnergy"):
-		return _cast_tools(battle, cell, piece, p, boost)
+		return _cast_tools(battle, cell, piece, p, boost, anywhere)
 	var targets: Array[EnemyUnit] = []
 	if p.has(&"Count"):
-		targets = _pick(battle, cell, piece, p, _get_reach(battle, cell, boost))
+		targets = _pick(battle, cell, piece, p, _get_reach(battle, cell, anywhere))
 		if targets.is_empty():
 			return false
 	elif battle.enemies.is_empty():
@@ -46,11 +46,11 @@ static func cast(battle: BattleManager, cell: int, piece: UnitPiece, boost: floa
 
 
 ## 젯부기 삼형제: 요령(기운) -> 신칼(피해) -> 산판(공격력)을 차례로 쓴다. 3성은 한꺼번에.
-static func _cast_tools(battle: BattleManager, cell: int, piece: UnitPiece, p: Dictionary, boost: float) -> bool:
+static func _cast_tools(battle: BattleManager, cell: int, piece: UnitPiece, p: Dictionary, boost: float, anywhere: bool) -> bool:
 	var tools: Array = [0, 1, 2] if p.has(&"CycleAll") else [piece.tool_next]
 	var targets: Array[EnemyUnit] = []
 	if tools.has(1):
-		targets = battle.get_targets(TrackLayout.cells[cell], _get_reach(battle, cell, boost), int(p[&"KnifeCount"]))
+		targets = battle.get_targets(TrackLayout.cells[cell], _get_reach(battle, cell, anywhere), int(p[&"KnifeCount"]))
 	if battle.enemies.is_empty() or (tools == [1] and targets.is_empty()):
 		return false
 	piece.tool_next = (piece.tool_next + 1) % 3
@@ -66,8 +66,8 @@ static func _cast_tools(battle: BattleManager, cell: int, piece: UnitPiece, p: D
 	return true
 
 
-static func _get_reach(battle: BattleManager, cell: int, boost: float) -> float:
-	return battle.stats[cell].get_reach() if boost == 1.0 else INF
+static func _get_reach(battle: BattleManager, cell: int, anywhere: bool) -> float:
+	return INF if anywhere else battle.stats[cell].get_reach()
 
 
 static func _pick(battle: BattleManager, cell: int, piece: UnitPiece, p: Dictionary, reach: float) -> Array[EnemyUnit]:

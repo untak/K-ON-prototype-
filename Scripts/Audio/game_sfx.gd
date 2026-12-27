@@ -63,7 +63,7 @@ static func charged() -> void:
 
 ## 조화가 쌓일수록 음이 올라간다
 static func harmony(count: int) -> void:
-	Pools.play_sound(SELECT, -8.0, 1.0 + 0.1 * count)
+	Pools.play_sound(SELECT, -8.0, 1.0 + 0.1 * mini(count, 8))
 
 
 static func taegeuk() -> void:

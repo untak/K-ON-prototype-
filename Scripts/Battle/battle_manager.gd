@@ -30,6 +30,8 @@ var meter := DamageMeter.new()
 var floor_layer := Node2D.new()
 var harmony := Harmony.new(self)
 ## 이번 전투에서 이미 쓴 설화
+## 옮겨서 얻은 효과의 횟수 {이름: 수}. 이동이 줄어든 뒤에도 쓸모가 있는지 본다
+var move_effects: Dictionary[String, int]
 var used_stories: Array[StringName] = []
 
 var _info: Dictionary
@@ -96,6 +98,7 @@ func start() -> void:
 	is_running = true
 	meter = DamageMeter.new()
 	harmony.reset()
+	move_effects.clear()
 	used_stories.clear()
 	_refresh_stats()
 	_start_wave()
@@ -235,7 +238,7 @@ func get_boss() -> EnemyUnit:
 func _finish() -> void:
 	is_running = false
 	var result := {total = total, kills = kills, leaked = leaked, lost = lost, calls = calls, boss_leaked = _boss_leaked, boss_hp = _boss_hp, time = elapsed, wave = wave, meter = meter,
-		harmonies = harmony.count, taegeuks = harmony.taegeuks, stories = used_stories.duplicate()}
+		harmonies = harmony.count, taegeuks = harmony.taegeuks, stories = used_stories.duplicate(), move_effects = move_effects.duplicate()}
 	clear()
 	finished.emit(result)
 
@@ -498,11 +501,17 @@ func _on_unit_moved(piece: UnitPiece) -> void:
 	if p.has(&"MoveEnergy") and piece.move_cooldown <= 0.0:
 		piece.move_cooldown = p[&"MoveCooldown"]
 		piece.add_energy(p[&"MoveEnergy"])
+		_count_move(piece.row.name)
 	piece.stun_next = p.get(&"MoveStun", 0.0)
 	if state.treasures.has(&"sandals") and piece.sandals_cooldown <= 0.0:
 		var info: Dictionary = DataTables.treasures[&"sandals"]
 		piece.sandals_cooldown = DataTables.config(&"SandalsCooldown")
 		piece.add_atk_buff(&"sandals", info.value, info.value2)
+		_count_move(info.name)
+
+
+func _count_move(source: String) -> void:
+	move_effects[source] = move_effects.get(source, 0) + 1
 
 
 func _on_unit_merged(_cell: int) -> void:

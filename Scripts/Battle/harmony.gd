@@ -1,15 +1,15 @@
 class_name Harmony
 extends RefCounted
 
-## 음양 조화. 음·양 칸에 잠깐 서면 그 기운을 머금고, 머금은 채 반대 칸에 닿으면 강해진 스킬을 사거리와 상관없이 바로 쓴다.
+## 음양 조화. 음·양 칸에 잠깐 서면 그 기운을 머금고, 머금은 채 반대 칸에 닿으면 스킬을 사거리와 상관없이 바로 쓴다.
 ## 쓴 칸은 사라졌다가 다른 자리에 생긴다. 그래서 같은 두 칸을 오가지 못하고 매번 새로 판단한다.
-## 음과 양을 머금은 두 기물을 맞바꾸면 한 번에 둘 다 터지고, 새로 생긴 칸이 기운을 머금은 기물 밑이면 저절로 이어진다.
-## 조화마다 아군 전체의 공격력이 그 전투 동안 오르고, 조화가 쌓이면 태극: 아군 모두가 더 센 스킬을 한꺼번에 쓴다.
+## 음과 양을 머금은 두 기물을 맞바꾸면 한 번에 둘 다 터지고 게이지가 하나 더 쌓인다. 새로 생긴 칸이 기운을 머금은 기물 밑이면 저절로 이어진다.
+## 조화마다 아군 전체의 공격력이 그 전투 동안 오르고(상한 있음), 게이지가 차면 태극: 아군 모두가 더 센 스킬을 한꺼번에 쓴다. 태극은 전투마다 횟수가 정해져 있다.
 
 ## 이번 전투의 조화 수
 var count: int
 var taegeuks: int
-## 태극까지 쌓인 수
+## 태극까지 쌓인 수. 이번 전투의 태극을 다 쓰면 더 쌓이지 않는다
 var gauge: int
 
 var _battle: WeakRef
@@ -35,7 +35,12 @@ static func get_opposite(kind: StringName) -> StringName:
 
 ## 이번 전투에서 조화로 오른 아군 전체 공격력(%)
 func get_atk() -> float:
-	return count * DataTables.config(&"HarmonyAtk")
+	return mini(count, DataTables.config_int(&"HarmonyAtkMax")) * DataTables.config(&"HarmonyAtk")
+
+
+## 이번 전투의 태극을 다 썼는가
+func is_spent() -> bool:
+	return taegeuks >= DataTables.config_int(&"TaegeukMax")
 
 
 func step(delta: float) -> void:
@@ -46,9 +51,20 @@ func step(delta: float) -> void:
 		if tile.left <= 0.0:
 			_returning.erase(tile)
 			state.add_tile(tile.kind, tile.avoid)
+	var before := count
 	for cell: int in battle.stats.keys():
 		if battle.stats.has(cell):
 			_step_piece(battle, cell, state.units[cell], delta)
+	if is_spent():
+		return
+	gauge += count - before
+	if count - before >= 2:
+		gauge += DataTables.config_int(&"SwapBonus")
+		if battle.fx != null:
+			battle.fx.swap_bonus(DataTables.config_int(&"SwapBonus"))
+	# 태극은 아까우니 때릴 적이 있을 때 터뜨린다
+	if gauge >= DataTables.config_int(&"TaegeukCount") and battle.enemies.any(func(e: EnemyUnit) -> bool: return not e.is_dead):
+		_burst(battle)
 
 
 func _step_piece(battle: BattleManager, cell: int, piece: UnitPiece, delta: float) -> void:
@@ -76,18 +92,15 @@ func _step_piece(battle: BattleManager, cell: int, piece: UnitPiece, delta: floa
 
 ## 때릴 적이 없으면 기운을 아껴 두고 다음에 다시 본다.
 func _trigger(battle: BattleManager, cell: int, piece: UnitPiece, kind: StringName) -> void:
-	if not SkillCaster.cast(battle, cell, piece, DataTables.config(&"HarmonyPower")):
+	if not SkillCaster.cast(battle, cell, piece, DataTables.config(&"HarmonyPower"), true):
 		return
 	piece.charge = &""
 	piece.absorb = 0.0
 	count += 1
-	gauge += 1
 	if battle.fx != null:
-		battle.fx.harmony(cell, gauge)
+		battle.fx.harmony(cell, count)
 	if battle.state.use_tile(cell):
 		_returning.append({kind = kind, left = DataTables.config(&"TileReturn"), avoid = cell})
-	if gauge >= DataTables.config_int(&"TaegeukCount"):
-		_burst(battle)
 
 
 func _burst(battle: BattleManager) -> void:
@@ -97,4 +110,4 @@ func _burst(battle: BattleManager) -> void:
 		battle.fx.taegeuk()
 	for cell: int in battle.stats.keys():
 		if battle.stats.has(cell):
-			SkillCaster.cast(battle, cell, battle.state.units[cell], DataTables.config(&"TaegeukPower"))
+			SkillCaster.cast(battle, cell, battle.state.units[cell], DataTables.config(&"TaegeukPower"), true)

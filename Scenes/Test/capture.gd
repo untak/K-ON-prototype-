@@ -487,7 +487,7 @@ func _shoot_story() -> void:
 	await _press("닫기")
 	_check(hud.story_bar.get_shown().slice(0, 2) == [&"silla", &"jeju"], "완성한 설화가 위에")
 	main.go()
-	await _wait(3.4)
+	await _wait(4.4)
 	_check(s.units[1].charge == &"양" and s.units[4].charge == &"음", "기운을 머금는다")
 	await _wait(0.4)
 	await _shot("s_charge")
@@ -497,6 +497,7 @@ func _shoot_story() -> void:
 	await _wait(0.25)
 	await _shot("s_harmony")
 	_check(main.battle.harmony.count == 2, "맞바꿔 조화 두 번")
+	_check(main.battle.harmony.gauge == 3, "맞바꾸기 보너스")
 	await _wait(3.0)
 	main.battle.harmony.gauge = DataTables.config_int(&"TaegeukCount") - 1
 	s.units[0].charge = &"양"

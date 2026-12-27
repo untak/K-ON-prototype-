@@ -89,6 +89,10 @@ func harmony(cell: int, count: int) -> void:
 	GameSfx.harmony(count)
 
 
+func swap_bonus(amount: int) -> void:
+	damage_text.add(Vector2(TrackLayout.SIZE.x / 2, TrackLayout.CELL * 0.75), "맞바꾸기! 태극 +%d" % amount, Color("#ffcf4a"), 16, 1.2)
+
+
 func taegeuk() -> void:
 	PixelFxSprite.spawn(self, &"taegeuk", Vector2(TrackLayout.SIZE.x / 2, TrackLayout.CELL * 3.5), 1.4)
 	damage_text.add(Vector2(TrackLayout.SIZE.x / 2, TrackLayout.CELL * 1.6), "태극!", Color("#fff0b0"), 34, 1.5)

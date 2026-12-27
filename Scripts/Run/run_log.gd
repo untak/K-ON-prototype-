@@ -104,6 +104,8 @@ func to_text() -> String:
 		lines.append("  주력 %s · 켜진 시너지 %s" % [_join(b.main), _join(b.tiers)])
 		lines.append("  출전 %s · 이동 %d번 · 느려진 시간 %.1f초 · 양: %s / 음: %s" % [b.field, b.moves, b.slow, _join(b.yang), _join(b.yin)])
 		lines.append("  조화 %d번 · 태극 %d번 · 설화 %s" % [b.harmonies, b.taegeuks, _join(b.stories.map(func(id: StringName) -> String: return DataTables.stories[id].name))])
+		if not b.move_effects.is_empty():
+			lines.append("  이동 효과 %s" % _join(b.move_effects.keys().map(func(id: String) -> String: return "%s %d번" % [id, b.move_effects[id]])))
 		lines.append("  피해량 " + b.meter.to_text())
 	lines.append("")
 	lines.append("피해량 합계: " + get_run_meter().to_text())

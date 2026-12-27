@@ -101,7 +101,7 @@ func _test_tables() -> void:
 		_check(DataTables.units_by_grade[4].filter(func(r: UnitRow) -> bool: return r.job == j).size() == 1, "직업마다 전설 하나")
 	for tag in DataTables.synergies:
 		_check(DataTables.synergies[tag].map(func(t: Dictionary) -> int: return t.count) == [1, 3, 5], "1 / 3 / 5 단계")
-	_check(is_equal_approx(DataTables.battles[1].hp, DataTables.config(&"SH")) and is_equal_approx(DataTables.battles[4].boss_hp, 25 * DataTables.config(&"SH")), "적 체력은 기준 체력의 배수")
+	_check(is_equal_approx(DataTables.battles[1].hp, DataTables.config(&"SH")) and is_equal_approx(DataTables.battles[4].boss_hp, 20 * DataTables.config(&"SH")), "적 체력은 기준 체력의 배수")
 	for o in DataTables.shop_odds:
 		_check(o.odds[0] + o.odds[1] + o.odds[2] + o.odds[3] == 100, "등장 확률의 합 100")
 	for odds: Array in DataTables.treasure_odds.values():
@@ -312,17 +312,24 @@ func _test_harmony() -> void:
 	e.row = DataTables.enemies[&"boss_fox"]
 	var yang_piece := s.units[0]
 	var yin_piece := s.units[1]
-	for i in 100:
+	for i in 119:
 		b.harmony.step(1.0 / 30.0)
-	_check(yang_piece.charge == &"양" and yin_piece.charge == &"음" and s.units[2].charge == &"", "3초 서면 기운을 머금는다")
+	_check(yang_piece.charge == &"", "4초가 되기 전에는 머금지 않는다")
+	for i in 3:
+		b.harmony.step(1.0 / 30.0)
+	_check(yang_piece.charge == &"양" and yin_piece.charge == &"음" and s.units[2].charge == &"", "4초 서면 기운을 머금는다")
 	_check(b.harmony.count == 0 and s.yang == [0], "머물기만 하면 터지지 않는다")
 	s.move(0, 1)
 	b.harmony.step(0.01)
 	_check(b.harmony.count == 2 and yang_piece.charge == &"" and yin_piece.charge == &"", "맞바꾸면 둘 다 조화")
+	_check(b.harmony.gauge == 3 and is_equal_approx(b.harmony.get_atk(), 3.0), "맞바꾸면 게이지 3, 공격력은 두 번 몫")
 	_check(s.yang.is_empty() and s.yin.is_empty(), "쓴 칸은 사라진다")
-	for i in 70:
+	for i in 176:
 		b.harmony.step(1.0 / 30.0)
-	_check(s.yang.size() == 1 and s.yin.size() == 1 and s.yang != s.yin and s.yang != [0] and s.yin != [1], "2초 뒤 다른 자리에 생긴다")
+	_check(s.yang.is_empty(), "6초가 되기 전에는 생기지 않는다")
+	for i in 6:
+		b.harmony.step(1.0 / 30.0)
+	_check(s.yang.size() == 1 and s.yin.size() == 1 and s.yang != s.yin and s.yang != [0] and s.yin != [1], "6초 뒤 다른 자리에 생긴다")
 	s.yang.assign([9])
 	s.yin.assign([10])
 	b.harmony.gauge = DataTables.config_int(&"TaegeukCount") - 1
@@ -330,12 +337,17 @@ func _test_harmony() -> void:
 	s.move(s.units.find_key(yang_piece), 10)
 	b.harmony.step(0.01)
 	_check(b.harmony.taegeuks == 1 and b.harmony.gauge == 0, "다 차면 태극")
+	b.harmony.count = 9
+	_check(is_equal_approx(b.harmony.get_atk(), 7.5), "공격력은 다섯 번까지만 쌓인다")
 	# 목야유광의 눈빛도 음 칸으로 쓸 수 있고, 다시 생기지 않는다
 	yin_piece.charge = &"양"
 	s.set_gaze([s.units.find_key(yin_piece)])
 	b.harmony._returning.clear()
 	b.harmony.step(0.01)
 	_check(s.gaze.is_empty() and b.harmony._returning.is_empty(), "눈빛 칸으로 조화")
+	b.harmony.gauge = 99
+	b.harmony.step(0.01)
+	_check(b.harmony.taegeuks == 1 and b.harmony.is_spent(), "태극은 전투마다 한 번")
 	# 때릴 적이 없으면 기운을 아낀다
 	e.distance = 0.0
 	b.enemies.clear()
@@ -343,6 +355,10 @@ func _test_harmony() -> void:
 	s.yang.assign([s.units.find_key(yin_piece)])
 	b.harmony.step(0.01)
 	_check(yin_piece.charge == &"음", "적이 없으면 기다린다")
+	b.harmony.reset()
+	b.harmony.gauge = 5
+	b.harmony.step(0.01)
+	_check(b.harmony.taegeuks == 0 and b.harmony.gauge == 5, "적이 없으면 태극도 기다린다")
 	e.free()
 	b.free()
 
@@ -715,12 +731,12 @@ func _simulate(runs: int, mode: StringName, plan: StringName) -> void:
 	var hp := 0.0
 	var tiers := [0, 0, 0, 0]
 	for i in runs:
-		var r := Bot.new(mode, plan, i + 1).play()
+		var r := Bot.new(mode, plan, i + 1 + int(OS.get_environment("SEED"))).play()  # SEED로 판 번호를 밀어 다른 판을 잰다
 		hp += r.hp
 		for tag: StringName in r.tiers:
 			tiers[r.tiers[tag]] += 1
 		for x: Dictionary in r.results:
-			var row: Dictionary = by_battle.get_or_add(x.number, {n = 0, clean = 0, boss = 0, time = 0.0, leaked = 0.0, lost = 0.0, boss_hp = 0.0, harmonies = 0.0, taegeuks = 0.0, stories = 0.0})
+			var row: Dictionary = by_battle.get_or_add(x.number, {n = 0, clean = 0, boss = 0, time = 0.0, leaked = 0.0, lost = 0.0, boss_hp = 0.0, harmonies = 0.0, moves = {}, taegeuks = 0.0, stories = 0.0})
 			row.n += 1
 			row.clean += int(x.leaked == 0)
 			row.boss += int(not x.boss_leaked)
@@ -731,8 +747,10 @@ func _simulate(runs: int, mode: StringName, plan: StringName) -> void:
 			row.harmonies += x.harmonies
 			row.taegeuks += x.taegeuks
 			row.stories += x.stories.size()
+			for id: String in x.move_effects:
+				row.moves[id] = row.moves.get(id, 0) + x.move_effects[id]
 	print("[%s %s] %d판 · 남은 생명력 평균 %.0f · 끝날 때 3단계 %.1f개, 5단계 %.1f개" % [mode, plan, runs, hp / runs, float(tiers[2]) / runs, float(tiers[3]) / runs])
 	for number: int in by_battle:
 		var row: Dictionary = by_battle[number]
 		var boss := "" if DataTables.battles[number].boss.is_empty() else " · 보스를 막은 판 %d%% (빠져나갈 때 남은 체력 %d%%)" % [row.boss * 100 / row.n, roundi(row.boss_hp * 100 / maxi(row.n - row.boss, 1))]
-		print("  %s: %d판 · 하나도 안 놓친 판 %d%%%s · 평균 %.0f초 · 놓친 적 %.1f · 생명력 -%.1f · 조화 %.1f 태극 %.1f 설화 %.1f" % [DataTables.battles[number].name, row.n, row.clean * 100 / row.n, boss, row.time / row.n, row.leaked / row.n, row.lost / row.n, row.harmonies / row.n, row.taegeuks / row.n, row.stories / row.n])
+		print("  %s: %d판 · 하나도 안 놓친 판 %d%%%s · 평균 %.0f초 · 놓친 적 %.1f · 생명력 -%.1f · 조화 %.1f 태극 %.1f 설화 %.1f · 이동 효과 %s" % [DataTables.battles[number].name, row.n, row.clean * 100 / row.n, boss, row.time / row.n, row.leaked / row.n, row.lost / row.n, row.harmonies / row.n, row.taegeuks / row.n, row.stories / row.n, row.moves])
