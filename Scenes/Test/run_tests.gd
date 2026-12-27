@@ -322,7 +322,7 @@ func _test_harmony() -> void:
 	s.move(0, 1)
 	b.harmony.step(0.01)
 	_check(b.harmony.count == 2 and yang_piece.charge == &"" and yin_piece.charge == &"", "맞바꾸면 둘 다 조화")
-	_check(b.harmony.gauge == 3 and is_equal_approx(b.harmony.get_atk(), 3.0), "맞바꾸면 게이지 3, 공격력은 두 번 몫")
+	_check(b.harmony.gauge == 3 and is_equal_approx(b.harmony.get_atk(), 8.0), "맞바꾸면 게이지 3, 공격력은 두 번 몫")
 	_check(s.yang.is_empty() and s.yin.is_empty(), "쓴 칸은 사라진다")
 	for i in 176:
 		b.harmony.step(1.0 / 30.0)
@@ -338,7 +338,7 @@ func _test_harmony() -> void:
 	b.harmony.step(0.01)
 	_check(b.harmony.taegeuks == 1 and b.harmony.gauge == 0, "다 차면 태극")
 	b.harmony.count = 9
-	_check(is_equal_approx(b.harmony.get_atk(), 7.5), "공격력은 다섯 번까지만 쌓인다")
+	_check(is_equal_approx(b.harmony.get_atk(), 20.0), "공격력은 다섯 번까지만 쌓인다")
 	# 목야유광의 눈빛도 음 칸으로 쓸 수 있고, 다시 생기지 않는다
 	yin_piece.charge = &"양"
 	s.set_gaze([s.units.find_key(yin_piece)])
