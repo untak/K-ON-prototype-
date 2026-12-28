@@ -2,6 +2,7 @@ extends Node
 
 ## 실제 화면으로 하는 확인. 인자: <저장 폴더> <모드> [값]
 ##   input mouse|touch  상점 구매, 끌어서 이동·교환·판매, 전투 중 느려지기, 메뉴를 진짜 입력으로 시험
+##   bosses            보스 모습
 ##   act1 / trial       화면마다 스크린샷
 ##   story              설화와 음양 조화를 진짜 입력으로 시험하며 스크린샷
 ##   movie              후반 체험: 화 5단계를 켜는 순간과 전투
@@ -19,6 +20,7 @@ func _ready() -> void:
 	main = preload("res://Scenes/Main/main.tscn").instantiate()
 	add_child(main)
 	hud = main.hud
+	GameSettings.set_fx_transparency(int(OS.get_environment("FXT")))  # 스크린샷 비교용. 비우면 0%
 	await _wait(0.2)
 	match args[1]:
 		"input":
@@ -34,6 +36,8 @@ func _ready() -> void:
 			await _shoot_trial()
 		"story":
 			await _shoot_story()
+		"bosses":
+			await _shoot_bosses()
 		"movie":
 			await _movie()
 	get_tree().quit(_failed)
@@ -249,6 +253,7 @@ func _test_input() -> void:
 	_check(hud.damage.visible and not hud._detail.visible, "다시 열면 설명이 닫힌다")
 	await _tap(hud.damage.get_global_rect().position + Vector2(320, 20))
 	_check(not hud.damage.visible, "피해량 닫기")
+	await _test_fx_slider()
 	await _test_pause()
 	await _press("메뉴")
 	before = main.battle.elapsed
@@ -267,6 +272,22 @@ func _test_input() -> void:
 	await _press("기록 복사")
 	await _press("처음 화면으로")
 	_check(_find_button("새로 시작") != null, "처음 화면으로")
+
+
+## 이펙트 투명도: 막대를 끝까지 밀어도 70%까지만 옅어지고, 저장된다.
+func _test_fx_slider() -> void:
+	await _press("메뉴")
+	var slider := hud.popup.find_children("*", "HSlider", true, false)[0] as HSlider
+	var rect := slider.get_global_rect()
+	await _drag(Vector2(rect.position.x + 7, rect.get_center().y), Vector2(rect.end.x + 30, rect.get_center().y))
+	_check(GameSettings.get_fx_transparency() == 70 and is_equal_approx(PixelFxSprite.opacity, 0.3), "투명도는 70%까지")
+	var saved := ConfigFile.new()
+	saved.load(GameSettings.PATH)
+	_check(saved.get_value("display", "fx_transparency", 0) == 70, "투명도 저장")
+	await _shot("i_menu")
+	await _drag(Vector2(rect.end.x - 7, rect.get_center().y), Vector2(rect.position.x - 30, rect.get_center().y))
+	_check(GameSettings.get_fx_transparency() == 0 and PixelFxSprite.opacity == 1.0, "투명도 0%")
+	await _press("계속하기")
 
 
 ## 일시 정지: 전투가 멈추고, 정보는 보이지만 판은 바뀌지 않는다.
@@ -406,6 +427,27 @@ func _give(ids: Array, star: int = 1) -> void:
 	for id: StringName in ids:
 		var row := DataTables.units[id]
 		main.state.receive(row, star, main.state.get_best_cell(row))
+
+
+## 보스마다 네 방향의 모습을 찍는다. 이펙트에 가리지 않게 기물 하나만 둔다.
+func _shoot_bosses() -> void:
+	for segment: int in [5, 11, 17]:
+		main.start_run(&"RUN", 4)
+		main.state.segment = segment
+		main._enter_segment()
+		_give([&"hwarang"])
+		main.go()
+		main.battle.wave = BattleManager.WAVES - 1
+		main.battle._spawns.clear()
+		main.battle._start_wave()
+		while main.battle.get_boss() == null:
+			main.battle.step(1.0 / 30.0)
+		for part: float in [0.18, 0.5, 0.8]:
+			var boss := main.battle.get_boss()
+			boss.distance = TrackLayout.length * part
+			await _wait(0.25)
+			await _shot("b_%s_%d" % [boss.row.id, part * 100])
+		main.battle.clear()
 
 
 ## 남은 전투를 빨리 넘긴다.

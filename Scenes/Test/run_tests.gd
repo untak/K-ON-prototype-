@@ -309,7 +309,7 @@ func _test_harmony() -> void:
 	s.yin.assign([1])
 	var b := _new_battle(s)
 	var e := _add_enemy(b, 300.0, 1000000.0, true)
-	e.row = DataTables.enemies[&"boss_fox"]
+	e.row = DataTables.enemies[&"nine_tail"]
 	var yang_piece := s.units[0]
 	var yin_piece := s.units[1]
 	for i in 119:

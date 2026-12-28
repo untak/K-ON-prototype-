@@ -124,7 +124,8 @@ func gaze(from: Vector2, cells: Array[int]) -> void:
 func add_zone_view(parent: Node2D, zone: Dictionary) -> Node2D:
 	var view := PixelFxSprite.new()
 	parent.add_child(view)
-	view.setup(zone.fx, zone.radius / 22.0)
+	# 장판은 실제로 닿는 범위를 보여 주므로 줄이지 않는다
+	view.setup(zone.fx, zone.radius / 22.0 / PixelFxSprite.PIXEL_SCALE)
 	view.position = zone.pos
 	return view
 
@@ -147,6 +148,6 @@ func _draw() -> void:
 		for i in 5:
 			var t := lerpf(maxf(u * 1.4 - 0.5, 0.0), minf(u * 2.2 + 0.2, 1.0), i / 4.0)
 			points.append(shot.from.lerp(shot.to, t) + side * sin(t * PI))
-		draw_polyline(points, Color(shot.color, 1.0 - u * 0.6), 2.0)
+		draw_polyline(points, Color(shot.color, (1.0 - u * 0.6) * PixelFxSprite.opacity), 2.0)
 		if u > 0.35:
-			draw_rect(Rect2(shot.to - Vector2.ONE * 2, Vector2.ONE * 4), Color(1, 1, 1, 1.0 - u))
+			draw_rect(Rect2(shot.to - Vector2.ONE * 2, Vector2.ONE * 4), Color(1, 1, 1, (1.0 - u) * PixelFxSprite.opacity))

@@ -473,6 +473,11 @@ func show_title(on_start: Callable) -> void:
 	popup.add_button("출전 수 제한: %s" % ("켬 (레벨에 따라)" if RunState.limit_field else "끔 (15칸 모두)"), UiStyle.BLUE, func() -> void:
 		RunState.limit_field = not RunState.limit_field
 		show_title(on_start))
+	_add_fx_slider()
+
+
+func _add_fx_slider() -> void:
+	popup.add_slider("이펙트 투명도 %d%%", GameSettings.get_fx_transparency(), GameSettings.MAX_FX_TRANSPARENCY, GameSettings.set_fx_transparency, GameSettings.save)
 
 
 func _add_merge_button(on_toggle: Callable) -> void:
@@ -587,6 +592,7 @@ func show_menu(on_quit: Callable, on_close: Callable) -> void:
 	popup.add_button("소리 켜기" if muted else "소리 끄기", UiStyle.BLUE, func() -> void:
 		AudioServer.set_bus_mute(0, not muted)
 		show_menu(on_quit, on_close))
+	_add_fx_slider()
 	if not is_paused:  # 자동으로 바꾸면 그 자리에서 합성된다
 		_add_merge_button(func() -> void:
 			state.set_auto_merge(not RunState.auto_merge)

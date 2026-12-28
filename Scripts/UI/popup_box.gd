@@ -43,6 +43,24 @@ func add_text(text: String, font_size: int = 12, color: Color = UiStyle.TEXT) ->
 	add(l)
 
 
+## 값을 끌어서 고르는 막대. on_change는 끄는 동안, on_done은 손을 뗄 때 부른다.
+func add_slider(text: String, value: int, max_value: int, on_change: Callable, on_done: Callable) -> void:
+	var title := UiStyle.label(text % value, 12, UiStyle.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+	add(title)
+	var slider := HSlider.new()
+	slider.custom_minimum_size = Vector2(270, 28)
+	slider.focus_mode = Control.FOCUS_NONE
+	slider.max_value = max_value
+	slider.step = 5
+	slider.value = value
+	UiStyle.paint_slider(slider)
+	slider.value_changed.connect(func(v: float) -> void:
+		title.text = text % int(v)
+		on_change.call(int(v)))
+	slider.drag_ended.connect(func(_changed: bool) -> void: on_done.call())
+	add(slider)
+
+
 func add_button(text: String, color: Color, on_press: Callable, enabled: bool = true) -> Button:
 	var b := UiStyle.button(text, color, 12, on_press)
 	b.custom_minimum_size.y = 36

@@ -64,7 +64,7 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var fade := clampf((SECONDS - _time) / 0.4, 0.0, 1.0)
-	draw_rect(Rect2(Vector2.ZERO, size), Color(_color, 0.75 * maxf(1.0 - _time / 0.22, 0.0)))
+	draw_rect(Rect2(Vector2.ZERO, size), Color(_color, 0.75 * PixelFxSprite.opacity * maxf(1.0 - _time / 0.22, 0.0)))
 	draw_rect(Rect2(0, 252, 360, 132), Color(0.03, 0.02, 0.05, 0.5 * fade))
 	# 글자: 크게 나타나 0.16초에 제 크기로 내리꽂히고 살짝 흔들린다
 	var punch := clampf(_time / 0.16, 0.0, 1.0)

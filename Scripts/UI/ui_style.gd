@@ -50,6 +50,17 @@ static func paint_button(b: Button, color: Color) -> void:
 	b.add_theme_stylebox_override(&"disabled", box(color.darkened(0.55), color.darkened(0.3), 1, 2))
 
 
+static func paint_slider(slider: HSlider) -> void:
+	slider.add_theme_stylebox_override(&"slider", box(PANEL, LINE, 1, 4))
+	for key: StringName in [&"grabber_area", &"grabber_area_highlight"]:
+		slider.add_theme_stylebox_override(key, box(BLUE, BLUE.lightened(0.3), 1, 4))
+	var image := Image.create_empty(14, 24, false, Image.FORMAT_RGBA8)
+	image.fill(GOLD)
+	var knob := ImageTexture.create_from_image(image)
+	for key: StringName in [&"grabber", &"grabber_highlight", &"grabber_disabled"]:
+		slider.add_theme_icon_override(key, knob)
+
+
 static func label(text: String, font_size: int, color: Color = TEXT, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
 	var l := Label.new()
 	l.text = text

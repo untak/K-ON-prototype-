@@ -195,13 +195,13 @@ func _refresh_burn() -> void:
 	if _burn_fx != null:
 		_burn_fx.visible = burn_left > 0.0
 		# 화 5단계처럼 센 화상일수록 불길이 크다
-		_burn_fx.scale = Vector2.ONE * clampf(0.45 + _burn_rate * 0.13, 0.5, 0.9) * (1.5 if is_boss else 1.0)
+		_burn_fx.scale = Vector2.ONE * PixelFxSprite.PIXEL_SCALE * clampf(0.45 + _burn_rate * 0.13, 0.5, 0.9) * (1.5 if is_boss else 1.0)
 		_burn_fx.position.y = 18.0
 
 
 func _draw() -> void:
 	var width := 60.0 if is_boss else 26.0
-	var top := -24.0 * row.scale - 1.0
+	var top := -_sprite.texture.get_height() / 2.0 * row.scale - 1.0
 	if row.view == &"WHALE":
 		top = -23.0 if is_zero_approx(_sprite.rotation) else -53.0  # 세로 길에서는 몸이 길게 선다
 	top = maxf(top, 2.0 - position.y)  # 맨 윗길에서 화면 위 정보 줄에 가리지 않게
