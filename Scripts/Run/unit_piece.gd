@@ -18,6 +18,8 @@ var hastes: Dictionary[StringName, Dictionary]
 ## 공격력 강화: 준 쪽(이름) -> {pct, left}
 var atk_buffs: Dictionary[StringName, Dictionary]
 var atk_bonus: float
+## 이번 전투의 기본 공격 횟수 (칠지도)
+var attack_count: int = 0
 var exec_count: int
 var orbs: int
 var moves: int
@@ -50,6 +52,7 @@ func _init(unit_row: UnitRow, unit_star: int = 1) -> void:
 
 
 func reset_battle() -> void:
+	attack_count = 0
 	var p := get_params()
 	energy = 0.0
 	energy_lock = 0.0

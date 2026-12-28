@@ -19,7 +19,7 @@ func _ready() -> void:
 		RunState.auto_merge = false  # 아래 규칙 테스트는 직접 합성을 기준으로 쓴다
 	RunState.limit_field = not OS.has_environment("NOLIMIT")
 	if args.is_empty():
-		for test: Callable in [_test_track, _test_tables, _test_shop, _test_merge, _test_auto_merge, _test_synergy, _test_main_tags, _test_tiles, _test_enemy, _test_waves, _test_leak, _test_skills, _test_passives, _test_treasures, _test_events, _test_trial, _test_log, _test_field_limit, _test_damage_meter, _test_stories, _test_harmony, _test_interest, _test_setback, _test_acts]:
+		for test: Callable in [_test_track, _test_tables, _test_shop, _test_merge, _test_auto_merge, _test_synergy, _test_main_tags, _test_tiles, _test_enemy, _test_waves, _test_leak, _test_skills, _test_passives, _test_treasures, _test_events, _test_trial, _test_log, _test_field_limit, _test_damage_meter, _test_stories, _test_harmony, _test_interest, _test_setback, _test_acts, _test_new_treasures]:
 			test.call()
 		print("규칙 테스트: %s" % ("전부 통과" if _failed == 0 else "%d개 실패" % _failed))
 	else:
@@ -425,6 +425,69 @@ func _test_acts() -> void:
 			s.roll_offers(source)
 			_check(s.offers.size() == 3, "%d개를 고른 뒤에도 셋" % s.get_owned().size())
 			s.take_treasure(0)
+
+
+func _test_new_treasures() -> void:
+	var own := func(s: RunState, id: StringName) -> void:
+		s.treasures.append(id)
+		s._update()
+	_check(DataTables.treasures.size() == 26, "보물 26종")
+	var s := _new_state({0: [&"hwarang", 1], 1: [&"bulgae", 1], 2: [&"gumiho", 3], 3: [&"jangseung", 3]})
+	var atk := func(cell: int) -> float: return s.get_stats(cell).atk_pct
+	var common: float = atk.call(0)
+	var epic: float = atk.call(2)
+	own.call(s, &"mugwort")
+	_check(is_equal_approx(atk.call(0), common + 25) and is_equal_approx(atk.call(2), epic), "쑥과 마늘은 일반만")
+	own.call(s, &"cheomseongdae")
+	_check(is_equal_approx(atk.call(2), epic + 12), "첨성대는 3성 둘에 +12%")
+	own.call(s, &"cheonbuin")
+	_check(is_equal_approx(atk.call(2), epic + 12), "오행이 모자라면 천부인은 잠잠하다")
+	s.units[4] = UnitPiece.new(_unit(&"mulgwishin") if DataTables.units.has(&"mulgwishin") else DataTables.units.values().filter(func(u: UnitRow) -> bool: return u.element == &"수")[0], 1)
+	s.units[5] = UnitPiece.new(DataTables.units.values().filter(func(u: UnitRow) -> bool: return u.element == &"토")[0], 1)
+	s._update()
+	_check(atk.call(2) >= epic + 12 + 35, "다섯 오행이면 천부인 +35%")
+	var reach: int = s.get_stats(3).range_cells
+	var far: int = s.get_stats(2).range_cells
+	own.call(s, &"daedong")
+	_check(s.get_stats(3).range_cells == reach + int(_unit(&"jangseung").range_cells == 1) and s.get_stats(2).range_cells == far, "대동여지도는 사거리 1칸만")
+	s.coins = 40
+	own.call(s, &"sangpyeong")
+	_check(s.get_interest() == 5, "상평통보로 이자 최대 5")
+	own.call(s, &"geobukseon")
+	s.begin_prep()
+	s.hp = 100
+	_check(s.lose_hp(5, false) == 0 and s.lose_hp(5, false) == 2 and s.lose_hp(50, true) == 50, "거북선은 처음 8까지, 보스는 못 막는다")
+	own.call(s, &"hunmin")
+	s.level = 5
+	s.experience = 0
+	s.begin_battle()
+	s.end_battle()
+	_check(s.experience == DataTables.config_int(&"ExpPerBattle") + 2, "훈민정음 경험치 +2")
+	s = _new_state({0: [&"hwarang", 1]})
+	var b := _new_battle(s)
+	for id: StringName in [&"singijeon", &"stele"]:
+		own.call(s, id)
+	b.calls = 2
+	b.kills = 10
+	_check(is_equal_approx(b._get_treasure_atk(), 21.0), "신기전 2번과 처치 10마리")
+	b.kills = 100
+	_check(is_equal_approx(b._get_treasure_atk(), 46.0), "릉비는 30%까지")
+	b.free()
+	# 칠지도: 여섯 번은 그대로, 일곱 번째만 3배
+	s = _new_state({0: [&"hwarang", 1]})
+	b = _new_battle(s)
+	own.call(s, &"chiljido")
+	b._refresh_stats()
+	var e := _add_enemy(b, 300.0, 1000000.0)
+	e.distance = range(0, int(TrackLayout.length), 10).filter(func(d: int) -> bool: return TrackLayout.sample(d).distance_to(TrackLayout.cells[0]) < b.stats[0].get_reach())[0]
+	e.step(0.0, 1.0)
+	var dealt: Array[float] = []
+	for i in 7:
+		var before := e.hp
+		b._attack(0, s.units[0])
+		dealt.append(before - e.hp)
+	_check(dealt[0] > 0.0 and is_equal_approx(dealt[5], dealt[0]) and absf(dealt[6] - dealt[0] * 3) < 1.0, "칠지도는 일곱 번째만 3배")
+	b.free()
 
 
 func _start(s: RunState) -> BattleManager:

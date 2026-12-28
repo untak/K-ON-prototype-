@@ -38,6 +38,14 @@ func _ready() -> void:
 			await _shoot_story()
 		"bosses":
 			await _shoot_bosses()
+		"treasures":  # 새 보물 카드의 글이 넘치지 않는지 본다
+			main.start_run(&"RUN", 4)
+			for page in 4:
+				var ids: Array = DataTables.treasures.keys().slice(16 + page * 3, 19 + page * 3)
+				main.state.offers.assign(ids.map(func(id: StringName) -> Dictionary: return {id = id, tag = &""}))
+				hud.show_reward("보물", "", func() -> void: pass)
+				await _wait(4.5)
+				await _shot("c_%d" % page)
 		"movie":
 			await _movie()
 	get_tree().quit(_failed)

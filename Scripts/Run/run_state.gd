@@ -149,7 +149,12 @@ func begin_prep() -> void:
 ## 지금 가진 엽전으로 받을 이자
 func get_interest() -> int:
 	@warning_ignore("integer_division")
-	return DataTables.config_coins(&"InterestSC") * mini(coins / DataTables.config_coins(&"InterestPerSC"), DataTables.config_int(&"InterestMax"))
+	return DataTables.config_coins(&"InterestSC") * mini(coins / DataTables.config_coins(&"InterestPerSC"), get_interest_max())
+
+
+## 이자를 몇 몫까지 받는가
+func get_interest_max() -> int:
+	return DataTables.config_int(&"InterestMax") + int(get_treasure_value(&"sangpyeong"))
 
 
 ## 이자를 받을 전투가 더 남았는가
@@ -175,9 +180,10 @@ func begin_battle() -> void:
 ## 적이 빠져나갔다. 문무대왕이 막은 만큼을 빼고 실제로 잃은 생명력을 돌려준다.
 func lose_hp(amount: int, is_boss: bool) -> int:
 	if not is_boss:
-		var guard := 0
+		var guard := 0  # 문무대왕과 거북선이 막는 양은 더한다
 		for piece in get_field_pieces():
 			guard = maxi(guard, int(piece.get_params().get(&"Guard", 0.0)))
+		guard += int(get_treasure_value(&"geobukseon"))
 		var blocked := clampi(guard - _guard_used, 0, amount)
 		_guard_used += blocked
 		amount -= blocked
@@ -194,7 +200,7 @@ func end_battle() -> void:
 	coins += setback_coins
 	gaze.clear()
 	past_battles += 1
-	_gain_exp(DataTables.config_int(&"ExpPerBattle"))
+	_gain_exp(DataTables.config_int(&"ExpPerBattle") + int(get_treasure_value(&"hunmin")))
 	_fill_shop()
 	_update()
 
@@ -714,8 +720,14 @@ func get_stats(cell: int) -> UnitStats:
 		s.atk_pct += s.effects[&"도깨비"].c
 	if s.effects.has(&"신궁") and row.job == &"신궁":
 		s.range_cells += int(s.effects[&"신궁"].a)
-	if treasures.has(&"whetstone"):
-		s.atk_pct += DataTables.treasures[&"whetstone"].value
+	if row.range_cells == 1:
+		s.range_cells += int(get_treasure_value(&"daedong"))
+	s.atk_pct += get_treasure_value(&"whetstone")
+	if row.grade == 1:
+		s.atk_pct += get_treasure_value(&"mugwort")
+	s.atk_pct += get_treasure_value(&"cheomseongdae") * get_field_pieces().filter(func(other: UnitPiece) -> bool: return other.star >= 3).size()
+	if DataTables.ELEMENTS.all(func(t: StringName) -> bool: return counts[t] > 0):
+		s.atk_pct += get_treasure_value(&"cheonbuin")
 	if treasures.has(&"swallow") and has_setback:
 		s.atk_pct += DataTables.treasures[&"swallow"].value2
 	if treasures.has(&"flute") and has_top_tier():
@@ -810,6 +822,11 @@ func _pick_token_tag() -> StringName:
 
 static func get_treasure_name(offer: Dictionary) -> String:
 	return "%s 증표" % offer.tag if offer.id == &"token" else DataTables.treasures[offer.id].name
+
+
+## 가진 보물의 값. 없으면 0
+func get_treasure_value(id: StringName) -> float:
+	return DataTables.treasures[id].value if treasures.has(id) else 0.0
 
 
 ## 보물 하나를 가진다. cost는 상점 구간에서만 낸다.

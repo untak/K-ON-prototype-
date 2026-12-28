@@ -233,7 +233,7 @@ func refresh() -> void:
 	_exp_button.disabled = need == 0 or state.coins < cost
 	_coins.text = "%d 엽전" % state.coins
 	var interest := state.get_interest()
-	_interest.text = "다음 이자 +%d%s" % [interest, " (최대)" if interest >= DataTables.config_coins(&"InterestSC") * DataTables.config_int(&"InterestMax") else ""] if state.has_next_battle() else ""
+	_interest.text = "다음 이자 +%d%s" % [interest, " (최대)" if interest >= DataTables.config_coins(&"InterestSC") * state.get_interest_max() else ""] if state.has_next_battle() else ""
 	_interest.add_theme_color_override(&"font_color", UiStyle.GOLD if interest > 0 else UiStyle.TEXT_DIM)
 	var reroll_cost := state.get_reroll_cost()
 	_reroll_button.text = "새로고침\n%s" % ("%d엽전" % reroll_cost if reroll_cost > 0 else "무료")

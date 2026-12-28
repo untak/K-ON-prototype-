@@ -413,11 +413,14 @@ func _attack(cell: int, piece: UnitPiece) -> bool:
 		targets.append(targets[0])
 	if fx != null:
 		fx.attack(cell, piece, targets)
+	piece.attack_count += 1
+	var chiljido: Dictionary = DataTables.treasures[&"chiljido"]
+	var mult: float = chiljido.value2 if state.treasures.has(&"chiljido") and piece.attack_count % int(chiljido.value) == 0 else 1.0
 	for target in targets:
 		if piece.stun_next > 0.0:
 			target.apply_hold(&"STUN", piece.stun_next)
 			piece.stun_next = 0.0
-		hit(cell, piece, target, 1.0, false)
+		hit(cell, piece, target, mult, false)
 	var gain := DataTables.config(&"EnergyPerAttackCaster") if piece.row.is_caster() else DataTables.config(&"EnergyPerAttack")
 	piece.add_energy(gain * s.energy_mult)
 	return true
@@ -438,13 +441,18 @@ func _roll(chance: float) -> bool:
 	return state.rng.randf() * 100.0 < chance
 
 
+## 전투 중에 쌓이는 보물의 공격력(%): 신기전은 조기 호출마다, 광개토대왕릉비는 처치마다
+func _get_treasure_atk() -> float:
+	return calls * state.get_treasure_value(&"singijeon") + minf(kills * state.get_treasure_value(&"stele"), DataTables.treasures[&"stele"].value2)
+
+
 ## 한 대 때리고 시너지 효과까지 적용한다. 기본 공격과 스킬이 같이 쓴다.
 func hit(cell: int, piece: UnitPiece, enemy: EnemyUnit, mult: float, is_skill: bool) -> void:
 	if enemy.is_dead:
 		return
 	var s := stats[cell]
 	var p := piece.get_params()
-	var damage := s.get_atk(piece.get_atk_bonus() + harmony.get_atk()) * mult
+	var damage := s.get_atk(piece.get_atk_bonus() + harmony.get_atk() + _get_treasure_atk()) * mult
 	var is_crit := false
 	if s.effects.has(&"금") and _roll(s.effects[&"금"].chance):
 		is_crit = true
