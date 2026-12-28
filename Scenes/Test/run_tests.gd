@@ -19,7 +19,7 @@ func _ready() -> void:
 		RunState.auto_merge = false  # 아래 규칙 테스트는 직접 합성을 기준으로 쓴다
 	RunState.limit_field = not OS.has_environment("NOLIMIT")
 	if args.is_empty():
-		for test: Callable in [_test_track, _test_tables, _test_shop, _test_merge, _test_auto_merge, _test_synergy, _test_main_tags, _test_tiles, _test_enemy, _test_waves, _test_leak, _test_skills, _test_passives, _test_treasures, _test_events, _test_trial, _test_log, _test_field_limit, _test_damage_meter, _test_stories, _test_harmony, _test_interest]:
+		for test: Callable in [_test_track, _test_tables, _test_shop, _test_merge, _test_auto_merge, _test_synergy, _test_main_tags, _test_tiles, _test_enemy, _test_waves, _test_leak, _test_skills, _test_passives, _test_treasures, _test_events, _test_trial, _test_log, _test_field_limit, _test_damage_meter, _test_stories, _test_harmony, _test_interest, _test_setback]:
 			test.call()
 		print("규칙 테스트: %s" % ("전부 통과" if _failed == 0 else "%d개 실패" % _failed))
 	else:
@@ -380,6 +380,29 @@ func _test_interest() -> void:
 	_check(s.has_next_battle(), "보스 전에는 다음 이자가 있다")
 	s.segment = s.segments.size() - 1
 	_check(not s.has_next_battle(), "마지막 전투에는 다음 이자가 없다")
+
+
+func _test_setback() -> void:
+	var s := _new_state({0: [&"hwarang", 1]})
+	var base := s.get_stats(0).atk_pct
+	for pair: Array in [[0, 0], [9, 0], [10, 1], [19, 1], [20, 2], [60, 2]]:
+		s.hp = 90
+		s.begin_battle()
+		s.hp -= pair[0]
+		var before := s.coins
+		s.end_battle()
+		_check(s.coins == before + pair[1], "생명력 %d을 잃으면 위로 엽전 %d" % pair)
+	_check(is_equal_approx(s.get_stats(0).atk_pct, base), "박씨가 없으면 공격력은 그대로")
+	s.treasures.append(&"swallow")
+	s._update()
+	_check(is_equal_approx(s.get_stats(0).atk_pct, base + 20.0), "밀린 뒤에 고른 박씨는 바로 다음 전투부터")
+	s.begin_battle()
+	s.hp -= 10
+	s.end_battle()
+	_check(s.setback_coins == 3, "박씨가 있으면 2엽전 더")
+	s.begin_battle()
+	s.end_battle()
+	_check(s.setback_coins == 0 and is_equal_approx(s.get_stats(0).atk_pct, base), "잘 막으면 위로도 공격력도 없다")
 
 
 func _start(s: RunState) -> BattleManager:

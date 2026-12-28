@@ -162,6 +162,8 @@ func _on_battle_finished(result: Dictionary) -> void:
 	else:
 		state.roll_offers(&"BATTLE" if info.boss.is_empty() else &"BOSS")
 		var summary := "%d초 · %s" % [roundi(result.time), "하나도 놓치지 않았다" if result.leaked == 0 else "%d마리를 놓쳐 생명력 -%d" % [result.leaked, result.lost]]
+		if state.setback_coins > 0:
+			summary += "\n밀린 만큼 위로 엽전 +%d" % state.setback_coins
 		hud.show_reward("%s 끝" % info.name, summary, _next_segment)
 
 

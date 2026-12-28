@@ -46,6 +46,11 @@ var tokens: Array[StringName] = []
 var offers: Array[Dictionary] = []
 var in_battle: bool = false
 ## 목 시너지가 세는 지난 전투 수
+## 지난 전투에서 크게 밀렸는가 (위로 엽전을 받을 만큼 생명력을 잃음)
+var has_setback := false
+## 지난 전투 뒤에 받은 위로 엽전
+var setback_coins := 0
+var _hp_at_start := 0
 var past_battles: int = 0
 ## 주력 태그 (최대 3개). 3단계와 5단계는 여기 있는 태그만 켜진다.
 var chosen: Array[StringName] = []
@@ -153,6 +158,7 @@ func has_next_battle() -> bool:
 
 func begin_battle() -> void:
 	in_battle = true
+	_hp_at_start = hp
 	for cell in units:
 		var piece := units[cell]
 		piece.reset_battle()
@@ -182,11 +188,27 @@ func lose_hp(amount: int, is_boss: bool) -> int:
 ## 전투가 끝났다. 생명력은 적이 빠져나갈 때 이미 깎였다.
 func end_battle() -> void:
 	in_battle = false
+	has_setback = _get_setback_shares() > 0
+	setback_coins = get_setback_coins()
+	coins += setback_coins
 	gaze.clear()
 	past_battles += 1
 	_gain_exp(DataTables.config_int(&"ExpPerBattle"))
 	_fill_shop()
 	_update()
+
+
+@warning_ignore("integer_division")
+func _get_setback_shares() -> int:
+	return mini((_hp_at_start - hp) / DataTables.config_int(&"SetbackHp"), DataTables.config_int(&"SetbackMax"))
+
+
+## 이번 전투에서 잃은 생명력만큼 받는 위로 엽전
+func get_setback_coins() -> int:
+	var shares := _get_setback_shares()
+	if shares <= 0:
+		return 0
+	return shares * DataTables.config_coins(&"SetbackSC") + (DataTables.coins(DataTables.treasures[&"swallow"].value) if treasures.has(&"swallow") else 0)
 
 
 ## 다음 구간으로 간다. 전투가 아닌 구간에는 음/양 칸이 없다.
@@ -689,6 +711,8 @@ func get_stats(cell: int) -> UnitStats:
 		s.range_cells += int(s.effects[&"신궁"].a)
 	if treasures.has(&"whetstone"):
 		s.atk_pct += DataTables.treasures[&"whetstone"].value
+	if treasures.has(&"swallow") and has_setback:
+		s.atk_pct += DataTables.treasures[&"swallow"].value2
 	if treasures.has(&"flute") and has_top_tier():
 		s.atk_pct += DataTables.treasures[&"flute"].value
 	return s

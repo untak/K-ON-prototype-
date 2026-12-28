@@ -18,6 +18,8 @@ var sold: Dictionary[String, int] = {}
 var tier_battles: Dictionary[String, String] = {}
 ## 제시된 보물과 고른 보물
 var treasures: Array[String] = []
+## 전투마다 받은 위로 엽전
+var setbacks: Array[int] = []
 var events: Array[String] = []
 var answers: Array[int] = [0, 0, 0, 0, 0]
 var ending: String
@@ -77,6 +79,7 @@ func begin_battle() -> void:
 func end_battle(result: Dictionary, slow: float) -> void:
 	var state: RunState = _state.get_ref()
 	var on: Array = state.tiers.keys().filter(func(t: StringName) -> bool: return state.tiers[t] >= 2).map(func(t: StringName) -> String: return "%s %d" % [t, state.get_tier_info(t).count])
+	setbacks.append(state.setback_coins)
 	battles.back().merge(result.merged({slow = slow, tiers = on, main = state.chosen.duplicate()}), true)
 
 
@@ -97,7 +100,7 @@ func get_run_meter() -> DamageMeter:
 func to_text() -> String:
 	var state: RunState = _state.get_ref()
 	var lines: Array[String] = ["[K-ON 출구 방어 시험 기록] %s · %s" % ["후반 체험" if state.mode == &"TRIAL" else "1막", ending],
-		"생명력 %d · 레벨 %d · 남은 엽전 %d · 새로고침 %d번 · 레벨업 구매 %d번 · 이자 %s · 출전 제한 %s · 합성 %s" % [state.hp, state.level, state.coins, rerolls, levelups, "없음" if interests.is_empty() else "+".join(interests.map(str)), "켬" if state.has_field_limit else "끔", " → ".join(merge_modes)], ""]
+		"생명력 %d · 레벨 %d · 남은 엽전 %d · 새로고침 %d번 · 레벨업 구매 %d번 · 이자 %s · 위로 엽전 %s · 출전 제한 %s · 합성 %s" % [state.hp, state.level, state.coins, rerolls, levelups, "없음" if interests.is_empty() else "+".join(interests.map(str)), "없음" if setbacks.is_empty() else "+".join(setbacks.map(str)), "켬" if state.has_field_limit else "끔", " → ".join(merge_modes)], ""]
 	for b in battles:
 		if not b.has("time"):
 			lines.append("%s: 도중에 그만둠" % b.name)
