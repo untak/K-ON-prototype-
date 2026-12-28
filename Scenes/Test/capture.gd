@@ -249,6 +249,7 @@ func _test_input() -> void:
 	_check(hud.damage.visible and not hud._detail.visible, "다시 열면 설명이 닫힌다")
 	await _tap(hud.damage.get_global_rect().position + Vector2(320, 20))
 	_check(not hud.damage.visible, "피해량 닫기")
+	await _test_pause()
 	await _press("메뉴")
 	before = main.battle.elapsed
 	await _wait(0.5)
@@ -266,6 +267,52 @@ func _test_input() -> void:
 	await _press("기록 복사")
 	await _press("처음 화면으로")
 	_check(_find_button("새로 시작") != null, "처음 화면으로")
+
+
+## 일시 정지: 전투가 멈추고, 정보는 보이지만 판은 바뀌지 않는다.
+func _test_pause() -> void:
+	var s := main.state
+	s.shop.assign([&"bulgae", &"jangseung", &"hwarang", &"bari", &"geotaji"].map(func(id: StringName) -> UnitRow: return DataTables.units[id]))
+	s.coins = 30
+	s.changed.emit()
+	await _press("멈춤")
+	_check(hud.is_paused and get_tree().paused, "일시 정지")
+	var elapsed := main.battle.elapsed
+	var wave := main.battle.wave
+	var cells := s.units.keys()
+	var here: int = cells.filter(func(c: int) -> bool: return c < 15)[0]
+	var free: int = range(15).filter(func(c: int) -> bool: return not s.units.has(c))[0]
+	await _tap(_cell(here))
+	_check(hud._detail.visible and hud._detail_sell.disabled, "멈춘 동안 기물 설명은 보이고 판매는 막힌다")
+	await _shot("i_pause")
+	await _press("닫기")
+	await _tap(_card(0), 0.5)
+	_check(hud._detail.visible, "멈춘 동안 카드 설명")
+	await _press("닫기")
+	await _drag(_cell(here), _cell(free))
+	await _drag(_card(1), _cell(free))
+	await _tap(_card(0))
+	await _press("새로고침")
+	await _press("레벨업")
+	_check(s.units.keys() == cells and s.coins == 30 and not main.board.is_dragging, "이동·구매·새로고침·레벨업이 막힌다")
+	await _press("피해\n통계")
+	_check(hud.damage.visible, "멈춘 동안 피해 통계")
+	await _press("피해\n통계")
+	await _press("설화\n책")
+	_check(hud.stories.visible, "멈춘 동안 설화 책")
+	await _press("닫기")
+	await _press("메뉴")
+	_check(_find_button("합성 방식") == null, "멈춘 동안 합성 방식을 바꿀 수 없다")
+	await _press("계속하기")
+	_check(hud.is_paused and get_tree().paused, "메뉴를 닫아도 멈춘 채로")
+	await _wait(0.4)
+	_check(main.battle.elapsed == elapsed and main.battle.wave == wave, "멈춘 동안 시간이 흐르지 않는다")
+	await _press("전투 계속")
+	await _wait(0.3)
+	_check(not hud.is_paused and main.battle.elapsed > elapsed and main.battle.wave == wave and s.log.battles.back().pauses == 1, "계속하면 이어서 진행")
+	await _drag(_cell(here), _cell(free))
+	_check(s.units.has(free), "계속하면 다시 옮길 수 있다")
+	await _drag(_cell(free), _cell(here))
 
 
 ## 음양 도움말: 마우스는 올려 두면, 터치는 누르면 뜬다.

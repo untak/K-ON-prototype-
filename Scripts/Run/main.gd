@@ -2,7 +2,7 @@ class_name Main
 extends Node2D
 
 ## 게임 흐름: 처음 화면 -> 구간(전투와 보상·이벤트·상점) -> 기록. 상태(RunState)·전투(BattleManager)·화면을 잇는다.
-## PC 단축키: 스페이스 전투 시작·다음 웨이브 / 1·2 배속
+## PC 단축키: 스페이스 전투 시작·다음 웨이브 / 1·2 배속 / P 일시 정지
 
 @onready var board: BoardView = $Board
 @onready var battle: BattleManager = $Board/Battle
@@ -26,6 +26,10 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	hud.process_mode = Node.PROCESS_MODE_ALWAYS
 	bgm.process_mode = Node.PROCESS_MODE_ALWAYS
+	# 일시 정지 중에도 기물을 눌러 설명을 볼 수 있게 전장의 입력만 살려 둔다
+	board.process_mode = Node.PROCESS_MODE_ALWAYS
+	for child in board.get_children():
+		child.process_mode = Node.PROCESS_MODE_PAUSABLE
 	fx.damage_text = $Board/DamageText
 	fx.get_view = board.get_view
 	battle.fx = fx
@@ -45,6 +49,7 @@ func _ready() -> void:
 	hud.start_pressed.connect(go)
 	hud.speed_changed.connect(func(speed: int) -> void: _speed = speed)
 	hud.menu_pressed.connect(open_menu)
+	hud.pause_pressed.connect(func() -> void: set_paused(not hud.is_paused))
 	show_title()
 
 
@@ -115,7 +120,9 @@ func _next_segment() -> void:
 func go() -> void:
 	if state == null or hud.popup.visible:
 		return
-	if state.in_battle:
+	if hud.is_paused:
+		set_paused(false)
+	elif state.in_battle:
 		battle.call_wave()
 		hud.refresh_info(slow_left)
 	elif hud.has_pending():
@@ -159,7 +166,7 @@ func _on_battle_finished(result: Dictionary) -> void:
 
 
 func finish_run(ending: String) -> void:
-	get_tree().paused = false
+	set_paused(false)
 	if battle.is_running:
 		battle.clear()
 	state.in_battle = false
@@ -173,8 +180,19 @@ func open_menu() -> void:
 		return
 	get_tree().paused = true
 	hud.show_menu(func() -> void: finish_run("중간에 그만둠"), func() -> void:
-		get_tree().paused = false
+		get_tree().paused = hud.is_paused
 		hud.popup.hide())
+
+
+## 전투 중 일시 정지. 멈춘 동안에는 정보만 보고, 배치·구매·합성·판매·설화·웨이브 부르기는 막는다.
+func set_paused(paused: bool) -> void:
+	if paused and (not battle.is_running or hud.popup.visible):
+		return
+	if paused:
+		state.log.battles.back().pauses += 1
+	get_tree().paused = paused
+	board.set_locked(paused)
+	hud.set_paused(paused, slow_left)
 
 #endregion
 

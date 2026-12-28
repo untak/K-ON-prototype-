@@ -26,6 +26,7 @@ const DRAG_LIFT := Vector2(0, -20)
 var state: RunState
 var views: Dictionary[int, UnitView] = {}
 var selected: int = -1
+var is_locked := false
 var is_dragging: bool = false
 ## 화면 좌표가 판매 구역 위인가
 var is_sell_area: Callable = func(_point: Vector2) -> bool: return false
@@ -95,6 +96,12 @@ func get_view(cell: int) -> UnitView:
 	return views.get(cell)
 
 
+## 일시 정지: 누르면 설명만 보이고 끌 수 없다.
+func set_locked(locked: bool) -> void:
+	cancel_drag()
+	is_locked = locked
+
+
 func select(cell: int) -> void:
 	selected = cell
 	cell_selected.emit(cell)
@@ -140,6 +147,8 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion:
 		var at := _to_board(event)
+		if is_locked:
+			return
 		if not is_dragging and at.distance_to(_press_at) > DRAG_THRESHOLD:
 			is_dragging = true
 			views[_press_cell].z_index = 5

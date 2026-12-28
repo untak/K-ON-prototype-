@@ -121,6 +121,13 @@ func get_battle() -> Dictionary:
 
 ## 전투 준비 시간 시작: 엽전 지급, 음/양 칸 공개. 후반 체험의 첫 전투는 시작 엽전에 이미 들어 있다.
 func begin_prep() -> void:
+	# 지난 전투까지 쓰고 남긴 엽전에 이자가 붙는다. 첫 전투에는 없다.
+	if not log.battles.is_empty():
+		var interest := get_interest()
+		coins += interest
+		log.interests.append(interest)
+		if interest > 0:
+			notice.emit("이자 +%d엽전" % interest)
 	if mode != &"TRIAL" or not log.battles.is_empty():
 		coins += DataTables.acts[get_battle().act].pay
 		if treasures.has(&"purse"):
@@ -131,6 +138,17 @@ func begin_prep() -> void:
 	_guard_used = 0
 	_roll_tiles()
 	_update()
+
+
+## 지금 가진 엽전으로 받을 이자
+func get_interest() -> int:
+	@warning_ignore("integer_division")
+	return DataTables.config_coins(&"InterestSC") * mini(coins / DataTables.config_coins(&"InterestPerSC"), DataTables.config_int(&"InterestMax"))
+
+
+## 이자를 받을 전투가 더 남았는가
+func has_next_battle() -> bool:
+	return segments.slice(segment + 1).any(func(s: Dictionary) -> bool: return s.kind == &"BATTLE") and not (log.battles.is_empty() and get_segment().kind == &"REWARD")
 
 
 func begin_battle() -> void:

@@ -18,6 +18,8 @@ var plan: StringName
 var is_active := false
 var move_every := 3.0
 var likes_stories := false
+## 이자를 노려 남겨 두는 엽전 (환경 변수 SAVE). 마지막 전투 전에는 다 쓴다
+var saves := int(OS.get_environment("SAVE"))
 
 
 func _init(mode: StringName, bot_plan: StringName, seed_value: int) -> void:
@@ -113,20 +115,21 @@ func _play_harmony() -> bool:
 
 
 func _prepare() -> void:
+	var keep := saves if state.has_next_battle() else 0
 	for i in 200:
 		# 자리가 찼으면 레벨부터 올린다 (무작위 봇은 레벨을 사지 않는다)
-		if plan == &"tags" and state.has_field_limit and state.level < 6 and state.get_field_count() + _bench_count() >= state.get_field_limit() and state.buy_exp():
+		if plan == &"tags" and state.has_field_limit and state.level < 6 and state.get_field_count() + _bench_count() >= state.get_field_limit() and state.coins >= DataTables.coins(4) + keep and state.buy_exp():
 			continue
-		var pick := _pick_slot()
+		var pick := _pick_slot(keep)
 		if pick >= 0:
 			state.buy(pick)
 			_merge_all()
 			if not state.has_room():
 				_arrange()
 				state.sell(TrackLayout.SLOT_COUNT - 1)
-		elif state.level < 4 and state.coins >= DataTables.coins(6) and plan == &"tags":
+		elif state.level < 4 and state.coins >= DataTables.coins(6) + keep and plan == &"tags":
 			state.buy_exp()
-		elif state.coins < DataTables.coins(1) or not state.reroll_shop():
+		elif state.coins < DataTables.config_coins(&"RerollCostSC") + keep or not state.reroll_shop():
 			break
 	_arrange()
 
@@ -145,11 +148,11 @@ func _merge_all() -> void:
 				return
 
 
-func _pick_slot() -> int:
+func _pick_slot(keep: int) -> int:
 	var best := -1
 	var best_score := 0.0
 	for i in state.shop.size():
-		if not state.can_buy(i):
+		if not state.can_buy(i) or state.coins - state.shop[i].get_cost() < keep:
 			continue
 		var row := state.shop[i]
 		var score := 1.0
