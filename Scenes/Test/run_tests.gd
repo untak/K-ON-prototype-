@@ -2,7 +2,7 @@ extends Node
 
 ## 헤드리스 테스트.
 ##   godot --headless --path . res://Scenes/Test/run_tests.tscn                  규칙 테스트
-##   godot --headless --path . res://Scenes/Test/run_tests.tscn -- 20 ACT1 tags  봇 자동 플레이 (판 수, 모드, 봇 종류는 bot.gd 참고. 뒤에 적 체력 배율과 보스 체력 배율을 붙일 수 있다)
+##   godot --headless --path . res://Scenes/Test/run_tests.tscn -- 20 RUN tags  봇 자동 플레이 (판 수, 모드, 봇 종류는 bot.gd 참고. 뒤에 적 체력 배율과 보스 체력 배율을 붙일 수 있다)
 
 var _failed := 0
 
@@ -19,7 +19,7 @@ func _ready() -> void:
 		RunState.auto_merge = false  # 아래 규칙 테스트는 직접 합성을 기준으로 쓴다
 	RunState.limit_field = not OS.has_environment("NOLIMIT")
 	if args.is_empty():
-		for test: Callable in [_test_track, _test_tables, _test_shop, _test_merge, _test_auto_merge, _test_synergy, _test_main_tags, _test_tiles, _test_enemy, _test_waves, _test_leak, _test_skills, _test_passives, _test_treasures, _test_events, _test_trial, _test_log, _test_field_limit, _test_damage_meter, _test_stories, _test_harmony, _test_interest, _test_setback]:
+		for test: Callable in [_test_track, _test_tables, _test_shop, _test_merge, _test_auto_merge, _test_synergy, _test_main_tags, _test_tiles, _test_enemy, _test_waves, _test_leak, _test_skills, _test_passives, _test_treasures, _test_events, _test_trial, _test_log, _test_field_limit, _test_damage_meter, _test_stories, _test_harmony, _test_interest, _test_setback, _test_acts]:
 			test.call()
 		print("규칙 테스트: %s" % ("전부 통과" if _failed == 0 else "%d개 실패" % _failed))
 	else:
@@ -46,7 +46,7 @@ func _unit(id: StringName) -> UnitRow:
 
 ## 빈 보드로 시작하는 판
 func _new_state(cells: Dictionary = {}) -> RunState:
-	var s := RunState.new(&"ACT1", 7)
+	var s := RunState.new(&"RUN", 7)
 	s.begin_prep()
 	s.yang.clear()
 	s.yin.clear()
@@ -111,7 +111,7 @@ func _test_tables() -> void:
 
 
 func _test_shop() -> void:
-	var s := RunState.new(&"ACT1", 3)
+	var s := RunState.new(&"RUN", 3)
 	s.begin_prep()
 	_check(s.coins == 10 and s.hp == 100, "시작 엽전 2 + 지급 8")
 	s.shop[0] = _unit(&"jangseung")
@@ -214,7 +214,7 @@ func _test_main_tags() -> void:
 
 
 func _test_tiles() -> void:
-	var s := RunState.new(&"ACT1", 11)
+	var s := RunState.new(&"RUN", 11)
 	s.begin_prep()
 	_check(s.yang.size() == DataTables.config_int(&"YangCount") and s.yin.size() == DataTables.config_int(&"YinCount") and not s.yang.any(s.yin.has), "양과 음은 겹치지 않는다")
 	s.treasures.append(&"brush")
@@ -364,7 +364,7 @@ func _test_harmony() -> void:
 
 
 func _test_interest() -> void:
-	var s := RunState.new(&"ACT1", 1)
+	var s := RunState.new(&"RUN", 1)
 	var pay: int = DataTables.acts[1].pay
 	for pair: Array in [[0, 0], [4, 0], [5, 1], [14, 2], [15, 3], [40, 3]]:
 		s.coins = pair[0]
@@ -403,6 +403,28 @@ func _test_setback() -> void:
 	s.begin_battle()
 	s.end_battle()
 	_check(s.setback_coins == 0 and is_equal_approx(s.get_stats(0).atk_pct, base), "잘 막으면 위로도 공격력도 없다")
+
+
+func _test_acts() -> void:
+	var s := RunState.new(&"RUN", 1)
+	var numbers: Array = s.segments.filter(func(x: Dictionary) -> bool: return x.kind == &"BATTLE").map(func(x: Dictionary) -> int: return x.battle)
+	_check(numbers == range(1, 13) and s.segments.size() == 18, "세 막에 전투 열두 번")
+	_check(numbers.all(func(n: int) -> bool: return DataTables.battles[n].act == (n + 3) / 4 and DataTables.battles[n].is_final == (n == 12)), "막 번호와 최종 보스")
+	for pair: Array in [[4, 40, 40], [5, 40, 70], [11, 95, 100]]:
+		s.segment = pair[0]
+		s.hp = pair[1]
+		s.advance()
+		_check(s.hp == pair[2], "막을 넘길 때만 생명력 회복 %s" % [pair])
+	var seen: Array = [s.roll_event(), s.roll_event(), s.roll_event()]
+	_check(seen[0] != seen[1] and seen[1] != seen[2] and seen[0] != seen[2], "이벤트 셋이 겹치지 않는다")
+	# 보물을 끝까지 다 골라도 늘 셋이 나온다
+	for seed_value in 30:
+		s = _new_state({0: [&"bulgae", 1], 1: [&"samjogo", 1]})
+		s.rng.seed = seed_value + 1
+		for source: StringName in [&"BATTLE", &"BATTLE", &"BATTLE", &"SHOP", &"BOSS", &"BATTLE", &"BATTLE", &"BATTLE", &"SHOP", &"BOSS", &"BATTLE", &"BATTLE", &"BATTLE", &"SHOP"]:
+			s.roll_offers(source)
+			_check(s.offers.size() == 3, "%d개를 고른 뒤에도 셋" % s.get_owned().size())
+			s.take_treasure(0)
 
 
 func _start(s: RunState) -> BattleManager:
@@ -611,7 +633,7 @@ func _test_treasures() -> void:
 		passed = s.offers.map(func(o: Dictionary) -> StringName: return o.id)
 		_check(s.offers.all(func(o: Dictionary) -> bool: return DataTables.treasures[o.id].grade >= 2), "보스 보상은 희귀 이상")
 	# 남은 보물이 3개 미만이면 거른 것도 다시 나온다 (배치가 없어 증표도 없는 상태)
-	var few := RunState.new(&"ACT1", 7)
+	var few := RunState.new(&"RUN", 7)
 	few.treasures.assign(DataTables.treasures.keys().filter(func(id: StringName) -> bool: return not [&"token", &"purse", &"map", &"brush", &"flute", &"club"].has(id)))
 	for count in [5, 4, 3]:
 		few._passed.assign([&"purse", &"map", &"brush"])
@@ -692,7 +714,7 @@ func _test_trial() -> void:
 
 
 func _test_log() -> void:
-	var bot := Bot.new(&"ACT1", &"tags", 3)
+	var bot := Bot.new(&"RUN", &"tags", 3)
 	bot.play()
 	bot.state.log.ending = "시험"
 	var text := bot.state.log.to_text()
@@ -727,7 +749,7 @@ func _test_field_limit() -> void:
 	s.level = 7
 	_check(s.get_field_limit() == 15, "칸 수를 넘지 않는다")
 	RunState.limit_field = false
-	_check(RunState.new(&"ACT1", 1).get_field_limit() == 15 and s.has_field_limit, "제한을 꺼도 하던 판은 그대로")
+	_check(RunState.new(&"RUN", 1).get_field_limit() == 15 and s.has_field_limit, "제한을 꺼도 하던 판은 그대로")
 	RunState.limit_field = true
 
 

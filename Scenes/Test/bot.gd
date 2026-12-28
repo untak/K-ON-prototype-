@@ -50,7 +50,7 @@ func play() -> Dictionary:
 				result.number = state.get_battle().number
 				results.append(result)
 				if state.hp > 0 and not state.is_last_segment():
-					state.roll_offers(&"BATTLE")
+					state.roll_offers(&"BATTLE" if state.get_battle().boss.is_empty() or result.boss_leaked else &"BOSS")
 					state.take_treasure(_pick_offer())
 			&"EVENT":
 				if state.has_room():
@@ -58,7 +58,7 @@ func play() -> Dictionary:
 			&"TREASURE":
 				state.roll_offers(&"SHOP")
 				state.take_treasure(_pick_offer(), DataTables.config_coins(&"TreasureCostSC"))
-		if state.hp <= 0 or state.is_last_segment() or (not results.is_empty() and results.back().boss_leaked):
+		if state.hp <= 0 or state.is_last_segment() or (not results.is_empty() and results.back().boss_leaked and DataTables.battles[results.back().number].is_final):
 			break
 		state.advance()
 	battle.free()

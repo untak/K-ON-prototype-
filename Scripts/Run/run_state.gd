@@ -45,12 +45,12 @@ var tokens: Array[StringName] = []
 ## 지금 고를 수 있는 보물: [{id, tag}] (tag는 증표만)
 var offers: Array[Dictionary] = []
 var in_battle: bool = false
-## 목 시너지가 세는 지난 전투 수
 ## 지난 전투에서 크게 밀렸는가 (위로 엽전을 받을 만큼 생명력을 잃음)
 var has_setback := false
 ## 지난 전투 뒤에 받은 위로 엽전
 var setback_coins := 0
 var _hp_at_start := 0
+## 목 시너지가 세는 지난 전투 수
 var past_battles: int = 0
 ## 주력 태그 (최대 3개). 3단계와 5단계는 여기 있는 태그만 켜진다.
 var chosen: Array[StringName] = []
@@ -69,6 +69,7 @@ var _gifts_used := 0
 var _rerolls_used := 0
 var _guard_used := 0
 var _token_seen := false
+var _events_left: Array[StringName] = []
 ## 바로 전 보상에서 고르지 않은 보물. 다음 보상 한 번은 나오지 않는다 (증표는 태그가 매번 달라서 뺀다)
 var _passed: Array[StringName] = []
 
@@ -214,6 +215,10 @@ func get_setback_coins() -> int:
 ## 다음 구간으로 간다. 전투가 아닌 구간에는 음/양 칸이 없다.
 func advance() -> void:
 	segment += 1
+	if get_segment().act > segments[segment - 1].act:
+		var before := hp
+		hp = mini(hp + DataTables.config_int(&"ActHeal"), DataTables.config_int(&"MaxHp"))
+		notice.emit("%d막 시작%s" % [get_segment().act, " · 생명력 +%d" % (hp - before) if hp > before else ""])
 	offers.clear()
 	yang.clear()
 	yin.clear()
@@ -786,7 +791,7 @@ func _get_treasure_pool(grades: Array, allow_token: bool) -> Array:
 
 ## 그 등급의 보물 하나. 다 나왔으면 다른 등급에서 찾는다.
 func _pick_treasure(grade: int, allow_token: bool, no_common: bool) -> StringName:
-	for g: int in [grade, 2, 3] if no_common else [grade, 2, 1, 3]:
+	for g: int in [grade, 2, 3, 1] if no_common else [grade, 2, 1, 3]:
 		var pool := _get_treasure_pool([g], allow_token).filter(func(id: StringName) -> bool:
 			return not offers.any(func(o: Dictionary) -> bool: return o.id == id))
 		if not pool.is_empty():
@@ -834,9 +839,11 @@ func get_owned() -> Array[Dictionary]:
 	return owned
 
 
+## 아직 나오지 않은 이벤트부터 나온다.
 func roll_event() -> StringName:
-	var ids := DataTables.events.keys()
-	return ids[rng.randi_range(0, ids.size() - 1)]
+	if _events_left.is_empty():
+		_events_left.assign(DataTables.events.keys())
+	return _events_left.pop_at(rng.randi_range(0, _events_left.size() - 1))
 
 
 func can_choose(event: StringName, choice: int) -> bool:

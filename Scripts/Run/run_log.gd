@@ -57,7 +57,7 @@ func add_treasure(offers: Array[Dictionary], index: int) -> void:
 
 func _get_place() -> String:
 	var segment: Dictionary = _state.get_ref().get_segment()
-	return DataTables.battles[segment.battle].name if segment.kind == &"BATTLE" else {&"EVENT": "이벤트", &"TREASURE": "상점", &"REWARD": "시작"}[segment.kind]
+	return DataTables.battles[segment.battle].name if segment.kind == &"BATTLE" else {&"EVENT": "이벤트", &"TREASURE": "%d막 상점" % segment.act, &"REWARD": "시작"}[segment.kind]
 
 
 func add_tier(tag: StringName, tier: int) -> void:
@@ -99,7 +99,7 @@ func get_run_meter() -> DamageMeter:
 
 func to_text() -> String:
 	var state: RunState = _state.get_ref()
-	var lines: Array[String] = ["[K-ON 출구 방어 시험 기록] %s · %s" % ["후반 체험" if state.mode == &"TRIAL" else "1막", ending],
+	var lines: Array[String] = ["[K-ON 출구 방어 시험 기록] %s · %s" % ["후반 체험" if state.mode == &"TRIAL" else "본편 %d막" % state.get_segment().act, ending],
 		"생명력 %d · 레벨 %d · 남은 엽전 %d · 새로고침 %d번 · 레벨업 구매 %d번 · 이자 %s · 위로 엽전 %s · 출전 제한 %s · 합성 %s" % [state.hp, state.level, state.coins, rerolls, levelups, "없음" if interests.is_empty() else "+".join(interests.map(str)), "없음" if setbacks.is_empty() else "+".join(setbacks.map(str)), "켬" if state.has_field_limit else "끔", " → ".join(merge_modes)], ""]
 	for b in battles:
 		if not b.has("time"):

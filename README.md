@@ -5,7 +5,7 @@
 ## 실행
 Godot 4.7에서 `project.godot`을 열고 F5. 처음 열 때 리소스 임포트가 한 번 돈다.
 
-- **새로 시작**: 1막 여섯 구간 (전투 → 전투 → 이벤트 → 전투 → 보물 상점 → 보스). 전투마다 웨이브 3개, 끝나면 보물 3개 중 하나
+- **새로 시작**: 3막 열여덟 구간. 막마다 전투 → 전투 → 이벤트 → 전투 → 보물 상점 → 보스(큰 불여우 / 큰 백여우 / 목야유광). 막을 넘기면 생명력 30 회복. 전투마다 웨이브 3개, 끝나면 보물 3개 중 하나
 - **후반 체험**: 화·저승·목 4에서 시작해 보물을 고르고 전투 11과 목야유광. 목야유광이 빠져나가면 끝
 
 | 조작 (마우스·터치 같음) | |
@@ -49,17 +49,17 @@ GODOT=godot tools/web/build.sh
 ```bash
 godot --headless --path . res://Scenes/Test/run_tests.tscn
 ```
-봇 자동 플레이 (판 수, `ACT1`+`tags`/`random` 또는 `TRIAL`+`idle`/`fire`/`both`):
+봇 자동 플레이 (판 수, `RUN`+`tags`/`random` 또는 `TRIAL`+`idle`/`fire`/`both`):
 ```bash
-godot --headless --path . res://Scenes/Test/run_tests.tscn -- 20 ACT1 tags
+godot --headless --path . res://Scenes/Test/run_tests.tscn -- 20 RUN tags
 ```
 입력 시험 (`mouse` 또는 `touch`):
 ```bash
 godot --path . res://Scenes/Test/capture.tscn -- <저장 폴더> input touch
 ```
-단추로 한 판 끝까지 (`ACT1` 또는 `TRIAL`):
+단추로 한 판 끝까지 (`RUN` 또는 `TRIAL`):
 ```bash
-godot --path . res://Scenes/Test/capture.tscn -- <저장 폴더> flow ACT1
+godot --path . res://Scenes/Test/capture.tscn -- <저장 폴더> flow RUN
 ```
 
 ## 출처

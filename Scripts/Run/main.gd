@@ -156,15 +156,15 @@ func _on_battle_finished(result: Dictionary) -> void:
 	if info.is_final and result.boss_leaked:
 		finish_run("목야유광이 빠져나갔다")
 	elif state.hp <= 0:
-		finish_run("생명력이 다했다")
+		finish_run("%d막 %s에서 생명력이 다했다" % [info.act, info.name] if info.boss.is_empty() else "%s에게 생명력이 다했다" % info.name)
 	elif state.is_last_segment():
-		finish_run("목야유광을 막았다" if info.is_final else "보스를 놓치고 1막을 마쳤다" if result.boss_leaked else "1막 돌파")
+		finish_run("목야유광을 막았다")
 	else:
-		state.roll_offers(&"BATTLE" if info.boss.is_empty() else &"BOSS")
+		state.roll_offers(&"BATTLE" if info.boss.is_empty() or result.boss_leaked else &"BOSS")
 		var summary := "%d초 · %s" % [roundi(result.time), "하나도 놓치지 않았다" if result.leaked == 0 else "%d마리를 놓쳐 생명력 -%d" % [result.leaked, result.lost]]
 		if state.setback_coins > 0:
 			summary += "\n밀린 만큼 위로 엽전 +%d" % state.setback_coins
-		hud.show_reward("%s 끝" % info.name, summary, _next_segment)
+		hud.show_reward("%d막 돌파" % info.act if not info.boss.is_empty() and not result.boss_leaked else "%s 끝" % info.name, summary, _next_segment)
 
 
 func finish_run(ending: String) -> void:

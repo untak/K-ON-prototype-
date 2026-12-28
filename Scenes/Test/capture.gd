@@ -140,7 +140,7 @@ func _test_input() -> void:
 	_check(not RunState.auto_merge, "처음 화면에서 직접 합성으로")
 	await _press("새로 시작")
 	var s := main.state
-	_check(s != null and s.mode == &"ACT1", "새로 시작")
+	_check(s != null and s.mode == &"RUN", "새로 시작")
 	_check(_find_button("칸에 놓으세요").disabled, "배치한 기물이 없으면 시작할 수 없다")
 	s.coins = 60
 	s.yang.assign([4])
@@ -356,16 +356,19 @@ func _test_tip() -> void:
 
 ## 단추와 카드만 눌러 한 판을 끝까지 간다. 전투는 계산만 빨리 돌리고, 끝까지 가도록 센 기물을 준다.
 func _test_flow(mode: String) -> void:
-	await _press("새로 시작" if mode == "ACT1" else "후반 체험")
+	await _press("새로 시작" if mode == "RUN" else "후반 체험")
 	var s := main.state
 	var visited: Array[StringName] = []
-	for i in 12:
+	for i in s.segments.size():
+		s.hp = maxi(s.hp, 60)
 		visited.append(s.get_segment().kind)
 		match s.get_segment().kind:
 			&"BATTLE":
 				if s.log.battles.is_empty():
 					for id: StringName in [&"cheongryong", &"jujak", &"baekho", &"hyeonmu", &"bulgasari"]:
 						s.receive(DataTables.units[id], 3, s.get_best_cell(DataTables.units[id]))
+				if s.log.battles.size() == 4:
+					await _shot("f_act2")
 				for k in 2:
 					await _tap(_card(k))
 				await _press("시작")
@@ -384,9 +387,10 @@ func _test_flow(mode: String) -> void:
 				await _press("그냥 지나간다")
 			&"TREASURE":
 				s.coins = 5
+				var had := s.get_owned().size()
 				hud.resume_pending()
 				await _pick_treasure(0)
-				_check(s.get_owned().size() == 4, "4엽전에 보물 구매 (다음 전투 지급 뒤 %d)" % s.coins)
+				_check(s.get_owned().size() == had + 1, "4엽전에 보물 구매 (다음 전투 지급 뒤 %d)" % s.coins)
 			&"REWARD":
 				await _pick_treasure(0)
 				_check(s.get_owned().size() == 1, "시작 보물")
@@ -413,7 +417,7 @@ func _skip_battle() -> void:
 
 func _shoot_act1() -> void:
 	await _shot("a_title")
-	main.start_run(&"ACT1", 4)
+	main.start_run(&"RUN", 4)
 	_give([&"jangseung", &"hwarang", &"mulgwisin", &"bulgae", &"yeonggam"])
 	main.state.receive(DataTables.units[&"bulgae"], 1)
 	main.state.receive(DataTables.units[&"gumiho"], 1)
@@ -516,7 +520,7 @@ func _shoot_trial() -> void:
 
 ## 자리를 정해 놓고 설화와 조화를 차례로 터뜨린다.
 func _shoot_story() -> void:
-	main.start_run(&"ACT1", 4)
+	main.start_run(&"RUN", 4)
 	var s := main.state
 	var put := func(cell: int, id: StringName) -> void: s.units[cell] = UnitPiece.new(DataTables.units[id], 2)
 	s.level = 3

@@ -58,7 +58,7 @@ static func _static_init() -> void:
 	for r in CsvTable.read(DIR + "Act.csv"):
 		acts[int(r.Act)] = {pay = coins(float(r.PaySC)), boss_damage = int(r.BossDamage)}
 	for r in CsvTable.read(DIR + "Stage.csv"):
-		stages.get_or_add(StringName(r.Mode), []).append({kind = StringName(r.Kind), battle = int(r.Battle)})
+		stages.get_or_add(StringName(r.Mode), []).append({act = int(r.Act), kind = StringName(r.Kind), battle = int(r.Battle)})
 	for r in CsvTable.read(DIR + "Treasure.csv"):
 		treasures[StringName(r.Id)] = {name = r.Name, grade = int(r.Grade), value = float(r.Value), value2 = float(r.Value2), desc = fill_coins(r.Desc)}
 	for r in CsvTable.read(DIR + "TreasureOdds.csv"):

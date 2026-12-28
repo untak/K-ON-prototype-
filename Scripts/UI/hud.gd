@@ -238,6 +238,7 @@ func refresh() -> void:
 	var reroll_cost := state.get_reroll_cost()
 	_reroll_button.text = "새로고침\n%s" % ("%d엽전" % reroll_cost if reroll_cost > 0 else "무료")
 	_reroll_button.disabled = state.coins < reroll_cost
+	_map.gap = 12.5
 	_map.queue_redraw()
 	_strip.queue_redraw()
 	synergy.refresh()
@@ -453,7 +454,7 @@ func add_big_map() -> void:
 	map.state = state
 	map.gap = 44.0
 	map.radius = 10.0
-	map.custom_minimum_size = Vector2(24 + (state.segments.size() - 1) * map.gap, 30)
+	map.custom_minimum_size = map.get_needed_size()
 	map.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	popup.add(map)
 
@@ -462,8 +463,8 @@ func show_title(on_start: Callable) -> void:
 	hide_game()
 	popup.open("K-ON", UiStyle.GOLD)
 	popup.add_text("출구 방어 시험판", 12, UiStyle.TEXT_DIM)
-	popup.add_button("새로 시작", UiStyle.RED, on_start.bind(&"ACT1"))
-	popup.add_text("1막 여섯 구간. 처음부터 빌드를 쌓는다.", 11, UiStyle.TEXT_DIM)
+	popup.add_button("새로 시작", UiStyle.RED, on_start.bind(&"RUN"))
+	popup.add_text("3막 열여덟 구간. 처음부터 빌드를 쌓아 목야유광까지 간다.", 11, UiStyle.TEXT_DIM)
 	popup.add_button("후반 체험", UiStyle.PURPLE, on_start.bind(&"TRIAL"))
 	popup.add_text("화·저승·목 4에서 5단계를 켜고 목야유광 막기", 11, UiStyle.TEXT_DIM)
 	_add_merge_button(func() -> void:
