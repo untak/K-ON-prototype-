@@ -38,6 +38,9 @@ func _ready() -> void:
 			await _shoot_story()
 		"bosses":
 			await _shoot_bosses()
+		"swing":  # 포졸이 왼쪽·위·오른쪽 적을 치는 모습과 스킬
+			main.start_run(&"RUN", 4)
+			await _shoot_swing()
 		"treasures":  # 새 보물 카드의 글이 넘치지 않는지 본다
 			main.start_run(&"RUN", 4)
 			for page in 4:
@@ -160,7 +163,7 @@ func _test_input() -> void:
 	var pool := func(ids: Array) -> void:
 		s.shop.assign(ids.map(func(id: Variant) -> UnitRow: return DataTables.units[id] if id != null else null))
 		s.changed.emit()
-	pool.call([&"jangseung", &"bulgae", &"hwarang", &"bari", null])
+	pool.call([&"pojol", &"bulgae", &"hwarang", &"bari", null])
 	await _tap(_card(0), 0.5)
 	_check(hud._detail.visible and s.units.is_empty(), "길게 누르면 설명만")
 	await _press("닫기")
@@ -171,7 +174,7 @@ func _test_input() -> void:
 	await _tap(_card(3))
 	_check(s.units.size() == 4 and s.units.keys().back() < 15, "대기석이 차면 배치 칸에")
 	# 끌어서 원하는 칸에 사기, 같은 1성 위에 놓아 합성, 밖에 놓으면 취소
-	pool.call([&"bulgae", &"jangseung", &"hwarang", null, null])
+	pool.call([&"bulgae", &"pojol", &"hwarang", null, null])
 	var bari: int = s.units.keys().back()
 	if bari != 14:
 		await _drag(_cell(bari), _cell(14))
@@ -190,9 +193,9 @@ func _test_input() -> void:
 	await _tap(_cell(3))
 	_check(main.board.selected == -1, "다시 눌러 해제")
 	await _drag(_cell(15), _cell(0))
-	_check(s.units.has(0) and s.units[0].row.id == &"jangseung" and s.counts[&"목"] == 1, "대기석에서 배치")
+	_check(s.units.has(0) and s.units[0].row.id == &"pojol" and s.counts[&"목"] == 1, "대기석에서 배치")
 	await _drag(_cell(0), _cell(3))
-	_check(s.units[3].row.id == &"jangseung" and s.units[0].row.id == &"bulgae", "끌어서 교환")
+	_check(s.units[3].row.id == &"pojol" and s.units[0].row.id == &"bulgae", "끌어서 교환")
 	var coins := s.coins
 	await _drag(_cell(17), Vector2(180, 620))
 	_check(s.units.size() == 3 and s.coins == coins + 1, "아래로 끌어 판매")
@@ -301,7 +304,7 @@ func _test_fx_slider() -> void:
 ## 일시 정지: 전투가 멈추고, 정보는 보이지만 판은 바뀌지 않는다.
 func _test_pause() -> void:
 	var s := main.state
-	s.shop.assign([&"bulgae", &"jangseung", &"hwarang", &"bari", &"geotaji"].map(func(id: StringName) -> UnitRow: return DataTables.units[id]))
+	s.shop.assign([&"bulgae", &"pojol", &"hwarang", &"bari", &"geotaji"].map(func(id: StringName) -> UnitRow: return DataTables.units[id]))
 	s.coins = 30
 	s.changed.emit()
 	await _press("멈춤")
@@ -458,6 +461,33 @@ func _shoot_bosses() -> void:
 		main.battle.clear()
 
 
+func _shoot_swing() -> void:
+	main.state.shop.assign([&"pojol", &"bulgae", &"hwarang", &"bari", &"geotaji"].map(func(id: StringName) -> UnitRow: return DataTables.units[id]))
+	for cell: int in [0, 1, 2, 9]:
+		main.state.units[cell] = UnitPiece.new(DataTables.units[&"pojol"], 1 + cell % 3)
+	main.state._update()
+	await _wait(0.3)
+	await _shot("p_idle")
+	main.go()
+	var battle := main.battle
+	battle._spawns.clear()
+	battle.set_process(false)
+	for part: float in [0.3, 0.5, 0.7]:
+		battle._spawn({row = DataTables.enemies[&"fire_fox"], hp = 100000.0, boss = false})
+		battle.enemies.back().distance = TrackLayout.length * part
+		battle.enemies.back().step(0.0, 1.0)
+	for skill in 2:
+		for cell: int in [0, 1, 2, 9]:
+			if skill == 0:
+				battle._attack(cell, main.state.units[cell])
+			else:
+				battle.use_skill(cell, main.state.units[cell])
+		for i in 16:
+			await get_tree().process_frame
+			await _shot("p_%d%d" % [skill, i])
+		await _wait(0.8)
+
+
 ## 남은 전투를 빨리 넘긴다.
 func _skip_battle() -> void:
 	while main.battle.is_running:
@@ -468,7 +498,7 @@ func _skip_battle() -> void:
 func _shoot_act1() -> void:
 	await _shot("a_title")
 	main.start_run(&"RUN", 4)
-	_give([&"jangseung", &"hwarang", &"mulgwisin", &"bulgae", &"yeonggam"])
+	_give([&"pojol", &"hwarang", &"mulgwisin", &"bulgae", &"yeonggam"])
 	main.state.receive(DataTables.units[&"bulgae"], 1)
 	main.state.receive(DataTables.units[&"gumiho"], 1)
 	await _wait(0.5)

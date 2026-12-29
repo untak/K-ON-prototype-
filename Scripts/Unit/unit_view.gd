@@ -9,6 +9,16 @@ const BODY := Vector2(0, -4)
 const RING_Y := 15.0
 const BAR := Rect2(-20, 26, 40, 2)
 ## 아래 치수는 64픽셀 칸 기준이고, 실제 칸 크기에 맞춰 줄여 그린다
+## 도트 그림: 한 점의 크기와 발이 닿는 높이
+const ART_SCALE := 1.3
+const FEET_Y := 20.0
+## 그림이 왼쪽을 볼 때 무기를 쥔 손 (발끝 가운데 기준, 그림의 점 단위)
+const HAND := Vector2(-7, -8)
+## 무기 휘두르기(초): 뒤로 젖히고, 휘두르고, 멈췄다가 돌아온다
+const SWING_BACK := 0.07
+const SWING_HIT := 0.15
+const SWING_HOLD := 0.23
+const SWING_END := 0.4
 const VIEW_SCALE := TrackLayout.CELL / 64.0
 
 var piece: UnitPiece
@@ -22,6 +32,9 @@ var _lunge := 0.0
 var _power := 1.0
 var _lunge_dir := Vector2.ZERO
 var _time := randf() * TAU
+var _swing := SWING_END
+## 그림은 왼쪽을 본다. 오른쪽 적을 치면 뒤집는다
+var _facing := 1.0
 
 
 func setup(unit_piece: UnitPiece) -> void:
@@ -33,11 +46,15 @@ func play_attack(toward: Vector2, power: float) -> void:
 	_lunge = 1.0
 	_power = power
 	_lunge_dir = (toward - position).normalized()
+	_swing = 0.0
+	if absf(_lunge_dir.x) > 0.1:
+		_facing = -signf(_lunge_dir.x)
 
 
 func _process(delta: float) -> void:
 	_time += delta
 	_lunge = move_toward(_lunge, 0.0, delta * 6.0)
+	_swing = minf(_swing + delta, SWING_END)
 	queue_redraw()
 
 
@@ -55,7 +72,10 @@ func _draw() -> void:
 		for side: float in [-1.0, 1.0]:
 			var y := 16.0 - fposmod(_time * 40.0 + side * 9.0, 34.0)
 			draw_line(Vector2(side * 26, y), Vector2(side * 26, y - 7), Color("#7affd0"), 2.0)
-	UnitShape.draw(self, piece.row, BODY + _lunge_dir * hop * 4.0 * _power, RADIUS * (1.0 + hop * 0.1 * _power), piece.star, 12)
+	if piece.row.texture != null:
+		_draw_art()
+	else:
+		UnitShape.draw(self, piece.row, BODY + _lunge_dir * hop * 4.0 * _power, RADIUS * (1.0 + hop * 0.1 * _power), piece.star, 12)
 	var ratio := piece.energy / piece.row.max_energy
 	draw_rect(BAR.grow(1), UnitShape.INK)
 	draw_rect(Rect2(BAR.position, Vector2(BAR.size.x * ratio, BAR.size.y)), Color("#5ab4ff") if ratio < 1.0 else Color.WHITE)
@@ -67,6 +87,40 @@ func _draw() -> void:
 	_draw_charge()
 	for i in piece.orbs:  # 청룡의 여의주
 		draw_circle(Vector2(-13.5 + i * 9, 14), 3.0, Color("#aef4ff"))
+
+
+## 도트 그림: 한 장짜리 그림을 기울이고 늘여 움직인다. 무기는 손을 축으로 돈다.
+func _draw_art() -> void:
+	var row := piece.row
+	var back := smoothstep(0.0, SWING_BACK, _swing) * (1.0 - smoothstep(SWING_BACK, SWING_HIT, _swing))
+	var hit := smoothstep(SWING_BACK, SWING_HIT, _swing) * (1.0 - smoothstep(SWING_HOLD, SWING_END, _swing))
+	var breath := sin(_time * 2.5) * 0.015
+	var feet := Vector2(0, FEET_Y) + _lunge_dir * (hit * 9.0 - back * 4.0) * _power
+	var lean := _facing * (back * 0.14 - hit * 0.2) * _power
+	var size := Vector2(_facing * (1.0 + hit * 0.05 - breath), 1.0 - hit * 0.06 + back * 0.04 + breath) * ART_SCALE
+	draw_set_transform(feet, lean, size)
+	draw_texture(row.texture, -Vector2(row.art_rect.get_center().x, row.art_rect.end.y))
+	if row.weapon != null:
+		var hand := feet + (HAND * size).rotated(lean) + _lunge_dir * hit * 5.0
+		# 쉴 때는 앞쪽 아래로 늘어뜨린다. 휘두를 때는 적이 있는 쪽을 위에서 아래로 가른다
+		var rest := PI / 2.0 + _facing * 0.75
+		var angle := rest
+		if _swing < SWING_END:
+			var aim := _lunge_dir.angle()
+			var from := aim + _facing * 2.0
+			var to := aim - _facing * 0.75
+			if _swing < SWING_BACK:
+				angle = lerp_angle(rest, from, smoothstep(0.0, SWING_BACK, _swing))
+			elif _swing < SWING_HOLD:
+				angle = lerpf(from, to, ease(clampf((_swing - SWING_BACK) / (SWING_HIT - SWING_BACK), 0.0, 1.0), 0.5))
+			else:
+				angle = lerp_angle(to, rest, smoothstep(SWING_HOLD, SWING_END, _swing))
+		draw_set_transform(hand, angle, Vector2.ONE * ART_SCALE * (1.0 + hit * 0.25 * _power))
+		draw_texture(row.weapon, Vector2(-3, -row.weapon.get_height() / 2.0))
+	draw_set_transform(Vector2.ZERO)
+	UnitShape.draw_badge(self, row, Vector2(22 * _facing, 17), 5.0)  # 무기 반대쪽
+	for i in piece.star:
+		UnitShape.draw_star(self, Vector2((i - (piece.star - 1) / 2.0) * 9.0, -30.0), 4.5)
 
 
 ## 머금은 기운: 왼쪽 위의 해나 달. 머금는 동안에는 고리가 차오르고, 다 머금으면 통통 뛴다.

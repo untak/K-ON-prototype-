@@ -37,7 +37,8 @@ GODOT=godot tools/web/build.sh
 | | |
 |---|---|
 | `Resources/Tables/*.csv` | 기물·스킬·적·전투·구간·상점 확률·시너지·보물·이벤트 수치. **밸런스는 여기만 고친다**. 적 체력·기물 공격력·엽전은 기준값 SH·SA·SC(`Config.csv`)의 배수로 적고, 의도를 `Intent`로 끝나는 열에 남긴다 |
-| `Resources/Enemy` | 적 그림 (기물은 도형을 코드로 그린다) |
+| `Resources/Enemy` | 적 그림 |
+| `Resources/Unit` | 기물 그림. `<Id>.png`(64×64, 왼쪽을 본 모습)를 넣으면 도형 대신 쓰고, `<Id>_weapon.png`(왼쪽 끝이 손잡이)가 있으면 손에 쥔다. 휘두르는 이펙트는 `Unit.csv`의 `AttackFx` |
 | `Resources/Sounds`, `Scripts/Audio` | 배경 음악·효과음과 볼륨 설정 |
 | `Resources/VFX/PixelFX` | PixelFX가 만든 시트. 직접 고치지 않는다 |
 | `Scripts/Run` | 한 판의 규칙(상점·합성·시너지·음양)과 게임 흐름, 시험 기록 |

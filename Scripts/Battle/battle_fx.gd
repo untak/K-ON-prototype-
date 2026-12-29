@@ -16,12 +16,28 @@ var _shots: Array[Dictionary] = []
 
 
 func attack(cell: int, piece: UnitPiece, targets: Array[EnemyUnit]) -> void:
-	var from := TrackLayout.cells[cell]
-	for i in targets.size():
-		_shots.append({from = from, to = targets[i].position + Vector2(0, -4) + Vector2(randf_range(-5, 5), randf_range(-5, 5)), color = UnitShape.COLORS[piece.row.element], time = 0.0, bend = randf_range(-9.0, 9.0)})
+	if piece.row.attack_fx != &"":
+		_swing(cell, piece, targets, 0.8, 0.5)
+	else:
+		_shoot(TrackLayout.cells[cell], piece, targets)
 	_lunge(cell, targets[0].position, 0.6)
 	GameSfx.hit()
+
+
+func _shoot(from: Vector2, piece: UnitPiece, targets: Array[EnemyUnit]) -> void:
+	for i in targets.size():
+		_shots.append({from = from, to = targets[i].position + Vector2(0, -4) + Vector2(randf_range(-5, 5), randf_range(-5, 5)), color = UnitShape.COLORS[piece.row.element], time = 0.0, bend = randf_range(-9.0, 9.0)})
 	queue_redraw()
+
+
+## 무기 휘두르기: 기물 앞에 궤적을 그리고, 무기가 닿는 순간 맞은 적마다 터뜨린다.
+func _swing(cell: int, piece: UnitPiece, targets: Array[EnemyUnit], size: float, hit_size: float) -> void:
+	var from := TrackLayout.cells[cell]
+	var way := targets[0].position - from
+	var at := from + way.normalized() * clampf(way.length() - 34.0, 4.0, 24.0)
+	_spawn_later(UnitView.SWING_BACK, piece.row.attack_fx, at, size, way.angle(), way.x < 0.0)
+	for i in mini(targets.size(), 5):
+		_spawn_later((UnitView.SWING_BACK + UnitView.SWING_HIT) / 2.0 + i * 0.04, piece.row.fx, targets[i].position, hit_size)
 
 
 func skill(cell: int, piece: UnitPiece, targets: Array[EnemyUnit]) -> void:
@@ -30,8 +46,11 @@ func skill(cell: int, piece: UnitPiece, targets: Array[EnemyUnit]) -> void:
 	var size := row.fx_scale * (1.0 + 0.12 * (piece.star - 1))
 	if targets.is_empty():
 		PixelFxSprite.spawn(self, row.fx, from, size)
-	for i in mini(targets.size(), 5):
-		PixelFxSprite.spawn(self, row.fx, targets[i].position, size)
+	if row.attack_fx != &"" and not targets.is_empty():
+		_swing(cell, piece, targets, 1.15 * size / row.fx_scale, size)
+	else:
+		for i in mini(targets.size(), 5):
+			PixelFxSprite.spawn(self, row.fx, targets[i].position, size)
 	if piece.get_params().has(&"NearEnergy"):
 		PixelFxSprite.spawn(self, &"ring_water", from)
 	if row.grade >= 4:
@@ -106,8 +125,8 @@ func story(id: StringName) -> void:
 		_spawn_later(i * 0.07, info.fx, TrackLayout.sample(TrackLayout.length * (1.0 - (i + 0.5) / 7.0)), info.fx_scale)
 
 
-func _spawn_later(delay: float, fx_name: StringName, at: Vector2, size: float) -> void:
-	get_tree().create_timer(delay, false).timeout.connect(func() -> void: PixelFxSprite.spawn(self, fx_name, at, size))
+func _spawn_later(delay: float, fx_name: StringName, at: Vector2, size: float, angle: float = 0.0, mirrored: bool = false) -> void:
+	get_tree().create_timer(delay, false).timeout.connect(func() -> void: PixelFxSprite.spawn(self, fx_name, at, size, angle, mirrored))
 
 
 func wave_started(_wave: int) -> void:

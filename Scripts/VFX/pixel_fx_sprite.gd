@@ -25,13 +25,16 @@ var _glow := Sprite2D.new()
 var _strength := GLOW_STRENGTH
 
 
-static func spawn(parent: Node, fx_name: StringName, at: Vector2, size: float = 1.0) -> void:
+static func spawn(parent: Node, fx_name: StringName, at: Vector2, size: float = 1.0, angle: float = 0.0, mirrored: bool = false) -> void:
 	if _active >= MAX_ACTIVE:
 		return
 	var fx := Pools.acquire(&"pixel_fx", PixelFxSprite.new, parent) as PixelFxSprite
 	_active += 1
 	fx.position = at
 	fx.setup(fx_name, size)
+	fx.rotation = angle
+	if mirrored:
+		fx.scale.y *= -1.0
 
 
 func _init() -> void:

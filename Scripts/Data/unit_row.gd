@@ -22,6 +22,14 @@ var fx_scale: float
 var desc: String
 var passive_desc: String
 var star3_desc: String
+## 기본 공격과 스킬에서 무기를 휘두르는 이펙트. 비어 있으면 획이 날아간다
+var attack_fx: StringName
+## 도트 그림(Resources/Unit/<Id>.png). 없으면 도형으로 그린다
+var texture: Texture2D
+## 그림에서 실제로 칠해진 부분
+var art_rect: Rect2
+## 손에 쥔 무기(<Id>_weapon.png). 왼쪽 끝이 손잡이다
+var weapon: Texture2D
 
 var _params: Dictionary[StringName, float]
 var _params_star3: Dictionary[StringName, float]
@@ -46,10 +54,22 @@ static func from_csv(r: Dictionary) -> UnitRow:
 	u.desc = DataTables.fill_coins(r.Desc)
 	u.passive_desc = DataTables.fill_coins(r.Passive)
 	u.star3_desc = DataTables.fill_coins(r.Star3Desc)
+	u.attack_fx = r.AttackFx
+	u._load_art()
 	_parse(r.Params, u._params)
 	u._params_star3 = u._params.duplicate()
 	_parse(r.Star3, u._params_star3)
 	return u
+
+
+func _load_art() -> void:
+	var path := "res://Resources/Unit/%s.png" % id
+	if ResourceLoader.exists(path):
+		texture = load(path)
+		art_rect = Rect2(texture.get_image().get_used_rect())
+	path = "res://Resources/Unit/%s_weapon.png" % id
+	if ResourceLoader.exists(path):
+		weapon = load(path)
 
 
 static func _parse(text: String, into: Dictionary[StringName, float]) -> void:

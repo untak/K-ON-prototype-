@@ -1,7 +1,8 @@
 class_name UnitShape
 extends RefCounted
 
-## 기물 도형 그리기 (정적 함수만). 색 = 오행, 모양 = 직업, 테두리 = 등급. 보드·상점·시너지 창이 같이 쓴다.
+## 기물 그리기 (정적 함수만). 도트 그림이 있으면 그림과 작은 표식, 없으면 도형. 색 = 오행, 모양 = 직업, 테두리 = 등급.
+## 보드·상점·시너지 창이 같이 쓴다.
 
 const COLORS: Dictionary[StringName, Color] = {&"목": Color("#45a05a"), &"화": Color("#dc4a38"), &"토": Color("#e6bc3c"), &"금": Color("#eceef4"), &"수": Color("#3f82dc")}
 const INK := Color("#14101e")
@@ -33,6 +34,13 @@ static func get_points(job: StringName) -> PackedVector2Array:
 
 
 static func draw(ci: CanvasItem, row: UnitRow, center: Vector2, radius: float, star: int, font_size: int = 10) -> void:
+	if row.texture != null:
+		var size := row.art_rect.size * (radius * 2.5 / row.art_rect.size.y)
+		ci.draw_texture_rect_region(row.texture, Rect2(center - size / 2.0, size), row.art_rect)
+		if radius >= 14.0:
+			draw_badge(ci, row, center + Vector2(-radius * 1.05, radius * 0.85), 5.0)
+		_draw_stars(ci, center, radius, star)
+		return
 	var points := PackedVector2Array()
 	for p in get_points(row.job):
 		points.append(center + p * radius)
@@ -46,6 +54,20 @@ static func draw(ci: CanvasItem, row: UnitRow, center: Vector2, radius: float, s
 	var dark := row.element == &"금" or row.element == &"토"
 	ci.draw_string_outline(font, at, row.short_name, HORIZONTAL_ALIGNMENT_CENTER, radius * 3.0, font_size, 3, Color(color.lightened(0.5) if dark else INK, 0.9))
 	ci.draw_string(font, at, row.short_name, HORIZONTAL_ALIGNMENT_CENTER, radius * 3.0, font_size, INK if dark else Color.WHITE)
+	_draw_stars(ci, center, radius, star)
+
+
+## 그림만으로는 알 수 없는 오행(색)과 직업(모양)을 작은 도형으로 알려 준다
+static func draw_badge(ci: CanvasItem, row: UnitRow, center: Vector2, radius: float) -> void:
+	var points := PackedVector2Array()
+	for p in get_points(row.job):
+		points.append(center + p * radius)
+	ci.draw_colored_polygon(points, COLORS[row.element])
+	points.append(points[0])
+	ci.draw_polyline(points, INK, 2.0)
+
+
+static func _draw_stars(ci: CanvasItem, center: Vector2, radius: float, star: int) -> void:
 	for i in star:
 		draw_star(ci, center + Vector2((i - (star - 1) / 2.0) * 9.0, -radius - 4.0), 4.5)
 
