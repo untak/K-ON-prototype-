@@ -53,8 +53,8 @@ var has_setback := false
 ## 지난 전투 뒤에 받은 위로 엽전
 var setback_coins := 0
 var _hp_at_start := 0
-## 목 시너지가 세는 지난 전투 수
-var past_battles: int = 0
+## 토 기물이 떠난 자리에 잠깐 남은 버프: {cell, kinds, piece, left}
+var earth_echoes: Array[Dictionary] = []
 ## 주력 태그 (최대 3개). 3단계와 5단계는 여기 있는 태그만 켜진다.
 var chosen: Array[StringName] = []
 ## 많이 모인 태그부터 저절로 주력으로 삼는다. 직접 고르면 꺼진다.
@@ -95,7 +95,6 @@ func _init(run_mode: StringName, seed_value: int = 0) -> void:
 	if mode == &"TRIAL":
 		coins = DataTables.config_coins(&"TrialCoinsSC")
 		level = DataTables.config_int(&"TrialLevel")
-		past_battles = DataTables.config_int(&"TrialPastBattles")
 		_place_trial_units()
 	_fill_shop()
 	_refresh_tags()
@@ -205,7 +204,6 @@ func end_battle() -> void:
 	setback_coins = get_setback_coins()
 	coins += setback_coins
 	gaze.clear()
-	past_battles += 1
 	_gain_exp(DataTables.config_int(&"ExpPerBattle") + int(get_treasure_value(&"hunmin")))
 	_fill_shop()
 	_update()
@@ -736,6 +734,7 @@ func get_stats(cell: int) -> UnitStats:
 	if TrackLayout.is_bench(cell):
 		return s
 	_apply_tile(s, cell, piece)
+	_apply_earth(s, cell, piece)
 	for tag in tiers:
 		if tiers[tag] > 0 and (row.has_tag(tag) or is_for_all(tiers[tag])):
 			s.effects[tag] = get_tier_info(tag)
@@ -746,8 +745,6 @@ func get_stats(cell: int) -> UnitStats:
 			s.aps_pct += get_tier_info(&"무당").a
 	if s.effects.has(&"도사"):
 		s.atk_pct += s.effects[&"도사"].a if row.job == &"도사" else s.effects[&"도사"].b
-	if s.effects.has(&"목"):
-		s.atk_pct += s.effects[&"목"].b * past_battles
 	if s.effects.has(&"도깨비"):
 		s.atk_pct += s.effects[&"도깨비"].c
 	if s.effects.has(&"신궁") and row.job == &"신궁":
@@ -765,6 +762,45 @@ func get_stats(cell: int) -> UnitStats:
 	if treasures.has(&"flute") and has_top_tier():
 		s.atk_pct += DataTables.treasures[&"flute"].value
 	return s
+
+
+## 토 기물이 그 칸에서 주는 버프의 종류: 양 칸 &"양" / 음 칸 &"음" / 그 밖 &"평"
+func get_earth_kinds(cell: int) -> Array[StringName]:
+	var s := UnitStats.new()
+	_apply_tile(s, cell, units[cell])
+	var kinds: Array[StringName] = []
+	if s.is_yang:
+		kinds.append(&"양")
+	if s.is_yin:
+		kinds.append(&"음")
+	if kinds.is_empty():
+		kinds.append(&"평")
+	return kinds
+
+
+## 인접한(5단계는 모든) 토 기물과 그들이 떠난 자리의 버프를 받는다. 같은 종류는 한 번만.
+func _apply_earth(s: UnitStats, cell: int, piece: UnitPiece) -> void:
+	if tiers[&"토"] == 0:
+		return
+	var all := is_for_all(tiers[&"토"])
+	var near := TrackLayout.get_neighbors(cell)
+	var kinds: Array[StringName] = []
+	for c: int in units:
+		if not TrackLayout.is_bench(c) and units[c].row.has_tag(&"토") and (all or near.has(c)):
+			kinds.append_array(get_earth_kinds(c))
+	for echo in earth_echoes:
+		if echo.piece != piece and (all or near.has(echo.cell)):
+			kinds.append_array(echo.kinds)
+	var info := get_tier_info(&"토")
+	if kinds.has(&"양"):
+		s.earth_atk = info.a
+	if kinds.has(&"평"):
+		s.earth_aps = info.b
+	if kinds.has(&"음"):
+		s.earth_energy = info.c
+	s.atk_pct += s.earth_atk
+	s.aps_pct += s.earth_aps
+	s.energy_mult += s.earth_energy / 100.0
 
 
 func _apply_tile(s: UnitStats, cell: int, piece: UnitPiece) -> void:

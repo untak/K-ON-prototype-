@@ -19,7 +19,7 @@ func _ready() -> void:
 		RunState.auto_merge = false  # 아래 규칙 테스트는 직접 합성을 기준으로 쓴다
 	RunState.limit_field = not OS.has_environment("NOLIMIT")
 	if args.is_empty():
-		for test: Callable in [_test_track, _test_tables, _test_shop, _test_merge, _test_auto_merge, _test_synergy, _test_main_tags, _test_tiles, _test_enemy, _test_waves, _test_leak, _test_skills, _test_passives, _test_treasures, _test_events, _test_trial, _test_log, _test_field_limit, _test_damage_meter, _test_stories, _test_harmony, _test_interest, _test_setback, _test_acts, _test_new_treasures, _test_move_treasures, _test_harmony_treasures]:
+		for test: Callable in [_test_track, _test_tables, _test_shop, _test_merge, _test_auto_merge, _test_synergy, _test_main_tags, _test_tiles, _test_enemy, _test_waves, _test_leak, _test_skills, _test_passives, _test_treasures, _test_events, _test_trial, _test_log, _test_field_limit, _test_damage_meter, _test_stories, _test_harmony, _test_interest, _test_setback, _test_acts, _test_new_treasures, _test_move_treasures, _test_harmony_treasures, _test_wood_and_metal]:
 			test.call()
 		print("규칙 테스트: %s" % ("전부 통과" if _failed == 0 else "%d개 실패" % _failed))
 	else:
@@ -187,8 +187,14 @@ func _test_synergy() -> void:
 	_check(s.counts[&"화"] == 3 and s.tiers[&"화"] == 2, "배치하면 3단계")
 	s = _new_state({0: [&"pungmul", 3], 1: [&"pojol", 1], 14: [&"hwarang", 1]})
 	_check(s.get_stats(1).atk_pct == 3.0 and s.get_stats(14).atk_pct == 0.0 and s.get_stats(0).aps_pct == 0.0, "무당 1단계는 인접 8칸")
-	s.past_battles = 4
-	_check(s.get_stats(0).atk_pct == 4.0, "목 1단계: 지난 전투마다 +1%")
+	s = _new_state({0: [&"jinmyosu", 1], 1: [&"hwarang", 1], 14: [&"geotaji", 1]})
+	s.yang.clear()
+	s.yin.clear()
+	_check(s.get_stats(1).aps_pct == 8.0 and s.get_stats(14).aps_pct == 0.0 and s.get_stats(0).aps_pct == 0.0, "토 1단계: 보통 칸이면 인접 아군 공속")
+	s.yang.append(0)
+	_check(s.get_stats(1).earth_atk == 8.0 and s.get_stats(1).earth_aps == 0.0, "토: 양 칸이면 공격력")
+	s.earth_echoes.append({cell = 0, kinds = [&"평"] as Array[StringName], piece = s.units[0], left = 1.0})
+	_check(s.get_stats(1).earth_atk == 8.0 and s.get_stats(1).earth_aps == 8.0, "토: 떠난 자리의 버프가 겹친다")
 	s = _new_state({0: [&"mulgwisin", 1], 1: [&"seolmundae", 1], 2: [&"gumiho", 1], 3: [&"jeonwoochi", 1], 14: [&"pojol", 1], 4: [&"cheongryong", 1]})
 	_check(s.tiers[&"도사"] == 3 and s.get_stats(0).atk_pct == 140.0 and s.get_stats(14).atk_pct == 25.0, "도사 5단계: 도사 +140%%, 다른 아군 +25%% (%s)" % s.get_stats(14).atk_pct)
 	s = _new_state({0: [&"hwarang", 1], 1: [&"jumong", 1], 2: [&"geotaji", 1], 3: [&"pojol", 1]})
@@ -537,6 +543,26 @@ func _test_move_treasures() -> void:
 		seen[b._throw_yut() - 1] += 1
 	for i in 5:
 		_check(absf(seen[i] / 1000.0 - [4, 6, 4, 1, 1][i]) < 0.4, "윷 확률 %s" % [seen])
+	b.free()
+
+
+func _test_wood_and_metal() -> void:
+	var b := _new_battle(_new_state({0: [&"jumong", 1]}))
+	var e := _add_enemy(b, 100.0, 100000.0)
+	_check(b.use_skill(0, b.state.units[0]) and b.state.units[0].growth == 2.0, "목 1단계: 스킬을 쓰면 자란다")
+	_check(e.hold == &"ROOT", "목: 스킬에 맞은 적은 속박")
+	for i in 20:
+		b.use_skill(0, b.state.units[0])
+	_check(b.state.units[0].growth == 16.0, "목: 8번까지")
+	b.clear()
+	b.free()
+	b = _new_battle(_new_state({0: [&"hwarang", 1]}))
+	b.stats[0].effects[&"금"] = {chance = 100.0, a = 2.0, b = 100.0, c = 0.0}
+	var front := _add_enemy(b, 101.0, 1.0)
+	var back := _add_enemy(b, 100.0, 1000.0)
+	b.hit(0, b.state.units[0], front, 1.0, false)
+	_check(front.is_dead and back.hp < 1000.0, "금 5단계: 치명타로 처치하면 남은 피해가 옆 적에게")
+	b.clear()
 	b.free()
 
 

@@ -20,7 +20,10 @@ static func cast(battle: BattleManager, cell: int, piece: UnitPiece, boost: floa
 	var p := piece.get_params()
 	var s := battle.stats[cell]
 	if p.has(&"BellEnergy"):
-		return _cast_tools(battle, cell, piece, p, boost, anywhere)
+		var used := _cast_tools(battle, cell, piece, p, boost, anywhere)
+		if used:
+			_grow(s, piece)
+		return used
 	var targets: Array[EnemyUnit] = []
 	if p.has(&"Count"):
 		targets = _pick(battle, cell, piece, p, _get_reach(battle, cell, anywhere))
@@ -42,7 +45,14 @@ static func cast(battle: BattleManager, cell: int, piece: UnitPiece, boost: floa
 	if p.has(&"FloorSec"):
 		battle.add_zone({pos = targets[0].position, radius = p[&"FloorRadius"] * TrackLayout.CELL, left = p[&"FloorSec"], mult = p[&"FloorMult"] * power, piece = piece, tick = 0.0, fx = &"fire_floor"})
 	_support(battle, cell, piece, p, power)
+	_grow(s, piece)
 	return true
+
+
+## 목: 스킬을 쓸 때마다 이번 전투 동안 자란다.
+static func _grow(s: UnitStats, piece: UnitPiece) -> void:
+	if s.effects.has(&"목"):
+		piece.growth = minf(piece.growth + s.effects[&"목"].b, s.effects[&"목"].b * s.effects[&"목"].c)
 
 
 ## 젯부기 삼형제: 요령(기운) -> 신칼(피해) -> 산판(공격력)을 차례로 쓴다. 3성은 한꺼번에.

@@ -29,6 +29,11 @@ var treasure_cooldown: float
 ## 젯부기 삼형제가 다음에 쓸 무구
 var tool_next: int
 var stun_next: float
+## 목: 이번 전투에서 스킬로 자란 공격력(%)
+var growth: float
+## 토: 마지막으로 선 칸과 그때의 버프 종류 (떠난 자리에 남기는 데 쓴다)
+var earth_cell: int = -1
+var earth_kinds: Array[StringName] = []
 var merges_seen: int
 var aura_burn_pct: float
 var aura_burn_left: float
@@ -67,6 +72,8 @@ func reset_battle() -> void:
 	treasure_cooldown = 0.0
 	tool_next = 0
 	stun_next = 0.0
+	growth = 0.0
+	earth_cell = -1
 	merges_seen = 0
 	aura_burn_pct = 0.0
 	aura_burn_left = 0.0
@@ -113,7 +120,7 @@ func get_haste() -> float:
 
 ## 전투 중에 얻은 공격력(%) 합계
 func get_atk_bonus() -> float:
-	return atk_bonus + _sum(atk_buffs)
+	return atk_bonus + growth + _sum(atk_buffs)
 
 
 static func _sum(buffs: Dictionary[StringName, Dictionary]) -> float:

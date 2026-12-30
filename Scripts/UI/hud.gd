@@ -225,7 +225,7 @@ func _build_detail() -> void:
 	side.add_child(_detail_sell)
 	row.add_child(side)
 	_detail.add_child(row)
-	UiStyle.place(_detail, Rect2(6, 543, 348, 171), self)
+	UiStyle.place(_detail, Rect2(6, 515, 348, 199), self)
 	_detail.hide()
 
 #endregion
@@ -395,6 +395,17 @@ func _describe_tile_effects(piece: UnitPiece, s: UnitStats) -> String:
 		if p.get(&"YinTargets", 0.0) > 1.0:
 			parts.append("동시 공격 %d명" % int(p[&"YinTargets"]))
 		text += "\n[color=#9aa8ff]음 칸[/color] " + " · ".join(parts)
+	var earth: Array[String] = []
+	if s.earth_atk > 0.0:
+		earth.append("공격력 +%d%%" % int(s.earth_atk))
+	if s.earth_aps > 0.0:
+		earth.append("공격 속도 +%d%%" % int(s.earth_aps))
+	if s.earth_energy > 0.0:
+		earth.append("기운 회복 +%d%%" % int(s.earth_energy))
+	if not earth.is_empty():
+		text += "\n[color=#e6bc3c]땅의 버프[/color] " + " · ".join(earth)
+	if piece.growth > 0.0:
+		text += "\n[color=#45a05a]성장[/color] 이번 전투 공격력 +%d%%" % int(piece.growth)
 	if piece.charge != &"":
 		text += "\n%s 기운을 머금었다. %s 칸으로 옮기면 조화" % [piece.charge, Harmony.get_opposite(piece.charge)]
 	return text

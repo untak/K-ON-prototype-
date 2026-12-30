@@ -45,6 +45,7 @@ EnergyPerSecCaster,2,도사·무당의 초당 기운
 EnergyLock,1,스킬 뒤 기운이 차지 않는 시간(초)
 WeakenPct,25,약화: 받는 피해 증가(%)
 WeakenSeconds,4,약화 시간(초)
+EarthEchoSeconds,4,토 기물이 떠난 자리에 버프가 남는 시간(초)
 HoldImmune,5,기절·속박·빙결에 다시 안 걸리는 시간(초)
 KnockImmune,2,한 적이 다시 밀리기까지(초)
 BossSlowPct,50,보스가 받는 느려짐(원래의 %)
@@ -63,7 +64,6 @@ GazeSeconds,6,눈빛으로 음 칸이 되는 시간(초)
 GazeCells,2,눈빛에 걸리는 칸 수
 TrialLevel,6,후반 체험 시작 레벨
 TrialCoinsSC,30,후반 체험 시작 엽전(SC의 배수)
-TrialPastBattles,10,후반 체험의 지난 전투 수(목 시너지)
 ChargeSeconds,4,음·양 칸에 이만큼(초) 서 있으면 그 기운을 머금는다. 짧을수록 손이 바빠진다. 한 전투에 서너 번 신중히 옮기는 것이 목표다
 HarmonyPower,1,조화로 쓰는 스킬의 위력(배). 사거리도 보지 않는다. 공짜로 한 번 더 쓰는 것만으로 이득이라 배수를 더 주지 않는다
 HarmonyAtk,4,조화가 터질 때마다 그 전투 동안 아군 전체 공격력(%). 옮길수록 전투가 달아오른다. 적당히만 옮겨도 가만히 있는 것보다 확실히 낫게 한다

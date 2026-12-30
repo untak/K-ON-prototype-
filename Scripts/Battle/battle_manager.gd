@@ -102,6 +102,10 @@ func start() -> void:
 	harmony.reset()
 	move_effects.clear()
 	used_stories.clear()
+	state.earth_echoes.clear()
+	for piece: UnitPiece in state.units.values():
+		piece.earth_cell = -1
+		piece.growth = 0.0
 	_refresh_stats()
 	_start_wave()
 
@@ -215,6 +219,7 @@ func step(delta: float) -> void:
 			if fx != null:
 				fx.burn(enemy, burned)
 	_step_zones(delta)
+	_step_echoes(delta)
 	_step_units(delta)
 	harmony.step(delta)
 	_step_stories()
@@ -238,6 +243,7 @@ func get_boss() -> EnemyUnit:
 
 
 func _finish() -> void:
+	state.earth_echoes.clear()
 	is_running = false
 	var result := {total = total, kills = kills, leaked = leaked, lost = lost, calls = calls, boss_leaked = _boss_leaked, boss_hp = _boss_hp, time = elapsed, wave = wave, meter = meter,
 		harmonies = harmony.count, taegeuks = harmony.taegeuks, stories = used_stories.duplicate(), move_effects = move_effects.duplicate()}
@@ -337,12 +343,39 @@ func _step_stories() -> void:
 #region 기물
 
 func _refresh_stats() -> void:
+	if is_running:
+		_track_earth()
 	stats.clear()
 	for cell in state.units:
 		if not TrackLayout.is_bench(cell):  # 대기석은 싸우지 않는다
 			stats[cell] = state.get_stats(cell)
 			if is_running:
 				meter.join(state.units[cell].row, state.units[cell].star)
+
+
+## 토 기물이 자리를 뜨면 그 자리에 직전 버프를 잠깐 남긴다.
+func _track_earth() -> void:
+	for cell: int in state.units:
+		var piece := state.units[cell]
+		if not piece.row.has_tag(&"토"):
+			continue
+		var at := -1 if TrackLayout.is_bench(cell) else cell
+		if piece.earth_cell >= 0 and piece.earth_cell != at:
+			state.earth_echoes.append({cell = piece.earth_cell, kinds = piece.earth_kinds, piece = piece, left = DataTables.config(&"EarthEchoSeconds")})
+		piece.earth_cell = at
+		if at >= 0:
+			piece.earth_kinds = state.get_earth_kinds(at)
+
+
+func _step_echoes(delta: float) -> void:
+	var expired := false
+	for i in range(state.earth_echoes.size() - 1, -1, -1):
+		state.earth_echoes[i].left -= delta
+		if state.earth_echoes[i].left <= 0.0:
+			state.earth_echoes.remove_at(i)
+			expired = true
+	if expired:
+		_refresh_stats()
 
 
 func _step_units(delta: float) -> void:
@@ -462,19 +495,20 @@ func hit(cell: int, piece: UnitPiece, enemy: EnemyUnit, mult: float, is_skill: b
 		damage *= s.effects[&"금"].a
 	if enemy.is_weakened():
 		damage *= 1.0 + DataTables.config(&"WeakenPct") / 100.0
-	if enemy.hold == &"STUN" and s.effects.has(&"토"):
-		damage *= 1.0 + s.effects[&"토"].b / 100.0
 	if enemy.is_boss and s.effects.has(&"저승"):
 		damage *= 1.0 + s.effects[&"저승"].b / 100.0 * (1.0 - enemy.hp / enemy.max_hp)
 	if enemy.row.is_fox:
 		damage *= p.get(&"FoxMult", 1.0)
 	damage *= 1.0 + piece.merges_seen * p.get(&"MergeDamage", 0.0) / 100.0
+	var hp_before := enemy.hp
 	meter.add(piece.row.id, DamageMeter.Kind.SKILL if is_skill else DamageMeter.Kind.BASIC, enemy.take_damage(damage))
 	if fx != null:
 		fx.damage(enemy, damage, piece, is_skill, is_crit)
 	if enemy.is_dead:
+		if is_crit and s.effects[&"금"].b > 0.0 and damage > hp_before:
+			_spill(piece, enemy, (damage - hp_before) * s.effects[&"금"].b / 100.0)
 		return
-	_apply_tags(s, piece, enemy)
+	_apply_tags(s, piece, enemy, is_skill)
 	var execute: float = p.get(&"ExecPlus", 0.0) + (s.effects[&"저승"].a if s.effects.has(&"저승") else 0.0)
 	if not enemy.is_boss and enemy.hp / enemy.max_hp * 100.0 <= execute:
 		meter.add(piece.row.id, DamageMeter.Kind.EFFECT, enemy.take_damage(enemy.hp))
@@ -485,17 +519,25 @@ func hit(cell: int, piece: UnitPiece, enemy: EnemyUnit, mult: float, is_skill: b
 			piece.atk_bonus += p[&"ExecAtk"]
 
 
-func _apply_tags(s: UnitStats, piece: UnitPiece, enemy: EnemyUnit) -> void:
+## 금 5단계: 넘친 피해를 가장 가까운 적에게 넘긴다.
+func _spill(piece: UnitPiece, from: EnemyUnit, amount: float) -> void:
+	var best: EnemyUnit = null
+	for enemy in get_targets(from.position, 1.5 * TrackLayout.CELL, 999):
+		if enemy != from and (best == null or enemy.position.distance_squared_to(from.position) < best.position.distance_squared_to(from.position)):
+			best = enemy
+	if best != null:
+		meter.add(piece.row.id, DamageMeter.Kind.EFFECT, best.take_damage(amount))
+
+
+func _apply_tags(s: UnitStats, piece: UnitPiece, enemy: EnemyUnit, is_skill: bool) -> void:
 	if s.effects.has(&"화"):
 		enemy.apply_burn(s.effects[&"화"].a, s.effects[&"화"].b, piece.row.id)
 	if piece.aura_burn_left > 0.0:
 		enemy.apply_burn(piece.aura_burn_pct, 3.0, piece.aura_burn_by)
 	if s.effects.has(&"수"):
 		enemy.apply_slow(s.effects[&"수"].a, s.effects[&"수"].c)
-	if s.effects.has(&"목") and _roll(s.effects[&"목"].chance):
+	if is_skill and s.effects.has(&"목"):
 		enemy.apply_hold(&"ROOT", s.effects[&"목"].a)
-	if s.effects.has(&"토") and _roll(s.effects[&"토"].chance):
-		enemy.apply_hold(&"STUN", s.effects[&"토"].a)
 	if s.effects.has(&"장수") and _roll(s.effects[&"장수"].chance):
 		enemy.knock_back(s.effects[&"장수"].a)
 
