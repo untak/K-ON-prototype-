@@ -161,7 +161,7 @@ func _build_bottom() -> void:
 	UiStyle.place(UiStyle.button("설화\n책", UiStyle.PANEL.lightened(0.08), 11, _toggle_stories), Rect2(2, 440, 38, 44), _bottom)
 	story_bar.story_pressed.connect(_press_story)
 	UiStyle.place(story_bar, Rect2(2, 106, 38, 330), _bottom)
-	UiStyle.place(gauge, Rect2(318, 374, 42, 62), _bottom)
+	UiStyle.place(gauge, Rect2(318, 364, 42, 74), _bottom)
 	_treasure_button = UiStyle.button("", UiStyle.PANEL.lightened(0.08), 11, toggle_treasures)
 	UiStyle.place(_treasure_button, Rect2(320, 106, 38, 44), _bottom)
 	UiStyle.place(UiStyle.button("피해\n통계", UiStyle.PANEL.lightened(0.08), 11, toggle_damage), DAMAGE_BUTTON, _bottom)
@@ -225,7 +225,7 @@ func _build_detail() -> void:
 	side.add_child(_detail_sell)
 	row.add_child(side)
 	_detail.add_child(row)
-	UiStyle.place(_detail, Rect2(6, 551, 348, 163), self)
+	UiStyle.place(_detail, Rect2(6, 543, 348, 171), self)
 	_detail.hide()
 
 #endregion
@@ -370,14 +370,34 @@ func show_detail(cell: int) -> void:
 	var head := "공격력 %d · 초당 %.2f회 · 사거리 %d" % [roundi(s.get_atk(piece.get_atk_bonus())), 1.0 / s.get_interval(piece.get_haste()), s.range_cells]
 	if TrackLayout.is_bench(cell):
 		head += " · 대기석"
-	if s.is_yang:
-		head += " · [color=#ffd24a]양[/color]"
-	if s.is_yin:
-		head += " · [color=#9aa8ff]음[/color]"
+	head += _describe_tile_effects(piece, s)
 	_detail_text.text = _describe(piece.row, piece.star, head)
 	_detail_sell.show()
 	_detail_sell.disabled = is_paused
 	_detail_sell.text = "판매\n+%d엽전" % piece.get_sell_price()
+
+
+## 서 있는 음·양 칸이 이 기물에 주고 있는 효과. 칸이 아니면 빈 글.
+func _describe_tile_effects(piece: UnitPiece, s: UnitStats) -> String:
+	var p := piece.get_params()
+	var text := ""
+	if s.is_yang:
+		var parts: Array[String] = ["공격력 %+d%%" % DataTables.config_int(&"YangAtk")]
+		if p.get(&"YangAps", 0.0) > 0.0:
+			parts.append("공격 속도 %+d%%" % int(p[&"YangAps"]))
+		if p.get(&"YangTargets", 0.0) > 1.0:
+			parts.append("동시 공격 %d명" % int(p[&"YangTargets"]))
+		text += "\n[color=#ffd24a]양 칸[/color] " + " · ".join(parts)
+	if s.is_yin:
+		var parts: Array[String] = ["기운 회복 %+d%%" % roundi(DataTables.config(&"YinEnergy") * p.get(&"YinEnergyMult", 1.0))]
+		var penalty := roundi(DataTables.config(&"YinAtk") * (1.0 - s.yin_guard / 100.0))
+		parts.append("공격력 %d%%" % penalty if penalty != 0 else "공격력 감소 없음")
+		if p.get(&"YinTargets", 0.0) > 1.0:
+			parts.append("동시 공격 %d명" % int(p[&"YinTargets"]))
+		text += "\n[color=#9aa8ff]음 칸[/color] " + " · ".join(parts)
+	if piece.charge != &"":
+		text += "\n%s 기운을 머금었다. %s 칸으로 옮기면 조화" % [piece.charge, Harmony.get_opposite(piece.charge)]
+	return text
 
 
 ## 상점 카드를 길게 눌렀을 때: 사기 전에 보는 설명

@@ -12,6 +12,8 @@ var targets: int
 var energy_mult: float = 1.0
 var is_yang: bool
 var is_yin: bool
+## 음 칸의 공격력 감소를 막는 비율(%)
+var yin_guard: float
 ## 이 기물에 적용되는 시너지: 태그 -> 단계 정보
 var effects: Dictionary[StringName, Dictionary] = {}
 

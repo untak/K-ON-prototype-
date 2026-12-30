@@ -163,6 +163,47 @@ func _swap_main(confirm: bool = false) -> void:
 		_check(s.chosen[0] == tag and s.chosen.size() == 3, "주력 교체")
 
 
+## 음·양 칸의 효과가 기물 설명에 보이고, 가장 긴 설명도 창에 들어가는지 본다.
+func _test_tile_detail() -> void:
+	var s := main.state
+	var units := s.units.duplicate()
+	var keep := [s.yin.duplicate(), s.yang.duplicate()]
+	s.treasures.append(&"taegeuk")
+	s.yang.assign([7])
+	s.yin.assign([])
+	var tallest := 0.0
+	var worst := &""
+	for row: UnitRow in DataTables.units.values():
+		s.units[7] = UnitPiece.new(row)
+		s.units[7].charge = &"양"
+		s._update()
+		hud.show_detail(7)
+		await get_tree().process_frame
+		var height: float = hud._detail_text.get_content_height()
+		if height > tallest:
+			tallest = height
+			worst = row.id
+	s.units[7] = UnitPiece.new(DataTables.units[worst])
+	s.units[7].charge = &"양"
+	s._update()
+	hud.show_detail(7)
+	await _wait(0.2)
+	_check(hud._detail_text.text.contains("양 칸") and hud._detail_text.text.contains("음 칸"), "음·양 효과 설명")
+	_check(hud._detail.get_global_rect().end.y <= 721.0 and tallest <= hud._detail_text.size.y + 0.5, "기물 설명이 창에 들어간다 (%s %.0f / %.0f)" % [worst, tallest, hud._detail_text.size.y])
+	await _shot("i_detail_tile")
+	hud.synergy.hide()
+	hud.tip._open(HarmonyTip.GAUGE)
+	await _wait(0.3)
+	await _shot("i_tip_gauge")
+	hud.tip.close()
+	hud._detail.hide()
+	s.treasures.erase(&"taegeuk")
+	s.units.assign(units)
+	s.yin.assign(keep[0])
+	s.yang.assign(keep[1])
+	s._update()
+
+
 func _card(slot: int) -> Vector2:
 	return hud._cards[slot].get_global_rect().get_center()
 
@@ -280,6 +321,7 @@ func _test_input() -> void:
 	await _swap_main()
 	await _shot("i_swap_battle")
 	await _swap_main(true)
+	await _test_tile_detail()
 	_check(s.main_swaps == 1, "전투 중 주력 교체는 한 번")
 	hud.synergy.hide()
 	await _press("보물\n")
@@ -462,11 +504,11 @@ func _test_flow(mode: String) -> void:
 				await _press("고르러 돌아가기")
 				await _press("그냥 지나간다")
 			&"TREASURE":
-				s.coins = 5
+				s.coins = DataTables.config_coins(&"TreasureCost3SC")
 				var had := s.get_owned().size()
 				hud.resume_pending()
 				await _pick_treasure(0)
-				_check(s.get_owned().size() == had + 1, "4엽전에 보물 구매 (다음 전투 지급 뒤 %d)" % s.coins)
+				_check(s.get_owned().size() == had + 1, "상점에서 보물 구매 (다음 전투 지급 뒤 %d)" % s.coins)
 			&"REWARD":
 				await _pick_treasure(0)
 				_check(s.get_owned().size() == 1, "시작 보물")

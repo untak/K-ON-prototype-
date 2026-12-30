@@ -784,6 +784,7 @@ func _apply_tile(s: UnitStats, cell: int, piece: UnitPiece) -> void:
 		s.is_yin = true
 		s.is_yang = true
 		guard = 100.0
+	s.yin_guard = minf(guard, 100.0)
 	if s.is_yang:
 		s.atk_pct += DataTables.config(&"YangAtk")
 		s.aps_pct += p.get(&"YangAps", 0.0)

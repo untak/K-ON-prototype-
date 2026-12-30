@@ -160,6 +160,9 @@ func _describe_tile(kind: StringName, is_gaze: bool) -> String:
 func _describe_gauge() -> String:
 	var need := DataTables.config_int(&"TaegeukCount")
 	var text := "[color=#ffcf4a]태극 게이지[/color]\n기운을 머금은 기물을 반대 칸(%s ↔ %s)으로 옮기면 1, 두 기물을 맞바꿔 함께 터뜨리면 %d 쌓인다.\n%d만큼 쌓이면 [color=#ffcf4a]태극[/color]: 아군 모두가 %s배 스킬을 한꺼번에 쓴다. 전투마다 %d번." % [_name(&"양"), _name(&"음"), 2 + int(state.get_harmony_config(&"SwapBonus")), need, _mult(&"TaegeukPower"), int(state.get_harmony_config(&"TaegeukMax"))]
+	var per := DataTables.config(&"HarmonyAtk")
+	var cap := int(state.get_harmony_config(&"HarmonyAtkMax"))
+	text += "\n\n[color=#ffcf4a]조화 공격력[/color]\n조화가 한 번 터질 때마다 이번 전투 동안 아군 전체 공격력 +%d%% (최대 %d번, +%d%%). 맞바꿔 둘이 함께 터지면 2번(+%d%%)이다." % [roundi(per), cap, roundi(per * cap), roundi(per * 2)]
 	if battle.is_running:
 		text += "\n\n이번 전투: 조화 %d번 · 모두 공격력 +%s%%\n%s" % [battle.harmony.count, String.num(battle.harmony.get_atk(), 1).trim_suffix(".0"), "태극을 이미 썼다" if battle.harmony.is_spent() else "태극까지 %d" % maxi(need - battle.harmony.gauge, 0)]
 	else:
