@@ -3,6 +3,9 @@ extends PanelContainer
 
 ## 시너지 창: 태그마다 현재 수와 다음 단계, 누른 태그의 효과와 해당 기물. 주력 태그는 여기서 고르고 바꾼다.
 
+## 지금 주력으로 바꿀 수 있는 태그의 테두리
+const CHANGEABLE := Color("#4aa8ff")
+
 var state: RunState
 var selected: StringName = &"화"
 ## 일시 정지 중에는 볼 수만 있다
@@ -94,13 +97,17 @@ func refresh() -> void:
 		return
 	var limit := DataTables.config_int(&"MainTags")
 	_title.text = "주력 태그 %d/%d · 3단계와 5단계는 주력만" % [state.chosen.size(), limit]
+	var can_change := not is_locked and (not state.in_battle or state.get_main_swaps_left() > 0)
 	for tag in _rows:
 		var is_main := state.chosen.has(tag)
 		_rows[tag].text = "%s%s %d/%d" % ["★ " if is_main else "", tag, state.counts[tag], get_next_count(state, tag)]
 		var color := BoardView.get_tag_color(tag)
 		UiStyle.paint_button(_rows[tag], color.darkened(0.4) if is_main else color.darkened(0.7) if state.tiers[tag] > 0 else UiStyle.PANEL)
+		if can_change and not is_main and state.counts[tag] > 0:
+			var face := color.darkened(0.7) if state.tiers[tag] > 0 else UiStyle.PANEL
+			_rows[tag].add_theme_stylebox_override(&"normal", UiStyle.box(face, CHANGEABLE, 3, 2))
 		if tag == selected:
-			_rows[tag].add_theme_stylebox_override(&"normal", UiStyle.box(color.darkened(0.5), UiStyle.TEXT, 2, 2))
+			_rows[tag].add_theme_stylebox_override(&"normal", UiStyle.box(color.darkened(0.5), CHANGEABLE if can_change and not is_main and state.counts[tag] > 0 else UiStyle.TEXT, 3 if can_change and not is_main and state.counts[tag] > 0 else 2, 2))
 	_auto.text = "자동 선택 중" if state.is_auto_main else "자동으로"
 	_auto.disabled = state.is_auto_main or state.in_battle or is_locked
 	var text := ""
