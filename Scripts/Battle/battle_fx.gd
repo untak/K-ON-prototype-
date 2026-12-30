@@ -26,7 +26,7 @@ func attack(cell: int, piece: UnitPiece, targets: Array[EnemyUnit]) -> void:
 
 func _shoot(from: Vector2, piece: UnitPiece, targets: Array[EnemyUnit]) -> void:
 	for i in targets.size():
-		_shots.append({from = from, to = targets[i].position + Vector2(0, -4) + Vector2(randf_range(-5, 5), randf_range(-5, 5)), color = UnitShape.COLORS[piece.row.element], time = 0.0, bend = randf_range(-9.0, 9.0)})
+		_shots.append({from = from, to = targets[i].position + Vector2(0, -4) + Vector2(randf_range(-5, 5), randf_range(-5, 5)), color = UnitShape.get_color(piece.row), time = 0.0, bend = randf_range(-9.0, 9.0)})
 	queue_redraw()
 
 
@@ -53,7 +53,7 @@ func skill(cell: int, piece: UnitPiece, targets: Array[EnemyUnit]) -> void:
 			PixelFxSprite.spawn(self, row.fx, targets[i].position, size)
 	if piece.get_params().has(&"NearEnergy"):
 		PixelFxSprite.spawn(self, &"ring_water", from)
-	if row.grade >= 4:
+	if row.grade >= 5:
 		PixelFxSprite.spawn(self, &"ring_gold", from)
 	_lunge(cell, targets[0].position if not targets.is_empty() else from + Vector2.UP, 1.4)
 	GameSfx.skill(row.fx)

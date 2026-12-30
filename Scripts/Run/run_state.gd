@@ -205,7 +205,7 @@ func end_battle() -> void:
 	coins += setback_coins
 	gaze.clear()
 	_gain_exp(DataTables.config_int(&"ExpPerBattle") + int(get_treasure_value(&"hunmin")))
-	_fill_shop()
+	_fill_shop(segment + 1)
 	_update()
 
 
@@ -289,7 +289,7 @@ func reroll_shop() -> bool:
 
 ## 다음 레벨까지 필요한 경험치. 0이면 최대 레벨.
 func get_exp_needed() -> int:
-	return DataTables.shop_odds[level - 1].exp
+	return DataTables.level_exp[level - 1]
 
 
 func buy_exp() -> bool:
@@ -426,10 +426,29 @@ func _gain_exp(amount: int) -> void:
 		experience = 0
 
 
-func _fill_shop() -> void:
+## 그 전투의 등급 확률
+func get_shop_odds(number: int) -> Array:
+	var odds: Array = DataTables.shop_odds[0].odds
+	for row in DataTables.shop_odds:
+		if number >= row.from:
+			odds = row.odds
+	return odds
+
+
+## from 구간부터 처음 만나는 전투의 번호. 남은 전투가 없으면 마지막 전투.
+func _get_battle_number(from: int) -> int:
+	for i in range(mini(from, segments.size() - 1), segments.size()):
+		if segments[i].battle > 0:
+			return DataTables.battles[segments[i].battle].number
+	return DataTables.battles[segments[-1].battle].number
+
+
+## from: 다음 전투를 찾기 시작할 구간 (-1이면 지금 구간)
+func _fill_shop(from: int = -1) -> void:
+	var odds := get_shop_odds(_get_battle_number(segment if from < 0 else from))
 	shop.clear()
 	for i in DataTables.config_int(&"ShopSize"):
-		shop.append(pick_unit(_roll_grade(DataTables.shop_odds[level - 1].odds)))
+		shop.append(pick_unit(_roll_grade(odds)))
 
 
 ## 확률(%) 목록에서 하나를 뽑아 1부터 센 번호를 돌려준다.
@@ -542,7 +561,7 @@ func _apply_merge_rewards(kept: UnitPiece) -> void:
 		coins += reward
 		notice.emit("%s 3성 +%d엽전" % [kept.row.name, reward])
 	# 도깨비 3·5단계: 한 등급 높은 1성 기물이 따라온다
-	if tiers[&"도깨비"] < 2 or kept.row.grade >= 4 or not has_room():
+	if tiers[&"도깨비"] < 2 or kept.row.grade >= 5 or not has_room():
 		return
 	var info := get_tier_info(&"도깨비")
 	if _gifts_used < int(info.b) and rng.randf() * 100.0 < info.chance:
@@ -739,7 +758,7 @@ func get_stats(cell: int) -> UnitStats:
 		return s
 	_apply_tile(s, cell, piece)
 	_apply_earth(s, cell, piece)
-	_apply_unique(s)
+	_apply_unique(s, piece)
 	for tag in tiers:
 		if tiers[tag] > 0 and (row.has_tag(tag) or is_for_all(tiers[tag])):
 			s.effects[tag] = get_tier_info(tag)
@@ -777,23 +796,32 @@ func get_unique_cell(tag: StringName) -> int:
 	return -1
 
 
-## 태양은 양 칸을, 달은 음 칸을, 중심은 모두를 키운다. 태양·달이 제 칸에 서면 효과가 더 붙는다.
-func _apply_unique(s: UnitStats) -> void:
+## 음양의 조화: 태양과 달이 함께 배치되어 있다
+func has_yinyang() -> bool:
+	return get_unique_cell(&"태양") >= 0 and get_unique_cell(&"달") >= 0
+
+
+## 달이 모든 적에게 거는 느리게(%). 달이 없으면 0.
+func get_moon_slow() -> float:
+	if get_unique_cell(&"달") < 0:
+		return 0.0
+	return DataTables.config(&"MoonSlow") + (DataTables.config(&"YinYangMoonSlow") if has_yinyang() else 0.0)
+
+
+## 중심은 아군 전체를, 달은 아군 전체의 기운을, 태양은 자신을 키운다.
+func _apply_unique(s: UnitStats, piece: UnitPiece) -> void:
 	if get_unique_cell(&"중심") >= 0:
 		s.atk_pct += DataTables.config(&"CenterAtk")
 		s.aps_pct += DataTables.config(&"CenterAps")
-	var sun := get_unique_cell(&"태양")
-	if sun >= 0 and s.is_yang:
-		s.atk_pct += DataTables.config(&"SunYangAtk")
-		if get_earth_kinds(sun).has(&"양"):
-			s.sun_burn = DataTables.config(&"SunBurn")
-	var moon := get_unique_cell(&"달")
-	if moon >= 0 and s.is_yin:
-		s.atk_pct -= DataTables.config(&"YinAtk") * (1.0 - s.yin_guard / 100.0)
-		s.yin_guard = 100.0
-		s.energy_mult += DataTables.config(&"MoonYinEnergy") / 100.0
-		if get_earth_kinds(moon).has(&"음"):
-			s.moon_slow = DataTables.config(&"MoonSlow")
+	if get_unique_cell(&"달") >= 0:
+		s.energy_mult += (DataTables.config(&"MoonEnergy") + (DataTables.config(&"YinYangMoonEnergy") if has_yinyang() else 0.0)) / 100.0
+	if piece.row.unique != &"태양":
+		return
+	s.sun_burn = DataTables.config(&"SunBurn")
+	if has_yinyang():
+		s.atk_pct += DataTables.config(&"YinYangSunAtk")
+		s.aps_pct += DataTables.config(&"YinYangSunAps")
+		s.is_cross = true
 
 
 ## 토 기물이 그 칸에서 주는 버프의 종류: 양 칸 &"양" / 음 칸 &"음" / 그 밖 &"평"

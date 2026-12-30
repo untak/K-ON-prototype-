@@ -163,6 +163,8 @@ func _describe_gauge() -> String:
 	var per := DataTables.config(&"HarmonyAtk")
 	var cap := int(state.get_harmony_config(&"HarmonyAtkMax"))
 	text += "\n\n[color=#ffcf4a]조화 공격력[/color]\n조화가 한 번 터질 때마다 이번 전투 동안 아군 전체 공격력 +%d%% (최대 %d번, +%d%%). 맞바꿔 둘이 함께 터지면 2번(+%d%%)이다." % [roundi(per), cap, roundi(per * cap), roundi(per * 2)]
+	if state.has_yinyang():
+		text += "\n\n[color=#f4f0ff]음양의 조화[/color]\n태양과 달이 함께 서 있다. 태양이 강해지고 달의 느리게·기운이 커지며, 태양이 느려진 적을 때리면 최대 체력에 비례한 피해가 더해진다."
 	if battle.is_running:
 		text += "\n\n이번 전투: 조화 %d번 · 모두 공격력 +%s%%\n%s" % [battle.harmony.count, String.num(battle.harmony.get_atk(), 1).trim_suffix(".0"), "태극을 이미 썼다" if battle.harmony.is_spent() else "태극까지 %d" % maxi(need - battle.harmony.gauge, 0)]
 	else:

@@ -212,7 +212,10 @@ func step(delta: float) -> void:
 	var speed := 1.0
 	if state.treasures.has(&"map"):
 		speed -= DataTables.treasures[&"map"].value / 100.0
+	var moon := state.get_moon_slow()
 	for enemy in enemies:
+		if moon > 0.0:
+			enemy.apply_slow(moon, 0.2)
 		var burned := enemy.step(delta, speed)
 		if burned > 0.0:
 			meter.add(enemy.burn_by, DamageMeter.Kind.EFFECT, burned)
@@ -276,8 +279,24 @@ func _leak(enemy: EnemyUnit) -> void:
 		fx.leak(amount, enemy.is_boss)
 
 
+func _sun_burn(enemy: EnemyUnit, pct: float, by: StringName) -> void:
+	enemy.apply_burn(pct, DataTables.config(&"SunSeconds"), by)
+	enemy.sunlit = DataTables.config(&"SunSeconds")
+
+
+## 태양의 화상 중에 죽은 적은 터져서 주변에 피해와 화상을 옮긴다.
+func _sun_blast(dead: EnemyUnit) -> void:
+	var amount := dead.max_hp * DataTables.config(&"SunBlast") / 100.0
+	for enemy in get_targets(dead.position, TrackLayout.CELL, 999):
+		if enemy != dead:
+			meter.add(&"samjogo", DamageMeter.Kind.EFFECT, enemy.take_damage(amount))
+			_sun_burn(enemy, DataTables.config(&"SunBurn"), &"samjogo")
+
+
 func _kill(enemy: EnemyUnit) -> void:
 	kills += 1
+	if enemy.sunlit > 0.0:
+		_sun_blast(enemy)
 	if fx != null:
 		fx.enemy_down(enemy)
 	# 처치 보상: 전체의 1/n을 잡을 때마다 SC만큼
@@ -500,6 +519,8 @@ func hit(cell: int, piece: UnitPiece, enemy: EnemyUnit, mult: float, is_skill: b
 	if enemy.row.is_fox:
 		damage *= p.get(&"FoxMult", 1.0)
 	damage *= 1.0 + piece.merges_seen * p.get(&"MergeDamage", 0.0) / 100.0
+	if s.is_cross and enemy.get_slow() > 0.0:
+		damage += enemy.max_hp * DataTables.config(&"CrossBossDamage" if enemy.is_boss else &"CrossDamage") / 100.0
 	var hp_before := enemy.hp
 	meter.add(piece.row.id, DamageMeter.Kind.SKILL if is_skill else DamageMeter.Kind.BASIC, enemy.take_damage(damage))
 	if fx != null:
@@ -535,9 +556,7 @@ func _apply_tags(s: UnitStats, piece: UnitPiece, enemy: EnemyUnit, is_skill: boo
 	if piece.aura_burn_left > 0.0:
 		enemy.apply_burn(piece.aura_burn_pct, 3.0, piece.aura_burn_by)
 	if s.sun_burn > 0.0:
-		enemy.apply_burn(s.sun_burn, DataTables.config(&"UniqueSeconds"), piece.row.id)
-	if s.moon_slow > 0.0:
-		enemy.apply_slow(s.moon_slow, DataTables.config(&"UniqueSeconds"))
+		_sun_burn(enemy, s.sun_burn, piece.row.id)
 	if s.effects.has(&"수"):
 		enemy.apply_slow(s.effects[&"수"].a, s.effects[&"수"].c)
 	if is_skill and s.effects.has(&"목"):

@@ -421,12 +421,14 @@ func show_row(row: UnitRow) -> void:
 
 func _describe(row: UnitRow, star: int, head: String) -> String:
 	var grade: Dictionary = DataTables.grades[row.grade]
-	var tags := "%s · %s" % [row.element, row.job]
+	var tags := row.get_tag_text()
 	if row.unique != &"":
-		tags += " · [color=#ffcf4a]%s[/color]" % row.unique
+		tags = tags.replace(String(row.unique), "[color=#ffcf4a]%s[/color]" % row.unique)
 	var text := "[color=#%s]%s %s[/color]  %s · %s\n%s\n" % [grade.color.to_html(false), row.name, "★".repeat(star), grade.name, tags, head]
 	if row.unique != &"":
 		text += "[color=#ffcf4a]%s[/color] %s\n" % [row.unique, _describe_unique(row.unique)]
+		if row.unique != &"중심":
+			text += "[color=#f4f0ff]음양의 조화[/color] (태양+달) 태양 강화 · 달 증폭 · 일월 교차 추가 피해\n"
 	text += "[color=#5ab4ff]%s[/color] (기운 %d) %s" % [row.skill, row.max_energy, row.desc]
 	if row.passive_desc != "":
 		text += "\n[color=#7affb0]항상[/color] " + row.passive_desc
@@ -437,9 +439,9 @@ func _describe_unique(tag: StringName) -> String:
 	var v := func(key: StringName) -> int: return DataTables.config_int(key)
 	match tag:
 		&"태양":
-			return "모든 양 칸 공격력 +%d%% · 자신이 양 칸이면 양 칸 아군 공격에 화상 %d%%" % [v.call(&"SunYangAtk"), v.call(&"SunBurn")]
+			return "공격마다 화상 %d%% · 화상 중에 죽으면 터져 옮겨 붙는다" % v.call(&"SunBurn")
 		&"달":
-			return "모든 음 칸 기운 +%d%%, 감소 없음 · 자신이 음 칸이면 음 칸 아군 공격에 느리게 %d%%" % [v.call(&"MoonYinEnergy"), v.call(&"MoonSlow")]
+			return "모든 적 느리게 %d%% · 아군 전체 기운 +%d%%" % [v.call(&"MoonSlow"), v.call(&"MoonEnergy")]
 	return "아군 전체 공격력 +%d%%, 공속 +%d%% · 배치한 오행 태그 수 +%d" % [v.call(&"CenterAtk"), v.call(&"CenterAps"), v.call(&"CenterCount")]
 
 
@@ -641,8 +643,8 @@ func show_event(id: StringName, on_done: Callable) -> void:
 	popup.add_text("생명력 %d · 엽전 %d" % [state.hp, state.coins], 11, UiStyle.TEXT_DIM)
 	var labels: Array = {
 		&"bet": ["%d엽전을 건다 (%d%%로 %d엽전)" % [info.cost, info.chance, info.gain]],
-		&"shaman": ["생명력 %d을 내고 무작위 희귀 2성을 받는다" % info.cost],
-		&"shrine": ["%d엽전을 줍는다" % info.gain, "무작위 영웅 1성을 데려간다"],
+		&"shaman": ["생명력 %d을 내고 무작위 고급 2성을 받는다" % info.cost],
+		&"shrine": ["%d엽전을 줍는다" % info.gain, "무작위 희귀 1성을 데려간다"],
 	}[id]
 	for i: int in labels.size():
 		popup.add_button(labels[i], UiStyle.PURPLE, func() -> void:

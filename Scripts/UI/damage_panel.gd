@@ -103,7 +103,7 @@ func _draw_list() -> void:
 		var points := PackedVector2Array()
 		for p in UnitShape.get_points(row.job):
 			points.append(Vector2(8, y + 9.5) + p * 5.5)
-		_list.draw_colored_polygon(points, UnitShape.COLORS[row.element])
+		_list.draw_colored_polygon(points, UnitShape.get_color(row))
 		var grade: Color = DataTables.grades[row.grade].color
 		_list.draw_string(font, Vector2(18, y + 13), row.name, HORIZONTAL_ALIGNMENT_LEFT, 62, 10, grade.lightened(0.2))
 		for k: int in entry.star:

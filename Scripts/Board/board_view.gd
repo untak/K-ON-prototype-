@@ -239,8 +239,24 @@ func _draw() -> void:
 			_draw_yin(self, rect, 0.55)
 		elif state.is_yang_cell(cell):
 			_draw_yang(self, rect, 0.4)
+	if state != null and state.has_yinyang():
+		_draw_taegeuk_ward()
 	_draw_gate(0.0, "입구", Color("#6f8a5a"))
 	_draw_gate(TrackLayout.length, "출구", Color("#c0483a"))
+
+
+## 음양의 조화가 켜진 동안 진 한가운데에 옅게 뜨는 태극 결계
+func _draw_taegeuk_ward() -> void:
+	var at := (TrackLayout.get_rect(0).position + TrackLayout.get_rect(TrackLayout.CELL_COUNT - 1).end) / 2.0
+	var r := TrackLayout.CELL * 1.35
+	var warm := Color(Color("#ff8a2a"), 0.22)
+	var cool := Color(Color("#cfd6ff"), 0.22)
+	draw_arc(at, r / 2.0, -PI / 2.0, PI / 2.0, 24, warm, r, true)
+	draw_arc(at, r / 2.0, PI / 2.0, PI * 1.5, 24, cool, r, true)
+	draw_circle(at + Vector2(0, -r / 2.0), r / 2.0, warm)
+	draw_circle(at + Vector2(0, r / 2.0), r / 2.0, cool)
+	draw_arc(at, r, 0.0, TAU, 48, Color(UiStyle.GOLD, 0.5), 2.0, true)
+	draw_string(UiStyle.get_font(), at + Vector2(-r, 4), "음양의 조화", HORIZONTAL_ALIGNMENT_CENTER, r * 2.0, 12, Color(1, 1, 1, 0.7))
 
 
 ## 출전 수. 더 세울 수 있으면 금색으로 알린다.

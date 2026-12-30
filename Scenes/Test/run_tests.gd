@@ -96,17 +96,17 @@ func _test_track() -> void:
 
 func _test_tables() -> void:
 	_check(DataTables.units.size() == 31, "기물 31종")
-	_check(DataTables.units_by_grade.map(func(l: Array) -> int: return l.size()) == [0, 9, 8, 6, 8], "등급 9 / 8 / 6 / 8")
+	_check(DataTables.units_by_grade.map(func(l: Array) -> int: return l.size()) == [0, 9, 8, 6, 5, 3], "등급 9 / 8 / 6 / 5 / 3")
 	for e in DataTables.ELEMENTS:
 		for j in DataTables.JOBS:
-			_check(DataTables.units.values().filter(func(r: UnitRow) -> bool: return r.element == e and r.job == j).size() == (2 if e == &"수" and j == &"무당" else 1), "%s %s 하나씩(수 무당만 옥토끼까지 둘)" % [e, j])
-	for j in DataTables.JOBS:
-		_check(DataTables.units_by_grade[4].filter(func(r: UnitRow) -> bool: return r.job == j).size() >= 1, "직업마다 전설이 있다")
+			var expected := 0 if e == &"화" and j == &"무당" else 1
+			_check(DataTables.units.values().filter(func(r: UnitRow) -> bool: return r.element == e and r.job == j).size() == expected, "%s %s" % [e, j])
+	_check(DataTables.units_by_grade[5].map(func(r: UnitRow) -> StringName: return r.unique).all(func(u: StringName) -> bool: return u != &""), "전설은 고유 태그를 가진다")
 	for tag in DataTables.synergies:
 		_check(DataTables.synergies[tag].map(func(t: Dictionary) -> int: return t.count) == [1, 3, 5], "1 / 3 / 5 단계")
 	_check(is_equal_approx(DataTables.battles[1].hp, DataTables.config(&"SH")) and is_equal_approx(DataTables.battles[4].boss_hp, 20 * DataTables.config(&"SH")), "적 체력은 기준 체력의 배수")
 	for o in DataTables.shop_odds:
-		_check(o.odds[0] + o.odds[1] + o.odds[2] + o.odds[3] == 100, "등장 확률의 합 100")
+		_check(o.odds[0] + o.odds[1] + o.odds[2] + o.odds[3] + o.odds[4] == 100, "등장 확률의 합 100")
 	for odds: Array in DataTables.treasure_odds.values():
 		_check(odds[0] + odds[1] + odds[2] == 100, "보물 확률의 합 100")
 	for row: UnitRow in DataTables.units.values():
@@ -123,7 +123,7 @@ func _test_shop() -> void:
 	_check(s.buy_exp() and s.level == 2 and s.coins == 3 and s.experience == 0, "레벨업")
 	s.sell(15)
 	_check(s.coins == 4, "1성 판매는 가격 그대로")
-	_check(UnitPiece.new(_unit(&"baekho"), 2).get_sell_price() == 9 and UnitPiece.new(_unit(&"baekho"), 3).get_sell_price() == 18, "2성·3성 판매 가격")
+	_check(UnitPiece.new(_unit(&"hwangryong"), 2).get_sell_price() == 9 and UnitPiece.new(_unit(&"hwangryong"), 3).get_sell_price() == 18, "2성·3성 판매 가격")
 	for i in 3:
 		s.receive(_unit(&"hwarang"), 3)
 	var spots := {}
@@ -180,7 +180,7 @@ func _test_auto_merge() -> void:
 
 
 func _test_synergy() -> void:
-	var s := _new_state({0: [&"bulgae", 3], 1: [&"bulgae", 2], 2: [&"samjogo", 2], 15: [&"gumiho", 3]})
+	var s := _new_state({0: [&"bulgae", 3], 1: [&"bulgae", 2], 2: [&"jujak", 2], 15: [&"gumiho", 3]})
 	_check(s.counts[&"화"] == 2 and s.counts[&"저승"] == 1 and s.counts[&"도사"] == 0, "서로 다른 기물만 세고 대기석은 빼고 별은 상관없다")
 	_check(s.tiers[&"화"] == 1 and s.get_stats(0).effects.has(&"화") and s.get_stats(15).effects.is_empty(), "1단계")
 	s.move(15, 14)
@@ -203,12 +203,12 @@ func _test_synergy() -> void:
 
 func _test_main_tags() -> void:
 	# 화 5, 저승 3, 도사 3, 수 3 -> 주력은 셋뿐
-	var s := _new_state({0: [&"bulgae", 1], 1: [&"samjogo", 1], 2: [&"dokkaebibul", 1], 3: [&"gumiho", 1], 14: [&"pojol", 1]})
+	var s := _new_state({0: [&"bulgae", 1], 1: [&"jujak", 1], 2: [&"dokkaebibul", 1], 3: [&"gumiho", 1], 14: [&"pojol", 1]})
 	_check(s.tiers[&"화"] == 2 and s.chosen.size() == 3 and s.chosen.has(&"화"), "많은 태그부터 주력")
 	var raised: Array = []
 	s.tier_raised.connect(func(tag: StringName, tier: int) -> void: raised.append([tag, tier]))
 	s.in_battle = true
-	s.receive(_unit(&"jujak"), 1, 5)
+	s.receive(_unit(&"bulgasari"), 1, 5)
 	_check(s.tiers[&"화"] == 3 and raised.has([&"화", 3]), "주력의 단계는 전투 중에도 오른다")
 	_check(s.get_stats(14).effects.has(&"화"), "5단계는 아군 전체")
 	_check(not s.toggle_main(&"화"), "전투 중에는 못 바꾼다")
@@ -567,15 +567,22 @@ func _test_wood_and_metal() -> void:
 
 
 func _test_legends() -> void:
-	var s := _new_state({0: [&"samjogo", 1], 1: [&"hwarang", 1], 2: [&"oktokki", 1]})
-	s.yang.assign([0, 1])
-	s.yin.assign([2])
-	var plain := DataTables.config(&"YangAtk")
-	_check(s.get_stats(1).atk_pct >= plain + 30.0 and s.get_stats(1).sun_burn == 5.0, "태양: 양 칸 강화와 화상")
-	_check(s.get_stats(2).yin_guard == 100.0 and s.get_stats(2).moon_slow == 30.0, "달: 음 칸 강화와 느리게")
+	var s := _new_state({0: [&"samjogo", 1], 1: [&"hwarang", 1]})
+	_check(s.get_stats(0).sun_burn == 5.0 and s.get_stats(1).sun_burn == 0.0 and s.get_moon_slow() == 0.0, "태양: 자신의 공격에 화상")
+	_check(s.counts[&"화"] == 0 and s.counts[&"무당"] == 0, "태양은 오행·직업에 세지 않는다")
+	s = _new_state({0: [&"samjogo", 1], 1: [&"hwarang", 1], 2: [&"oktokki", 1]})
+	_check(s.has_yinyang() and s.get_moon_slow() == 35.0 and s.get_stats(0).is_cross and not s.get_stats(1).is_cross, "음양의 조화: 태양 강화와 일월 교차")
 	_check(s.is_story_done(&"yinyang"), "삼족오와 옥토끼로 음양의 조화")
+	_check(s.get_shop_odds(1)[4] == 0 and s.get_shop_odds(6)[4] == 1 and s.get_shop_odds(21)[4] == 10, "전투 구간별 확률")
 	var b := _new_battle(s)
-	_add_enemy(b, 100.0, 100000.0)
+	var far := _add_enemy(b, 100.0, 1000.0)
+	var near := _add_enemy(b, 101.0, 100000000.0)
+	far.sunlit = 1.0
+	far.take_damage(far.hp)
+	b._remove_gone()
+	_check(near.hp < near.max_hp and near.sunlit > 0.0, "태양: 화상 중에 죽으면 터져 옮는다")
+	b.step(1.0 / 30.0)
+	_check(near.get_slow() == 35.0, "달: 모든 적 느리게")
 	b.cast_story(&"yinyang")
 	_check(b.harmony.get_need() == 4 and is_equal_approx(b.harmony.get_power(), DataTables.config(&"TaegeukPower") * 2.5), "각성: 필요 4, 위력 2.5배")
 	for i in 3:
@@ -820,7 +827,7 @@ func _test_passives() -> void:
 
 
 func _test_treasures() -> void:
-	var s := _new_state({0: [&"bulgae", 1], 1: [&"samjogo", 1]})
+	var s := _new_state({0: [&"bulgae", 1], 1: [&"jujak", 1]})
 	var passed: Array = []
 	for i in 40:
 		s.roll_offers(&"SHOP")
@@ -908,8 +915,8 @@ func _test_trial() -> void:
 	s.roll_offers(&"FIXED")
 	s.take_treasure(0)
 	_check(s.tiers[&"저승"] == 3, "저승 증표로 저승 5")
-	s.receive(_unit(&"bulgasari"), 1, s.get_best_cell(_unit(&"bulgasari")))
-	_check(s.tiers[&"화"] == 3, "불가사리로 화 5")
+	s.receive(_unit(&"jujak"), 1, s.get_best_cell(_unit(&"jujak")))
+	_check(s.tiers[&"화"] == 3, "주작으로 화 5")
 	s.advance()
 	s.begin_prep()
 	_check(s.coins == 30, "첫 전투 지급은 시작 엽전에 들어 있다")

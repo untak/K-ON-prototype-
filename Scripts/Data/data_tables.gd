@@ -11,10 +11,13 @@ const TOP_TIER := 3
 const ENEMY_IDS: Array[StringName] = [&"fire_fox", &"white_fox", &"bimok_eo", &"dark_goblin"]
 
 static var units: Dictionary[StringName, UnitRow] = {}
-static var units_by_grade: Array = [[], [], [], [], []]
+static var units_by_grade: Array = [[], [], [], [], [], []]
 static var enemies: Dictionary[StringName, EnemyRow] = {}
 static var grades: Dictionary[int, Dictionary] = {}
+## 몇 번째 전투부터 -> 등급별 확률(%)
 static var shop_odds: Array[Dictionary] = []
+## 레벨별 다음 레벨까지의 경험치 (0이면 최대)
+static var level_exp: Array[int] = []
 ## 태그 -> 낮은 단계부터 [{count, chance, a, b, c, desc}]
 static var synergies: Dictionary[StringName, Array] = {}
 static var battles: Dictionary[int, Dictionary] = {}
@@ -44,7 +47,9 @@ static func _static_init() -> void:
 		var enemy := EnemyRow.from_csv(r)
 		enemies[enemy.id] = enemy
 	for r in CsvTable.read(DIR + "ShopOdds.csv"):
-		shop_odds.append({exp = int(r.Exp), odds = [int(r.Common), int(r.Rare), int(r.Epic), int(r.Legendary)]})
+		shop_odds.append({from = int(r.From), odds = [int(r.Common), int(r.Uncommon), int(r.Rare), int(r.Epic), int(r.Legendary)]})
+	for r in CsvTable.read(DIR + "Level.csv"):
+		level_exp.append(int(r.Exp))
 	for r in CsvTable.read(DIR + "Synergy.csv"):
 		synergies.get_or_add(StringName(r.Tag), []).append({count = int(r.Count), chance = float(r.Chance), a = float(r.A), b = float(r.B), c = float(r.C), desc = fill_coins(r.Desc)})
 	var standard_hp := config(&"SH")

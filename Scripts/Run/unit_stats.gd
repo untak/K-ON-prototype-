@@ -18,9 +18,10 @@ var yin_guard: float
 var earth_atk: float
 var earth_aps: float
 var earth_energy: float
-## 태양·달이 그 칸에 서면 공격에 붙는 화상·느리게(%)
+## 태양의 공격에 붙는 화상(%). 0이면 태양이 아니다
 var sun_burn: float
-var moon_slow: float
+## 음양의 조화가 켜진 태양: 느려진 적에게 일월 교차
+var is_cross: bool
 ## 이 기물에 적용되는 시너지: 태그 -> 단계 정보
 var effects: Dictionary[StringName, Dictionary] = {}
 

@@ -74,7 +74,7 @@ func _draw() -> void:
 	var font := UiStyle.get_font()
 	UnitShape.draw(self, _row, Vector2(size.x / 2, 36), 17.0, 0, 11)
 	draw_string(font, Vector2(0, 70), _row.name, HORIZONTAL_ALIGNMENT_CENTER, size.x, 11 if _row.name.length() < 6 else 10, UiStyle.TEXT)
-	draw_string(font, Vector2(0, 85), "%s · %s" % [_row.element, _row.job], HORIZONTAL_ALIGNMENT_CENTER, size.x, 10, UiStyle.TEXT_DIM)
+	draw_string(font, Vector2(0, 85), _row.get_tag_text(), HORIZONTAL_ALIGNMENT_CENTER, size.x, 10, UiStyle.TEXT_DIM)
 	draw_string(font, Vector2(0, 101), "%d엽전" % _row.get_cost(), HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, UiStyle.GOLD)
 	for i in _gains.size():
 		var color := BoardView.get_tag_color(_gains[i])

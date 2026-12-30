@@ -23,6 +23,8 @@ var _hold_immune: float
 var _knock_immune: float
 var _slow_pct: float
 var _slow_left: float
+## 태양의 화상이 남은 시간. 이 안에 화상으로 죽으면 터진다
+var sunlit: float
 var _weaken_left: float
 ## 초당 최대 체력의 %
 var _burn_rate: float
@@ -53,6 +55,7 @@ func setup(enemy_row: EnemyRow, health: float, boss: bool, lane: float) -> void:
 	_knock_immune = 0.0
 	_slow_pct = 0.0
 	_slow_left = 0.0
+	sunlit = 0.0
 	_weaken_left = 0.0
 	_burn_rate = 0.0
 	_burn_tick = BURN_TICK
@@ -67,6 +70,7 @@ func setup(enemy_row: EnemyRow, health: float, boss: bool, lane: float) -> void:
 ## 움직이고, 이번에 들어온 화상 피해를 돌려준다 (0이면 없음).
 func step(delta: float, speed_mult: float) -> float:
 	_flash -= delta
+	sunlit -= delta
 	_bob += delta * 7.0
 	_hold_immune -= delta
 	_knock_immune -= delta
@@ -127,6 +131,10 @@ func apply_burn(pct: float, seconds: float, by: StringName = &"") -> void:
 
 
 ## 가장 큰 느려짐 하나만 적용한다.
+func get_slow() -> float:
+	return _slow_pct
+
+
 func apply_slow(pct: float, seconds: float) -> void:
 	if is_boss:
 		pct *= DataTables.config(&"BossSlowPct") / 100.0

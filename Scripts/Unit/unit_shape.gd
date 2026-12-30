@@ -5,11 +5,18 @@ extends RefCounted
 ## 보드·상점·시너지 창이 같이 쓴다.
 
 const COLORS: Dictionary[StringName, Color] = {&"목": Color("#45a05a"), &"화": Color("#dc4a38"), &"토": Color("#e6bc3c"), &"금": Color("#eceef4"), &"수": Color("#3f82dc")}
+## 오행이 없는 전설의 색
+const UNIQUE_COLORS: Dictionary[StringName, Color] = {&"태양": Color("#ff8a2a"), &"달": Color("#cfd6ff")}
 const INK := Color("#14101e")
 ## 모양마다 이름을 적을 높이 (반지름 기준)
 const TEXT_Y: Dictionary[StringName, float] = {&"신궁": 0.28, &"저승": -0.2}
 
 static var _points: Dictionary[StringName, PackedVector2Array] = {}
+
+
+## 기물의 색: 오행, 오행이 없으면 고유 태그
+static func get_color(row: UnitRow) -> Color:
+	return COLORS[row.element] if row.element != &"" else UNIQUE_COLORS[row.unique]
 
 
 ## 반지름 1짜리 모양
@@ -44,14 +51,14 @@ static func draw(ci: CanvasItem, row: UnitRow, center: Vector2, radius: float, s
 	var points := PackedVector2Array()
 	for p in get_points(row.job):
 		points.append(center + p * radius)
-	var color := COLORS[row.element]
+	var color := get_color(row)
 	ci.draw_colored_polygon(points, color)
 	points.append(points[0])
 	ci.draw_polyline(points, INK, 5.0)
 	ci.draw_polyline(points, DataTables.grades[row.grade].color, 2.5)
 	var font := UiStyle.get_font()
 	var at := center + Vector2(-radius * 1.5, font_size * 0.38 + TEXT_Y.get(row.job, 0.0) * radius)
-	var dark := row.element == &"금" or row.element == &"토"
+	var dark := row.element == &"금" or row.element == &"토" or row.unique == &"달"
 	ci.draw_string_outline(font, at, row.short_name, HORIZONTAL_ALIGNMENT_CENTER, radius * 3.0, font_size, 3, Color(color.lightened(0.5) if dark else INK, 0.9))
 	ci.draw_string(font, at, row.short_name, HORIZONTAL_ALIGNMENT_CENTER, radius * 3.0, font_size, INK if dark else Color.WHITE)
 	_draw_stars(ci, center, radius, star)
@@ -62,7 +69,7 @@ static func draw_badge(ci: CanvasItem, row: UnitRow, center: Vector2, radius: fl
 	var points := PackedVector2Array()
 	for p in get_points(row.job):
 		points.append(center + p * radius)
-	ci.draw_colored_polygon(points, COLORS[row.element])
+	ci.draw_colored_polygon(points, get_color(row))
 	points.append(points[0])
 	ci.draw_polyline(points, INK, 2.0)
 
