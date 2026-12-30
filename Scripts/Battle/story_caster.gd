@@ -10,6 +10,9 @@ extends RefCounted
 static func cast(battle: BattleManager, id: StringName) -> void:
 	var info: Dictionary = DataTables.stories[id]
 	var p: Dictionary[StringName, float] = info.params
+	if p.has(&"TaegeukCount"):  # 때리지 않고 태극을 각성시킨다
+		battle.harmony.awake = p
+		return
 	var cells := get_members(battle.state, id)
 	var first := battle.state.units[cells[0]]
 	for enemy: EnemyUnit in battle.enemies.duplicate():

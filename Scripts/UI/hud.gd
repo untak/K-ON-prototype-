@@ -421,11 +421,26 @@ func show_row(row: UnitRow) -> void:
 
 func _describe(row: UnitRow, star: int, head: String) -> String:
 	var grade: Dictionary = DataTables.grades[row.grade]
-	var text := "[color=#%s]%s %s[/color]  %s · %s · %s\n%s\n" % [grade.color.to_html(false), row.name, "★".repeat(star), grade.name, row.element, row.job, head]
+	var tags := "%s · %s" % [row.element, row.job]
+	if row.unique != &"":
+		tags += " · [color=#ffcf4a]%s[/color]" % row.unique
+	var text := "[color=#%s]%s %s[/color]  %s · %s\n%s\n" % [grade.color.to_html(false), row.name, "★".repeat(star), grade.name, tags, head]
+	if row.unique != &"":
+		text += "[color=#ffcf4a]%s[/color] %s\n" % [row.unique, _describe_unique(row.unique)]
 	text += "[color=#5ab4ff]%s[/color] (기운 %d) %s" % [row.skill, row.max_energy, row.desc]
 	if row.passive_desc != "":
 		text += "\n[color=#7affb0]항상[/color] " + row.passive_desc
 	return text + "\n[color=#%s]3성[/color] %s" % ["ffe066" if star >= UnitRow.MAX_STAR else "9aa0b0", row.star3_desc]
+
+
+func _describe_unique(tag: StringName) -> String:
+	var v := func(key: StringName) -> int: return DataTables.config_int(key)
+	match tag:
+		&"태양":
+			return "모든 양 칸 공격력 +%d%% · 자신이 양 칸이면 양 칸 아군 공격에 화상 %d%%" % [v.call(&"SunYangAtk"), v.call(&"SunBurn")]
+		&"달":
+			return "모든 음 칸 기운 +%d%%, 감소 없음 · 자신이 음 칸이면 음 칸 아군 공격에 느리게 %d%%" % [v.call(&"MoonYinEnergy"), v.call(&"MoonSlow")]
+	return "아군 전체 공격력 +%d%%, 공속 +%d%% · 배치한 오행 태그 수 +%d" % [v.call(&"CenterAtk"), v.call(&"CenterAps"), v.call(&"CenterCount")]
 
 
 func show_sell_zone(cell: int) -> void:

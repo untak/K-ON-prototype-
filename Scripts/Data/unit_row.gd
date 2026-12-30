@@ -11,6 +11,8 @@ var short_name: String
 var grade: int
 var element: StringName
 var job: StringName
+## 전설 고유 태그 (태양 / 달 / 중심). 대부분 비어 있다
+var unique: StringName
 var atk: float
 var aps: float
 var range_cells: int
@@ -43,6 +45,7 @@ static func from_csv(r: Dictionary) -> UnitRow:
 	u.grade = int(r.Grade)
 	u.element = r.Element
 	u.job = r.Job
+	u.unique = r.Unique
 	u.atk = float(r.AtkSA) * DataTables.config(&"SA")
 	u.aps = float(r.Aps)
 	u.range_cells = int(r.Range)

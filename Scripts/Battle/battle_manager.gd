@@ -534,6 +534,10 @@ func _apply_tags(s: UnitStats, piece: UnitPiece, enemy: EnemyUnit, is_skill: boo
 		enemy.apply_burn(s.effects[&"화"].a, s.effects[&"화"].b, piece.row.id)
 	if piece.aura_burn_left > 0.0:
 		enemy.apply_burn(piece.aura_burn_pct, 3.0, piece.aura_burn_by)
+	if s.sun_burn > 0.0:
+		enemy.apply_burn(s.sun_burn, DataTables.config(&"UniqueSeconds"), piece.row.id)
+	if s.moon_slow > 0.0:
+		enemy.apply_slow(s.moon_slow, DataTables.config(&"UniqueSeconds"))
 	if s.effects.has(&"수"):
 		enemy.apply_slow(s.effects[&"수"].a, s.effects[&"수"].c)
 	if is_skill and s.effects.has(&"목"):

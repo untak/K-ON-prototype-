@@ -40,7 +40,7 @@ func _draw() -> void:
 	draw_circle(Vector2(0, -RADIUS / 2), 1.8, YIN)
 	draw_circle(Vector2(0, RADIUS / 2), 1.8, YANG)
 	draw_set_transform(Vector2.ZERO)
-	var need := DataTables.config_int(&"TaegeukCount")
+	var need := battle.harmony.get_need() if battle.is_running else DataTables.config_int(&"TaegeukCount")
 	for i in need:
 		var dot := at + Vector2.from_angle(-PI / 2 + TAU * i / need) * (RADIUS + 6.0)
 		draw_circle(dot, 3.6, UnitShape.INK)

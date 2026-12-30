@@ -19,7 +19,7 @@ func _ready() -> void:
 		RunState.auto_merge = false  # 아래 규칙 테스트는 직접 합성을 기준으로 쓴다
 	RunState.limit_field = not OS.has_environment("NOLIMIT")
 	if args.is_empty():
-		for test: Callable in [_test_track, _test_tables, _test_shop, _test_merge, _test_auto_merge, _test_synergy, _test_main_tags, _test_tiles, _test_enemy, _test_waves, _test_leak, _test_skills, _test_passives, _test_treasures, _test_events, _test_trial, _test_log, _test_field_limit, _test_damage_meter, _test_stories, _test_harmony, _test_interest, _test_setback, _test_acts, _test_new_treasures, _test_move_treasures, _test_harmony_treasures, _test_wood_and_metal]:
+		for test: Callable in [_test_track, _test_tables, _test_shop, _test_merge, _test_auto_merge, _test_synergy, _test_main_tags, _test_tiles, _test_enemy, _test_waves, _test_leak, _test_skills, _test_passives, _test_treasures, _test_events, _test_trial, _test_log, _test_field_limit, _test_damage_meter, _test_stories, _test_harmony, _test_interest, _test_setback, _test_acts, _test_new_treasures, _test_move_treasures, _test_harmony_treasures, _test_wood_and_metal, _test_legends]:
 			test.call()
 		print("규칙 테스트: %s" % ("전부 통과" if _failed == 0 else "%d개 실패" % _failed))
 	else:
@@ -95,13 +95,13 @@ func _test_track() -> void:
 
 
 func _test_tables() -> void:
-	_check(DataTables.units.size() == 30, "기물 30종")
-	_check(DataTables.units_by_grade.map(func(l: Array) -> int: return l.size()) == [0, 9, 8, 7, 6], "등급 9 / 8 / 7 / 6")
+	_check(DataTables.units.size() == 31, "기물 31종")
+	_check(DataTables.units_by_grade.map(func(l: Array) -> int: return l.size()) == [0, 9, 8, 6, 8], "등급 9 / 8 / 6 / 8")
 	for e in DataTables.ELEMENTS:
 		for j in DataTables.JOBS:
-			_check(DataTables.units.values().filter(func(r: UnitRow) -> bool: return r.element == e and r.job == j).size() == 1, "%s %s 하나씩" % [e, j])
+			_check(DataTables.units.values().filter(func(r: UnitRow) -> bool: return r.element == e and r.job == j).size() == (2 if e == &"수" and j == &"무당" else 1), "%s %s 하나씩(수 무당만 옥토끼까지 둘)" % [e, j])
 	for j in DataTables.JOBS:
-		_check(DataTables.units_by_grade[4].filter(func(r: UnitRow) -> bool: return r.job == j).size() == 1, "직업마다 전설 하나")
+		_check(DataTables.units_by_grade[4].filter(func(r: UnitRow) -> bool: return r.job == j).size() >= 1, "직업마다 전설이 있다")
 	for tag in DataTables.synergies:
 		_check(DataTables.synergies[tag].map(func(t: Dictionary) -> int: return t.count) == [1, 3, 5], "1 / 3 / 5 단계")
 	_check(is_equal_approx(DataTables.battles[1].hp, DataTables.config(&"SH")) and is_equal_approx(DataTables.battles[4].boss_hp, 20 * DataTables.config(&"SH")), "적 체력은 기준 체력의 배수")
@@ -564,6 +564,28 @@ func _test_wood_and_metal() -> void:
 	_check(front.is_dead and back.hp < 1000.0, "금 5단계: 치명타로 처치하면 남은 피해가 옆 적에게")
 	b.clear()
 	b.free()
+
+
+func _test_legends() -> void:
+	var s := _new_state({0: [&"samjogo", 1], 1: [&"hwarang", 1], 2: [&"oktokki", 1]})
+	s.yang.assign([0, 1])
+	s.yin.assign([2])
+	var plain := DataTables.config(&"YangAtk")
+	_check(s.get_stats(1).atk_pct >= plain + 30.0 and s.get_stats(1).sun_burn == 5.0, "태양: 양 칸 강화와 화상")
+	_check(s.get_stats(2).yin_guard == 100.0 and s.get_stats(2).moon_slow == 30.0, "달: 음 칸 강화와 느리게")
+	_check(s.is_story_done(&"yinyang"), "삼족오와 옥토끼로 음양의 조화")
+	var b := _new_battle(s)
+	_add_enemy(b, 100.0, 100000.0)
+	b.cast_story(&"yinyang")
+	_check(b.harmony.get_need() == 4 and is_equal_approx(b.harmony.get_power(), DataTables.config(&"TaegeukPower") * 2.5), "각성: 필요 4, 위력 2.5배")
+	for i in 3:
+		b.harmony.gauge = 4
+		b.harmony.step(1.0 / 30.0)
+	_check(b.harmony.taegeuks == 3 and not b.harmony.is_spent(), "각성: 태극 횟수 제한 없음")
+	b.clear()
+	b.free()
+	s = _new_state({0: [&"hwangryong", 1], 1: [&"hwarang", 1], 2: [&"jeonwoochi", 1]})
+	_check(s.counts[&"금"] == 3 and s.get_stats(1).atk_pct >= 20.0, "중심: 오행 수 +1, 아군 강화")
 
 
 func _test_harmony_treasures() -> void:

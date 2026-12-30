@@ -638,6 +638,10 @@ func _refresh_tags() -> void:
 		counts[tag] = rows.keys().filter(func(r: UnitRow) -> bool: return r.has_tag(tag)).size()
 		if counts[tag] > 0 and tokens.has(tag):
 			counts[tag] += int(DataTables.treasures[&"token"].value)
+	if rows.keys().any(func(r: UnitRow) -> bool: return r.unique == &"중심"):
+		for tag in DataTables.ELEMENTS:
+			if counts[tag] > 0:
+				counts[tag] += DataTables.config_int(&"CenterCount")
 	_refresh_stories(rows)
 	if is_auto_main:
 		_fill_main_tags()
@@ -735,6 +739,7 @@ func get_stats(cell: int) -> UnitStats:
 		return s
 	_apply_tile(s, cell, piece)
 	_apply_earth(s, cell, piece)
+	_apply_unique(s)
 	for tag in tiers:
 		if tiers[tag] > 0 and (row.has_tag(tag) or is_for_all(tiers[tag])):
 			s.effects[tag] = get_tier_info(tag)
@@ -762,6 +767,33 @@ func get_stats(cell: int) -> UnitStats:
 	if treasures.has(&"flute") and has_top_tier():
 		s.atk_pct += DataTables.treasures[&"flute"].value
 	return s
+
+
+## 전설 고유 태그를 가진 기물이 선 칸. 배치되어 있지 않으면 -1.
+func get_unique_cell(tag: StringName) -> int:
+	for c: int in units:
+		if not TrackLayout.is_bench(c) and units[c].row.unique == tag:
+			return c
+	return -1
+
+
+## 태양은 양 칸을, 달은 음 칸을, 중심은 모두를 키운다. 태양·달이 제 칸에 서면 효과가 더 붙는다.
+func _apply_unique(s: UnitStats) -> void:
+	if get_unique_cell(&"중심") >= 0:
+		s.atk_pct += DataTables.config(&"CenterAtk")
+		s.aps_pct += DataTables.config(&"CenterAps")
+	var sun := get_unique_cell(&"태양")
+	if sun >= 0 and s.is_yang:
+		s.atk_pct += DataTables.config(&"SunYangAtk")
+		if get_earth_kinds(sun).has(&"양"):
+			s.sun_burn = DataTables.config(&"SunBurn")
+	var moon := get_unique_cell(&"달")
+	if moon >= 0 and s.is_yin:
+		s.atk_pct -= DataTables.config(&"YinAtk") * (1.0 - s.yin_guard / 100.0)
+		s.yin_guard = 100.0
+		s.energy_mult += DataTables.config(&"MoonYinEnergy") / 100.0
+		if get_earth_kinds(moon).has(&"음"):
+			s.moon_slow = DataTables.config(&"MoonSlow")
 
 
 ## 토 기물이 그 칸에서 주는 버프의 종류: 양 칸 &"양" / 음 칸 &"음" / 그 밖 &"평"

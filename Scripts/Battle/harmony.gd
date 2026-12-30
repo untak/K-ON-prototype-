@@ -11,6 +11,8 @@ var count: int
 var taegeuks: int
 ## 태극까지 쌓인 수. 이번 전투의 태극을 다 쓰면 더 쌓이지 않는다
 var gauge: int
+## 음양의 조화 각성 {TaegeukCount, TaegeukMult}. 비어 있으면 각성 전
+var awake: Dictionary[StringName, float] = {}
 
 var _battle: WeakRef
 ## 다시 생길 칸 [{kind, left, avoid}]
@@ -26,6 +28,7 @@ func reset() -> void:
 	count = 0
 	taegeuks = 0
 	gauge = 0
+	awake = {}
 	_returning.clear()
 
 
@@ -45,7 +48,17 @@ func get_atk() -> float:
 
 ## 이번 전투의 태극을 다 썼는가
 func is_spent() -> bool:
-	return taegeuks >= int(_get_config(&"TaegeukMax"))
+	return awake.is_empty() and taegeuks >= int(_get_config(&"TaegeukMax"))
+
+
+## 태극에 필요한 게이지
+func get_need() -> int:
+	return int(awake.get(&"TaegeukCount", DataTables.config(&"TaegeukCount")))
+
+
+## 태극으로 쓰는 스킬의 위력(배)
+func get_power() -> float:
+	return DataTables.config(&"TaegeukPower") * awake.get(&"TaegeukMult", 1.0)
 
 
 func step(delta: float) -> void:
@@ -69,7 +82,7 @@ func step(delta: float) -> void:
 		if battle.fx != null:
 			battle.fx.swap_bonus(bonus)
 	# 태극은 아까우니 때릴 적이 있을 때 터뜨린다
-	if gauge >= DataTables.config_int(&"TaegeukCount") and battle.enemies.any(func(e: EnemyUnit) -> bool: return not e.is_dead):
+	if gauge >= get_need() and battle.enemies.any(func(e: EnemyUnit) -> bool: return not e.is_dead):
 		_burst(battle)
 
 
@@ -116,4 +129,4 @@ func _burst(battle: BattleManager) -> void:
 		battle.fx.taegeuk()
 	for cell: int in battle.stats.keys():
 		if battle.stats.has(cell):
-			SkillCaster.cast(battle, cell, battle.state.units[cell], DataTables.config(&"TaegeukPower"), true)
+			SkillCaster.cast(battle, cell, battle.state.units[cell], get_power(), true)
