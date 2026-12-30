@@ -19,7 +19,7 @@ func _ready() -> void:
 		RunState.auto_merge = false  # 아래 규칙 테스트는 직접 합성을 기준으로 쓴다
 	RunState.limit_field = not OS.has_environment("NOLIMIT")
 	if args.is_empty():
-		for test: Callable in [_test_track, _test_tables, _test_shop, _test_merge, _test_auto_merge, _test_synergy, _test_main_tags, _test_tiles, _test_enemy, _test_waves, _test_leak, _test_skills, _test_passives, _test_treasures, _test_events, _test_trial, _test_log, _test_field_limit, _test_damage_meter, _test_stories, _test_harmony, _test_interest, _test_setback, _test_acts, _test_new_treasures]:
+		for test: Callable in [_test_track, _test_tables, _test_shop, _test_merge, _test_auto_merge, _test_synergy, _test_main_tags, _test_tiles, _test_enemy, _test_waves, _test_leak, _test_skills, _test_passives, _test_treasures, _test_events, _test_trial, _test_log, _test_field_limit, _test_damage_meter, _test_stories, _test_harmony, _test_interest, _test_setback, _test_acts, _test_new_treasures, _test_move_treasures, _test_harmony_treasures]:
 			test.call()
 		print("규칙 테스트: %s" % ("전부 통과" if _failed == 0 else "%d개 실패" % _failed))
 	else:
@@ -30,7 +30,10 @@ func _ready() -> void:
 			battle.boss_hp *= boss_scale
 			battle.hp_free *= scale
 			battle.boss_hp_free *= boss_scale
-		_simulate(int(args[0]), args[1], args[2])
+		if args[1] == "EVAL":  # 보물 평가: -- 판수 EVAL 보물,보물,... 체력배수. atk20은 '아군 전체 공격력 +20%'로, 점수의 자가 된다
+			_evaluate(int(args[0]), args[2])
+		else:
+			_simulate(int(args[0]), args[1], args[2])
 	get_tree().quit(1 if _failed > 0 else 0)
 
 
@@ -208,9 +211,28 @@ func _test_main_tags() -> void:
 	_check(s.toggle_main(&"저승") != s.chosen.is_empty() and s.chosen.size() <= 3, "직접 고르기")
 	s.set_auto_main()
 	_check(s.tiers[&"화"] == 3, "자동으로 되돌리기")
+	_test_main_swap()
 	for i in 4:
 		s.toggle_main(DataTables.get_all_tags()[i])
 	_check(s.chosen.size() <= 3 and s.tiers.values().filter(func(t: int) -> bool: return t >= 2).size() <= 3, "3단계 이상은 셋까지")
+
+
+func _test_main_swap() -> void:
+	# 전투 중에 셋이 된 태그가 주력이 아니어도, 자동이면 낮은 주력과 바뀐다
+	var s := _new_state({0: [&"pojol", 1], 1: [&"pungmul", 1], 2: [&"bulgae", 1], 3: [&"samjogo", 1]})
+	s.chosen.assign([&"화", &"신궁", &"도깨비"])
+	s.begin_battle()
+	s._update()
+	_check(not s.chosen.has(&"목"), "전투 중 수가 같으면 그대로")
+	s.receive(_unit(&"jumong"), 1, 5)
+	_check(s.counts[&"목"] == 3 and s.chosen.has(&"목") and s.tiers[&"목"] == 2 and s.chosen.size() == 3, "전투 중에 셋을 채우면 자동으로 주력")
+	# 직접 바꾸기: 전투마다 한 번
+	var out: StringName = s.chosen.filter(func(t: StringName) -> bool: return t != &"목")[0]
+	_check(s.swap_main(&"목", &"저승") and s.tiers[&"목"] == 1 and not s.is_auto_main, "전투 중 교체")
+	_check(not s.swap_main(out, &"목") and not s.chosen.has(&"목"), "전투마다 한 번")
+	s.end_battle()
+	_check(s.swap_main(&"저승", &"목") and s.swap_main(&"목", &"저승") and s.swap_main(&"저승", &"목") and s.tiers[&"목"] == 2, "준비 중에는 몇 번이든")
+	_check(not s.swap_main(&"목", out) and not s.swap_main(&"금", &"토"), "잘못된 교체")
 
 
 func _test_tiles() -> void:
@@ -431,7 +453,7 @@ func _test_new_treasures() -> void:
 	var own := func(s: RunState, id: StringName) -> void:
 		s.treasures.append(id)
 		s._update()
-	_check(DataTables.treasures.size() == 26, "보물 26종")
+	_check(DataTables.treasures.size() == 35, "보물 35종")
 	var s := _new_state({0: [&"hwarang", 1], 1: [&"bulgae", 1], 2: [&"gumiho", 3], 3: [&"pojol", 3]})
 	var atk := func(cell: int) -> float: return s.get_stats(cell).atk_pct
 	var common: float = atk.call(0)
@@ -445,7 +467,7 @@ func _test_new_treasures() -> void:
 	s.units[4] = UnitPiece.new(_unit(&"mulgwishin") if DataTables.units.has(&"mulgwishin") else DataTables.units.values().filter(func(u: UnitRow) -> bool: return u.element == &"수")[0], 1)
 	s.units[5] = UnitPiece.new(DataTables.units.values().filter(func(u: UnitRow) -> bool: return u.element == &"토")[0], 1)
 	s._update()
-	_check(atk.call(2) >= epic + 12 + 35, "다섯 오행이면 천부인 +35%")
+	_check(atk.call(2) >= epic + 12 + 70, "다섯 오행이면 천부인 +70%")
 	var reach: int = s.get_stats(3).range_cells
 	var far: int = s.get_stats(2).range_cells
 	own.call(s, &"daedong")
@@ -487,6 +509,71 @@ func _test_new_treasures() -> void:
 		b._attack(0, s.units[0])
 		dealt.append(before - e.hp)
 	_check(dealt[0] > 0.0 and is_equal_approx(dealt[5], dealt[0]) and absf(dealt[6] - dealt[0] * 3) < 1.0, "칠지도는 일곱 번째만 3배")
+	b.free()
+
+
+func _test_move_treasures() -> void:
+	var s := _new_state({0: [&"hwarang", 1], 14: [&"geotaji", 1], 7: [&"bulgae", 1]})
+	s.yang.clear()
+	s.yin.clear()
+	s.treasures.assign([&"chukji", &"sotdae", &"yut"])
+	var b := _new_battle(s)
+	var mover := s.units[0]
+	mover.energy = 0.0
+	s.move(0, 6)
+	_check(mover.get_haste() == 30.0, "축지부 공격 속도 +30%")
+	_check(s.units[7].get_atk_bonus() == 12.0 and s.units[14].get_atk_bonus() == 0.0 and mover.get_atk_bonus() == 0.0, "솟대는 도착한 자리의 이웃만")
+	_check([10.0, 20.0, 30.0, 40.0, 50.0].has(mover.energy), "윷판 기운 10~50")
+	var got := mover.energy
+	s.move(6, 0)
+	_check(mover.energy == got, "대기 8초")
+	mover.treasure_cooldown = 0.0
+	s.move(0, 1)
+	_check(mover.energy > got and b.move_effects["윷판"] == 2, "대기가 끝나면 다시")
+	s.move(14, 1)
+	_check(b.move_effects["윷판"] == 3, "맞바꾸면 대기가 끝난 쪽만")
+	var seen := [0, 0, 0, 0, 0]
+	for i in 16000:
+		seen[b._throw_yut() - 1] += 1
+	for i in 5:
+		_check(absf(seen[i] / 1000.0 - [4, 6, 4, 1, 1][i]) < 0.4, "윷 확률 %s" % [seen])
+	b.free()
+
+
+func _test_harmony_treasures() -> void:
+	var s := _new_state({0: [&"hwarang", 1], 1: [&"geotaji", 1]})
+	s.yang.assign([0])
+	s.yin.assign([1])
+	s.treasures.assign([&"angbu", &"patjuk", &"mirror", &"ojakgyo", &"irwol", &"cheonsang"])
+	s._update()
+	var b := _new_battle(s)
+	var e := _add_enemy(b, 300.0, 1000000.0, true)
+	var step := func(count: int) -> void:
+		for i in count:
+			b.harmony.step(1.0 / 30.0)
+	step.call(88)
+	_check(s.units[0].charge == &"", "앙부일구: 3초 전")
+	b.hit(0, s.units[0], e, 1.0, false)
+	var plain := e.max_hp - e.hp
+	step.call(4)
+	_check(s.units[0].charge == &"양", "앙부일구: 3초면 머금는다")
+	e.hp = e.max_hp
+	b.hit(0, s.units[0], e, 1.0, false)
+	var stats := b.stats[0]
+	_check(is_equal_approx((e.max_hp - e.hp) / plain, stats.get_atk(20.0) / stats.get_atk()), "청동거울 +20%")
+	s.move(0, 1)
+	b.harmony.step(0.01)
+	_check(b.harmony.count == 2 and b.harmony.gauge == 4, "오작교: 맞바꾸면 게이지 4")
+	step.call(116)
+	_check(s.yang.is_empty(), "동지 팥죽: 4초 전")
+	step.call(6)
+	_check(s.yang.size() == 1 and s.yin.size() == 1, "동지 팥죽: 4초면 다시 생긴다")
+	b.harmony.count = 30
+	_check(is_equal_approx(b.harmony.get_atk(), 40.0), "일월오봉도: 열 번까지")
+	for i in 3:
+		b.harmony.gauge = 5
+		b.harmony.step(0.01)
+	_check(b.harmony.taegeuks == 2 and b.harmony.is_spent(), "천문도: 태극 두 번")
 	b.free()
 
 
@@ -726,6 +813,10 @@ func _test_treasures() -> void:
 	s.hp = 90
 	s.offers.assign([{id = &"wellwater", tag = &""}])
 	s.coins = 3
+	s.treasures.assign([&"flute", &"cheonbuin", &"purse"])
+	_check(s.get_treasure_status(&"flute").begins_with("꺼짐") and s.get_treasure_status(&"cheonbuin").contains("오행") and s.get_treasure_status(&"purse") == "", "보물 상태 글")
+	s.treasures.clear()
+	_check(RunState.get_treasure_cost({id = &"whetstone"}) == 2 and RunState.get_treasure_cost({id = &"brush"}) == 4 and RunState.get_treasure_cost({id = &"flute"}) == 8, "등급별 보물 값")
 	_check(not s.take_treasure(0, 4) and s.take_treasure(0) and s.hp == 100, "정화수는 100까지")
 	s.offers.assign([{id = &"brush", tag = &""}])
 	s.coins = 5
@@ -851,6 +942,17 @@ func _test_damage_meter() -> void:
 			lost += info.hp * DataTables.config(StringName("Wave%dHp" % (wave + 1))) * DataTables.enemies[id].hp_mult
 	_check(b.leaked == 0 and absf(b.meter.get_total() - lost) < 1.0, "합계 = 잡은 적의 체력 (%.1f / %.1f)" % [b.meter.get_total(), lost])
 	b.free()
+
+
+func _evaluate(runs: int, list: String) -> void:
+	for item in list.split(","):
+		var id := StringName(item)
+		if item.begins_with("atk"):
+			id = &"whetstone"
+			DataTables.treasures[id].value = float(item.trim_prefix("atk"))
+		for i in runs:
+			for number in [5, 7, 9, 10, 12]:
+				print("EVAL ", item, " ", i, " ", number, " ", " ".join(Bot.new(&"RUN", &"casual", i + 1).evaluate(id, i + 1, number).map(func(x: float) -> String: return "%.1f" % x)))
 
 
 func _simulate(runs: int, mode: StringName, plan: StringName) -> void:

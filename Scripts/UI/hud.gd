@@ -28,6 +28,7 @@ var synergy := SynergyPanel.new()
 var hurt := HurtFx.new()
 var damage := DamagePanel.new()
 var stories := StoryPanel.new()
+var treasures := TreasurePanel.new()
 var story_bar := StoryBar.new()
 var gauge := HarmonyGauge.new()
 var tip := HarmonyTip.new()
@@ -46,6 +47,7 @@ var _shop := HBoxContainer.new()
 var _cards: Array[ShopCard] = []
 var _coins := UiStyle.label("", 16, UiStyle.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
 var _exp_button: Button
+var _treasure_button: Button
 var _reroll_button: Button
 ## 보드를 보려고 잠깐 닫은 선택 창을 다시 여는 함수
 var _pending := Callable()
@@ -79,13 +81,17 @@ func _ready() -> void:
 	stories.hide()
 	tip.gauge = gauge
 	tip.is_covered = func(point: Vector2) -> bool:
-		return popup.visible or [synergy, stories, damage, _detail].any(func(c: Control) -> bool: return c.visible and c.get_global_rect().has_point(point))
+		return popup.visible or [synergy, stories, treasures, damage, _detail].any(func(c: Control) -> bool: return c.visible and c.get_global_rect().has_point(point))
 	add_child(tip)
 	_toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	UiStyle.place(_toasts, Rect2(0, 340, 360, 40), self)
 	add_child(hurt)
 	add_child(awaken)
 	add_child(popup)
+	UiStyle.place(treasures, Rect2(8, 104, 344, 60), self)
+	for panel: Control in [treasures, damage]:  # 보상 창의 전설 카드보다도 위에 보인다
+		panel.z_index = 2
+	treasures.hide()
 	UiStyle.place(damage, Rect2(6, 551, 348, 163), self)  # 보상과 기록 창 위에서도 보이게
 
 
@@ -95,6 +101,7 @@ func setup(run_state: RunState) -> void:
 	_strip.state = state
 	synergy.state = state
 	damage.state = state
+	treasures.state = state
 	stories.state = state
 	story_bar.state = state
 	story_bar.battle = battle
@@ -111,6 +118,7 @@ func setup(run_state: RunState) -> void:
 	_sell_zone.hide()
 	synergy.hide()
 	stories.hide()
+	treasures.hide()
 	damage.hide()
 	popup.hide()
 	_pending = Callable()
@@ -125,6 +133,7 @@ func hide_game() -> void:
 	_detail.hide()
 	synergy.hide()
 	stories.hide()
+	treasures.hide()
 	damage.hide()
 
 
@@ -143,6 +152,7 @@ func _build_top() -> void:
 		if synergy.visible and synergy.selected == tag:
 			synergy.hide()
 		else:
+			treasures.hide()
 			synergy.open(tag))
 	UiStyle.place(_strip, Rect2(5, 28, 350, 73), _top)
 
@@ -152,6 +162,8 @@ func _build_bottom() -> void:
 	story_bar.story_pressed.connect(_press_story)
 	UiStyle.place(story_bar, Rect2(2, 106, 38, 330), _bottom)
 	UiStyle.place(gauge, Rect2(318, 374, 42, 62), _bottom)
+	_treasure_button = UiStyle.button("", UiStyle.PANEL.lightened(0.08), 11, toggle_treasures)
+	UiStyle.place(_treasure_button, Rect2(320, 106, 38, 44), _bottom)
 	UiStyle.place(UiStyle.button("피해\n통계", UiStyle.PANEL.lightened(0.08), 11, toggle_damage), DAMAGE_BUTTON, _bottom)
 	_start_button = UiStyle.button("", UiStyle.RED, 14, start_pressed.emit)
 	UiStyle.place(_start_button, SIDE, _bottom)
@@ -243,6 +255,8 @@ func refresh() -> void:
 	_strip.queue_redraw()
 	synergy.refresh()
 	stories.refresh()
+	treasures.refresh()
+	_treasure_button.text = "보물\n%d" % state.get_owned().size()
 	if _detail.visible:
 		show_detail(board.selected) if _detail_row == null else show_row(_detail_row)
 
@@ -281,6 +295,8 @@ func refresh_info(slow_left: float = 0.0) -> void:
 ## 멈춘 동안 정보는 볼 수 있고 판을 바꾸는 단추는 흐려진다.
 func set_paused(paused: bool, slow_left: float) -> void:
 	is_paused = paused
+	synergy.is_locked = paused
+	synergy.refresh()
 	_pause_frame.visible = paused
 	for node: CanvasItem in [_shop, _exp_button, _reroll_button]:
 		node.modulate.a = 0.55 if paused else 1.0
@@ -304,6 +320,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func _toggle_stories() -> void:
 	board.select(-1)
 	synergy.hide()
+	treasures.hide()
 	if stories.visible:
 		stories.hide()
 	else:
@@ -409,6 +426,16 @@ func _check_coins(slot: int) -> bool:
 	return row != null and state.coins >= row.get_cost()
 
 
+func toggle_treasures() -> void:
+	board.select(-1)
+	synergy.hide()
+	stories.hide()
+	if treasures.visible:
+		treasures.hide()
+	else:
+		treasures.open()
+
+
 func is_sell_area(point: Vector2) -> bool:
 	return point.y >= BOTTOM_TOP
 
@@ -504,6 +531,7 @@ func _add_peek_button(text: String) -> void:
 
 
 func _finish_choice(on_done: Callable) -> void:
+	treasures.hide()
 	clear_pending()
 	on_done.call()
 
@@ -515,9 +543,10 @@ func show_reward(title: String, summary: String, on_done: Callable) -> void:
 	popup.add_text(summary, 12)
 	add_big_map()
 	popup.add_text("보물을 하나 고른다", 12, UiStyle.GOLD)
-	_add_cards(0, true, on_done)
+	_add_cards(false, true, on_done)
 	if not state.log.battles.is_empty():
 		popup.add_button("기물별 피해량", UiStyle.BLUE, toggle_damage)
+	popup.add_button("가진 보물 %d개 보기" % state.get_owned().size(), UiStyle.BLUE, toggle_treasures)
 	_add_peek_button("내 기물과 시너지 보기")
 
 
@@ -525,13 +554,14 @@ func show_treasure_shop(on_done: Callable, is_first: bool = true) -> void:
 	_pending = show_treasure_shop.bind(on_done, false)
 	popup.open("보물 상점")
 	popup.add_text("하나만 살 수 있다. 가진 엽전 %d · 남기면 다음 전투에 이자 +%d" % [state.coins, state.get_interest()], 11, UiStyle.TEXT_DIM)
-	_add_cards(DataTables.config_coins(&"TreasureCostSC"), is_first, on_done)
+	_add_cards(true, is_first, on_done)
+	popup.add_button("가진 보물 %d개 보기" % state.get_owned().size(), UiStyle.BLUE, toggle_treasures)
 	_add_peek_button("내 기물과 시너지 보기")
 	popup.add_button("사지 않고 떠난다", UiStyle.BLUE, _finish_choice.bind(on_done))
 
 
 ## 카드 석 장. 차례로 뒤집히고, 덮인 카드를 누르면 모두 바로 열린다.
-func _add_cards(cost: int, animated: bool, on_done: Callable) -> void:
+func _add_cards(is_shop: bool, animated: bool, on_done: Callable) -> void:
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override(&"separation", 6)
@@ -539,6 +569,7 @@ func _add_cards(cost: int, animated: bool, on_done: Callable) -> void:
 	var cards: Array[TreasureCard] = []
 	var delay := 0.35
 	for i in state.offers.size():
+		var cost := RunState.get_treasure_cost(state.offers[i]) if is_shop else 0
 		var card := TreasureCard.new(state.offers[i], delay, cost, state.coins >= cost)
 		delay += 0.25 + (TreasureCard.LEAK if card.is_legendary() else 0.0)
 		card.skip_requested.connect(func() -> void:
@@ -585,9 +616,10 @@ func show_event(id: StringName, on_done: Callable) -> void:
 
 func show_menu(on_quit: Callable, on_close: Callable) -> void:
 	popup.open("잠시 멈춤")
-	var owned := state.get_owned().map(func(o: Dictionary) -> String: return RunState.get_treasure_name(o) + ("" if o.id == &"token" else " (%s)" % DataTables.treasures[o.id].desc))
-	popup.add_text("보물: " + ("없음" if owned.is_empty() else ", ".join(owned)), 11, UiStyle.TEXT_DIM)
-	popup.add_button("계속하기", UiStyle.GREEN, on_close)
+	popup.add_button("계속하기", UiStyle.GREEN, func() -> void:
+		treasures.hide()
+		on_close.call())
+	popup.add_button("가진 보물 %d개 보기" % state.get_owned().size(), UiStyle.BLUE, toggle_treasures)
 	var muted := AudioServer.is_bus_mute(0)
 	popup.add_button("소리 켜기" if muted else "소리 끄기", UiStyle.BLUE, func() -> void:
 		AudioServer.set_bus_mute(0, not muted)

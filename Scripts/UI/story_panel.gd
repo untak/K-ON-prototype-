@@ -26,7 +26,7 @@ func _init() -> void:
 	_list.custom_minimum_size = Vector2(330, DataTables.stories.size() * ROW)
 	_list.draw.connect(_draw_list)
 	box.add_child(_list)
-	var help := UiStyle.label("음양 조화: 음·양 칸에 %d초 서면 기운을 머금는다. 반대 칸으로 옮기면 스킬이 바로 나간다. 태극 게이지가 %d 쌓이면 모두가 함께 %s배로 쓴다. 두 기물을 맞바꾸면 게이지가 더 쌓인다." % [DataTables.config_int(&"ChargeSeconds"), DataTables.config_int(&"TaegeukCount"), String.num(DataTables.config(&"TaegeukPower"), 1).trim_suffix(".0")], 11)
+	var help := UiStyle.label("음양 조화: 음·양 칸에 잠시 서면 기운을 머금는다. 반대 칸으로 옮기면 스킬이 바로 나간다. 태극 게이지가 %d 쌓이면 모두가 함께 %s배로 쓴다. 두 기물을 맞바꾸면 게이지가 더 쌓인다." % [DataTables.config_int(&"TaegeukCount"), String.num(DataTables.config(&"TaegeukPower"), 1).trim_suffix(".0")], 11)
 	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	help.custom_minimum_size.x = 326
 	box.add_child(help)

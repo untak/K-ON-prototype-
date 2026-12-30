@@ -24,8 +24,8 @@ var exec_count: int
 var orbs: int
 var moves: int
 var move_cooldown: float
-## 짚신이 다시 걸리기까지 남은 시간
-var sandals_cooldown: float
+## 옮길 때 켜지는 보물이 다시 걸리기까지 남은 시간
+var treasure_cooldown: float
 ## 젯부기 삼형제가 다음에 쓸 무구
 var tool_next: int
 var stun_next: float
@@ -38,7 +38,7 @@ var aura_burn_by: StringName
 var end_energy_left: float
 ## 머금은 기운 (&"양" / &"음", 없으면 빈 이름). 반대 칸에 닿으면 조화가 터진다.
 var charge: StringName
-## 지금 밟은 칸의 기운과 머금은 정도(초)
+## 지금 밟은 칸의 기운과 머금은 정도(1이면 다 머금는다)
 var absorb_kind: StringName
 var absorb: float
 
@@ -64,7 +64,7 @@ func reset_battle() -> void:
 	orbs = int(p.get(&"OrbStart", 0.0))
 	moves = 0
 	move_cooldown = 0.0
-	sandals_cooldown = 0.0
+	treasure_cooldown = 0.0
 	tool_next = 0
 	stun_next = 0.0
 	merges_seen = 0

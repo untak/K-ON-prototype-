@@ -4,6 +4,9 @@ extends RefCounted
 ## 한 판의 상태와 규칙: 구간·생명력·엽전·상점·대기석·합성·주력 태그·음/양 칸·보물·이벤트.
 ## 화면을 모르는 순수 로직이라 헤드리스로 테스트할 수 있다.
 
+## 음양 수치를 바꾸는 보물
+const HARMONY_TREASURES: Dictionary[StringName, StringName] = {&"ChargeSeconds": &"angbu", &"TileReturn": &"patjuk", &"SwapBonus": &"ojakgyo", &"HarmonyAtkMax": &"irwol", &"TaegeukMax": &"cheonsang"}
+
 signal changed
 signal unit_placed(cell: int)
 ## 합성 방식 비교 시험용. 켜면 짝이 모이는 대로 합쳐지고, 끄면 직접 겹쳐야 합성된다. 앱을 켜 둔 동안 다음 판에도 이어진다.
@@ -56,6 +59,8 @@ var past_battles: int = 0
 var chosen: Array[StringName] = []
 ## 많이 모인 태그부터 저절로 주력으로 삼는다. 직접 고르면 꺼진다.
 var is_auto_main: bool = true
+## 이번 전투에서 직접 바꾼 횟수
+var main_swaps: int = 0
 var counts: Dictionary[StringName, int] = {}
 var tiers: Dictionary[StringName, int] = {}
 ## 설화마다 배치 칸에 있는 서로 다른 기물 수
@@ -164,6 +169,7 @@ func has_next_battle() -> bool:
 
 func begin_battle() -> void:
 	in_battle = true
+	main_swaps = 0
 	_hp_at_start = hp
 	for cell in units:
 		var piece := units[cell]
@@ -565,7 +571,23 @@ func has_top_tier() -> bool:
 	return tiers.values().has(DataTables.TOP_TIER)
 
 
-## 주력을 켜거나 끈다. 전투 중에는 바꾸지 못한다.
+## 주력 하나를 빼고 그 자리에 다른 태그를 넣는다. 전투 중에는 전투마다 정해진 횟수만 된다.
+func swap_main(from: StringName, to: StringName) -> bool:
+	if not chosen.has(from) or chosen.has(to) or (in_battle and get_main_swaps_left() <= 0):
+		return false
+	if in_battle:
+		main_swaps += 1
+	chosen[chosen.find(from)] = to
+	is_auto_main = false
+	_update()
+	return true
+
+
+func get_main_swaps_left() -> int:
+	return DataTables.config_int(&"MainSwapMax") - main_swaps
+
+
+## 주력을 켜거나 끈다. 전투 중에는 swap_main으로만 바꾼다.
 func toggle_main(tag: StringName) -> bool:
 	if in_battle:
 		return false
@@ -586,7 +608,8 @@ func set_auto_main() -> void:
 		_update()
 
 
-## 많이 모인 태그부터 채운다. 수가 같으면 이미 주력인 쪽을 두고, 전투 중에는 빈자리만 채운다.
+## 많이 모인 태그부터 채운다. 수가 같으면 이미 주력인 쪽을 둔다.
+## 전투 중에는 빈자리를 채우고, 더 높은 단계를 켤 수 있는 태그가 있을 때만 가장 낮은 주력과 바꾼다. 그래서 켜진 단계가 낮아지는 일은 없다.
 func _fill_main_tags() -> void:
 	var order := DataTables.get_all_tags().filter(func(t: StringName) -> bool: return counts[t] > 0)
 	var score := func(t: StringName) -> int: return counts[t] * 100 + (50 if chosen.has(t) else 0) - DataTables.get_all_tags().find(t)
@@ -595,8 +618,17 @@ func _fill_main_tags() -> void:
 		chosen.assign(order.slice(0, DataTables.config_int(&"MainTags")))
 		return
 	for tag: StringName in order:
-		if chosen.size() < DataTables.config_int(&"MainTags") and not chosen.has(tag):
+		if chosen.has(tag):
+			continue
+		if chosen.size() < DataTables.config_int(&"MainTags"):
 			chosen.append(tag)
+			continue
+		var lowest := 0
+		for i in chosen.size():
+			if get_reached_tier(chosen[i]) < get_reached_tier(chosen[lowest]):
+				lowest = i
+		if get_reached_tier(tag) > maxi(get_reached_tier(chosen[lowest]), 1):
+			chosen[lowest] = tag
 
 
 ## 배치 칸의 서로 다른 기물 수만 센다. 별 등급과 같은 기물 여럿은 상관없다.
@@ -827,6 +859,32 @@ static func get_treasure_name(offer: Dictionary) -> String:
 ## 가진 보물의 값. 없으면 0
 func get_treasure_value(id: StringName) -> float:
 	return DataTables.treasures[id].value if treasures.has(id) else 0.0
+
+
+## 음양 수치에 보물을 더한 값. 규칙과 도움말이 같이 쓴다.
+func get_harmony_config(key: StringName) -> float:
+	return DataTables.config(key) + get_treasure_value(HARMONY_TREASURES[key])
+
+
+## 조건이 있는 보물이 지금 켜졌는가. 조건이 없으면 빈 글.
+func get_treasure_status(id: StringName) -> String:
+	match id:
+		&"flute":
+			return "켜짐" if has_top_tier() else "꺼짐 · 5단계 시너지 없음"
+		&"cheonbuin":
+			var filled := DataTables.ELEMENTS.filter(func(t: StringName) -> bool: return counts[t] > 0).size()
+			return "켜짐" if filled == DataTables.ELEMENTS.size() else "꺼짐 · 오행 %d/%d" % [filled, DataTables.ELEMENTS.size()]
+		&"cheomseongdae":
+			var stars := get_field_pieces().filter(func(p: UnitPiece) -> bool: return p.star >= 3).size()
+			return "켜짐 · 3성 %d개" % stars if stars > 0 else "꺼짐 · 3성 없음"
+		&"swallow":
+			return "켜짐" if has_setback else "꺼짐"
+	return ""
+
+
+## 보물 상점의 값. 등급이 높을수록 비싸다.
+static func get_treasure_cost(offer: Dictionary) -> int:
+	return DataTables.config_coins(StringName("TreasureCost%dSC" % DataTables.treasures[offer.id].grade))
 
 
 ## 보물 하나를 가진다. cost는 상점 구간에서만 낸다.

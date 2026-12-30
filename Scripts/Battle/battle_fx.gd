@@ -97,6 +97,10 @@ func echo(cell: int) -> void:
 	damage_text.add(TrackLayout.cells[cell], "한 번 더!", Color("#ffe27a"), 12, 0.9)
 
 
+func yut(cell: int, result: String, energy: float) -> void:
+	damage_text.add(TrackLayout.cells[cell], "%s! 기운 +%d" % [result, energy], Color("#ffe27a"), 12 if energy < 40.0 else 17, 1.0)
+
+
 func charged(cell: int, kind: StringName) -> void:
 	PixelFxSprite.spawn(self, &"ring_gold" if kind == &"양" else &"ring_water", TrackLayout.cells[cell], 0.45)
 	GameSfx.charged()

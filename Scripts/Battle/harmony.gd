@@ -33,14 +33,19 @@ static func get_opposite(kind: StringName) -> StringName:
 	return &"음" if kind == &"양" else &"양"
 
 
+## 보물까지 더한 음양 수치
+func _get_config(key: StringName) -> float:
+	return (_battle.get_ref() as BattleManager).state.get_harmony_config(key)
+
+
 ## 이번 전투에서 조화로 오른 아군 전체 공격력(%)
 func get_atk() -> float:
-	return mini(count, DataTables.config_int(&"HarmonyAtkMax")) * DataTables.config(&"HarmonyAtk")
+	return mini(count, int(_get_config(&"HarmonyAtkMax"))) * DataTables.config(&"HarmonyAtk")
 
 
 ## 이번 전투의 태극을 다 썼는가
 func is_spent() -> bool:
-	return taegeuks >= DataTables.config_int(&"TaegeukMax")
+	return taegeuks >= int(_get_config(&"TaegeukMax"))
 
 
 func step(delta: float) -> void:
@@ -59,9 +64,10 @@ func step(delta: float) -> void:
 		return
 	gauge += count - before
 	if count - before >= 2:
-		gauge += DataTables.config_int(&"SwapBonus")
+		var bonus := int(_get_config(&"SwapBonus"))
+		gauge += bonus
 		if battle.fx != null:
-			battle.fx.swap_bonus(DataTables.config_int(&"SwapBonus"))
+			battle.fx.swap_bonus(bonus)
 	# 태극은 아까우니 때릴 적이 있을 때 터뜨린다
 	if gauge >= DataTables.config_int(&"TaegeukCount") and battle.enemies.any(func(e: EnemyUnit) -> bool: return not e.is_dead):
 		_burst(battle)
@@ -78,8 +84,8 @@ func _step_piece(battle: BattleManager, cell: int, piece: UnitPiece, delta: floa
 		piece.absorb = 0.0
 	if kind == &"":
 		return
-	piece.absorb += delta
-	if piece.absorb < DataTables.config(&"ChargeSeconds"):
+	piece.absorb += delta / _get_config(&"ChargeSeconds")
+	if piece.absorb < 1.0:
 		return
 	piece.charge = kind
 	piece.absorb_kind = &""
@@ -100,7 +106,7 @@ func _trigger(battle: BattleManager, cell: int, piece: UnitPiece, kind: StringNa
 	if battle.fx != null:
 		battle.fx.harmony(cell, count)
 	if battle.state.use_tile(cell):
-		_returning.append({kind = kind, left = DataTables.config(&"TileReturn"), avoid = cell})
+		_returning.append({kind = kind, left = _get_config(&"TileReturn"), avoid = cell})
 
 
 func _burst(battle: BattleManager) -> void:

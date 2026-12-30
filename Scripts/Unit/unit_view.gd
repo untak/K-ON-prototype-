@@ -133,7 +133,7 @@ func _draw_charge() -> void:
 	var color := Color("#ffd24a") if kind == &"양" else Color("#9aa8ff")
 	draw_circle(at, 9.0, UnitShape.INK)
 	if not full:
-		draw_arc(at, 6.5, -PI / 2, -PI / 2 + TAU * clampf(piece.absorb / DataTables.config(&"ChargeSeconds"), 0.0, 1.0), 20, color, 3.0)
+		draw_arc(at, 6.5, -PI / 2, -PI / 2 + TAU * minf(piece.absorb, 1.0), 20, color, 3.0)
 		return
 	draw_circle(at, 7.0, color)
 	if kind == &"음":

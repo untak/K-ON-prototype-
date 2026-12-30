@@ -50,11 +50,14 @@ KnockImmune,2,한 적이 다시 밀리기까지(초)
 BossSlowPct,50,보스가 받는 느려짐(원래의 %)
 BossBurnPct,12.5,보스가 받는 화상(원래의 %)
 MainTags,3,주력 태그 수. 3단계와 5단계는 주력만 켜진다
-TreasureCostSC,4,상점 구간의 보물 값(SC의 배수)
+MainSwapMax,1,전투 중에 주력을 직접 바꿀 수 있는 횟수(전투마다). 준비 중에는 제한이 없다. 상황마다 시너지를 갈아 끼우지 않고 한 번의 판단이 되게 한다
+TreasureCost1SC,2,상점 구간의 일반 보물 값(SC의 배수). 가볍게 하나 집어 갈 수 있다
+TreasureCost2SC,4,희귀 보물 값. 등급별로 나누기 전의 값을 그대로 둔다
+TreasureCost3SC,8,전설 보물 값. 미리 모아 둔 사람만 산다. 이자를 노리고 남길 이유가 하나 더 생긴다
 TreasureChoices,3,보여 주는 보물 수
 TokenBattle,3,이 전투까지 증표가 안 떴으면 보상에 반드시 하나 넣는다
 TokenTagPool,5,증표의 태그를 뽑는 범위: 많이 모인 순서로 이만큼
-SandalsCooldown,8,짚신이 같은 기물에 다시 걸리기까지(초)
+MoveTreasureCooldown,8,옮길 때 켜지는 보물(짚신·축지부·솟대·윷판)이 같은 기물에 다시 걸리기까지(초). 한 기물을 쉬지 않고 흔드는 것을 막는다
 GazeEvery,10,목야유광 눈빛 간격(초)
 GazeSeconds,6,눈빛으로 음 칸이 되는 시간(초)
 GazeCells,2,눈빛에 걸리는 칸 수

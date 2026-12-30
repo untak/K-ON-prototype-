@@ -1,10 +1,12 @@
 class_name SynergyPanel
 extends PanelContainer
 
-## 시너지 창: 태그마다 현재 수와 다음 단계, 누른 태그의 효과와 해당 기물. 주력 태그는 여기서 고른다.
+## 시너지 창: 태그마다 현재 수와 다음 단계, 누른 태그의 효과와 해당 기물. 주력 태그는 여기서 고르고 바꾼다.
 
 var state: RunState
 var selected: StringName = &"화"
+## 일시 정지 중에는 볼 수만 있다
+var is_locked := false
 
 var _title := UiStyle.label("", 11, UiStyle.GOLD)
 var _rows: Dictionary[StringName, Button] = {}
@@ -12,6 +14,9 @@ var _detail := RichTextLabel.new()
 var _toggle: Button
 var _auto: Button
 var _icons := Control.new()
+## 주력이 꽉 찼을 때 누구와 바꿀지 고르는 단추. 주력 칸마다 하나
+var _swap_box := HBoxContainer.new()
+var _swaps: Array[Button] = []
 
 
 ## 아직 못 채운 다음 단계의 수 (다 채웠으면 5)
@@ -64,6 +69,17 @@ func _init() -> void:
 		refresh())
 	_toggle.custom_minimum_size.y = 36
 	box.add_child(_toggle)
+	_swap_box.add_theme_constant_override(&"separation", 4)
+	box.add_child(_swap_box)
+	for i in DataTables.config_int(&"MainTags"):
+		var b := UiStyle.button("", UiStyle.PURPLE, 12, func() -> void:
+			if state.swap_main(state.chosen[i], selected):
+				GameSfx.star_up()
+			refresh())
+		b.custom_minimum_size = Vector2(106, 40)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_swap_box.add_child(b)
+		_swaps.append(b)
 
 
 func open(tag: StringName) -> void:
@@ -86,7 +102,7 @@ func refresh() -> void:
 		if tag == selected:
 			_rows[tag].add_theme_stylebox_override(&"normal", UiStyle.box(color.darkened(0.5), UiStyle.TEXT, 2, 2))
 	_auto.text = "자동 선택 중" if state.is_auto_main else "자동으로"
-	_auto.disabled = state.is_auto_main or state.in_battle
+	_auto.disabled = state.is_auto_main or state.in_battle or is_locked
 	var text := ""
 	var tiers: Array = DataTables.synergies[selected]
 	for i in tiers.size():
@@ -95,13 +111,24 @@ func refresh() -> void:
 		text += "[color=#%s]%s%d  %s%s[/color]\n" % ["ffcf4a" if on else "9aa0b0", "→ " if on else "", tiers[i].count, scope, tiers[i].desc]
 	_detail.text = text.strip_edges()
 	var chosen := state.chosen.has(selected)
-	_toggle.disabled = state.in_battle or (not chosen and state.chosen.size() >= limit)
-	if state.in_battle:
-		_toggle.text = "전투 중에는 주력을 바꿀 수 없다"
-	elif _toggle.disabled:
-		_toggle.text = "주력이 꽉 찼다. 다른 주력을 먼저 빼세요"
+	var can_swap := not chosen and state.chosen.size() >= limit
+	var left := state.get_main_swaps_left()
+	_toggle.disabled = state.in_battle or is_locked
+	_toggle.visible = not can_swap or is_locked or (state.in_battle and left <= 0)
+	if is_locked:
+		_toggle.text = "멈춘 동안에는 바꿀 수 없다"
+	elif state.in_battle:
+		_toggle.text = "이번 전투에서는 이미 바꿨다" if left <= 0 else "전투 중에는 다른 태그를 눌러 바꾼다"
 	else:
 		_toggle.text = "%s 주력에서 빼기" % selected if chosen else "%s 주력으로 삼기" % selected
+	_swap_box.visible = not _toggle.visible
+	if _swap_box.visible:
+		_detail.text += "\n[color=#ffcf4a]%s[/color]" % ("어느 주력과 바꿀까? 전투 중 %d번 남음" % left if state.in_battle else "어느 주력과 바꿀까?")
+		for i in _swaps.size():
+			var out := state.chosen[i]
+			_swaps[i].text = "%s %d → %s %d" % [out, state.counts[out], selected, state.counts[selected]]
+	if visible:
+		reset_size.call_deferred()
 	_icons.queue_redraw()
 
 

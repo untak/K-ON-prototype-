@@ -153,13 +153,13 @@ func _describe_tile(kind: StringName, is_gaze: bool) -> String:
 		effect = "%s · %s (태극패)" % [yang, energy]
 	var other := Harmony.get_opposite(kind)
 	return "%s 칸 · %s\n\n[color=#ffcf4a]음양 조화[/color]\n1. 전투 중 이 칸에 %d초 서면 %s 기운을 머금는다.\n2. 머금은 기물을 %s 칸으로 옮기면 스킬이 사거리와 상관없이 바로 나가고, 이번 전투 동안 모두 공격력 +%s%% (최대 %d번).\n3. 양과 음을 머금은 둘을 맞바꾸면 함께 터지고 태극 게이지가 %d 더 쌓인다.\n[color=#9aa0b0]%s[/color]" % [
-		_name(kind), effect, DataTables.config_int(&"ChargeSeconds"), _name(kind), _name(other), _mult(&"HarmonyAtk"), DataTables.config_int(&"HarmonyAtkMax"), DataTables.config_int(&"SwapBonus"),
-		"눈빛으로 바뀐 칸은 조화에 쓰면 사라진다." if is_gaze else "조화에 쓴 칸은 %d초 뒤 다른 자리에 생긴다." % DataTables.config_int(&"TileReturn")]
+		_name(kind), effect, int(state.get_harmony_config(&"ChargeSeconds")), _name(kind), _name(other), _mult(&"HarmonyAtk"), int(state.get_harmony_config(&"HarmonyAtkMax")), int(state.get_harmony_config(&"SwapBonus")),
+		"눈빛으로 바뀐 칸은 조화에 쓰면 사라진다." if is_gaze else "조화에 쓴 칸은 %d초 뒤 다른 자리에 생긴다." % int(state.get_harmony_config(&"TileReturn"))]
 
 
 func _describe_gauge() -> String:
 	var need := DataTables.config_int(&"TaegeukCount")
-	var text := "[color=#ffcf4a]태극 게이지[/color]\n기운을 머금은 기물을 반대 칸(%s ↔ %s)으로 옮기면 1, 두 기물을 맞바꿔 함께 터뜨리면 %d 쌓인다.\n%d만큼 쌓이면 [color=#ffcf4a]태극[/color]: 아군 모두가 %s배 스킬을 한꺼번에 쓴다. 전투마다 %d번." % [_name(&"양"), _name(&"음"), 2 + DataTables.config_int(&"SwapBonus"), need, _mult(&"TaegeukPower"), DataTables.config_int(&"TaegeukMax")]
+	var text := "[color=#ffcf4a]태극 게이지[/color]\n기운을 머금은 기물을 반대 칸(%s ↔ %s)으로 옮기면 1, 두 기물을 맞바꿔 함께 터뜨리면 %d 쌓인다.\n%d만큼 쌓이면 [color=#ffcf4a]태극[/color]: 아군 모두가 %s배 스킬을 한꺼번에 쓴다. 전투마다 %d번." % [_name(&"양"), _name(&"음"), 2 + int(state.get_harmony_config(&"SwapBonus")), need, _mult(&"TaegeukPower"), int(state.get_harmony_config(&"TaegeukMax"))]
 	if battle.is_running:
 		text += "\n\n이번 전투: 조화 %d번 · 모두 공격력 +%s%%\n%s" % [battle.harmony.count, String.num(battle.harmony.get_atk(), 1).trim_suffix(".0"), "태극을 이미 썼다" if battle.harmony.is_spent() else "태극까지 %d" % maxi(need - battle.harmony.gauge, 0)]
 	else:

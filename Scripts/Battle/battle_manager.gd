@@ -7,6 +7,8 @@ extends Node2D
 signal finished(result: Dictionary)
 signal story_cast(id: StringName)
 
+const MOVE_TREASURES: Array[StringName] = [&"sandals", &"chukji", &"sotdae", &"yut"]
+const YUT: Array[String] = ["도", "개", "걸", "윷", "모"]
 const FLOOR_TICK := 0.5
 const WAVES := 3
 
@@ -385,7 +387,7 @@ func _step_timers(cell: int, piece: UnitPiece, delta: float) -> void:
 	piece.step_buffs(delta)
 	piece.aura_burn_left -= delta
 	piece.move_cooldown -= delta
-	piece.sandals_cooldown -= delta
+	piece.treasure_cooldown -= delta
 	var p := piece.get_params()
 	if piece.end_energy_left > 0.0:
 		piece.end_energy_left -= delta
@@ -452,7 +454,8 @@ func hit(cell: int, piece: UnitPiece, enemy: EnemyUnit, mult: float, is_skill: b
 		return
 	var s := stats[cell]
 	var p := piece.get_params()
-	var damage := s.get_atk(piece.get_atk_bonus() + harmony.get_atk() + _get_treasure_atk()) * mult
+	var held := state.get_treasure_value(&"mirror") if piece.charge != &"" else 0.0
+	var damage := s.get_atk(piece.get_atk_bonus() + harmony.get_atk() + _get_treasure_atk() + held) * mult
 	var is_crit := false
 	if s.effects.has(&"금") and _roll(s.effects[&"금"].chance):
 		is_crit = true
@@ -511,11 +514,40 @@ func _on_unit_moved(piece: UnitPiece) -> void:
 		piece.add_energy(p[&"MoveEnergy"])
 		_count_move(piece.row.name)
 	piece.stun_next = p.get(&"MoveStun", 0.0)
-	if state.treasures.has(&"sandals") and piece.sandals_cooldown <= 0.0:
-		var info: Dictionary = DataTables.treasures[&"sandals"]
-		piece.sandals_cooldown = DataTables.config(&"SandalsCooldown")
-		piece.add_atk_buff(&"sandals", info.value, info.value2)
+	_use_move_treasures(piece)
+
+
+## 옮길 때 켜지는 보물. 기물마다 대기 시간을 같이 쓴다.
+func _use_move_treasures(piece: UnitPiece) -> void:
+	var owned := MOVE_TREASURES.filter(func(id: StringName) -> bool: return state.treasures.has(id))
+	if owned.is_empty() or piece.treasure_cooldown > 0.0:
+		return
+	piece.treasure_cooldown = DataTables.config(&"MoveTreasureCooldown")
+	var cell: int = state.units.find_key(piece)
+	for id: StringName in owned:
+		var info: Dictionary = DataTables.treasures[id]
 		_count_move(info.name)
+		match id:
+			&"sandals":
+				piece.add_atk_buff(id, info.value, info.value2)
+			&"chukji":
+				piece.add_haste(id, info.value, info.value2)
+			&"sotdae":
+				for near in get_near(cell):
+					near.add_atk_buff(id, info.value, info.value2)
+			&"yut":
+				var throw := _throw_yut()
+				piece.add_energy(info.value * throw)
+				if fx != null:
+					fx.yut(cell, YUT[throw - 1], info.value * throw)
+
+
+## 윷가락 네 개를 던진다. 젖혀진 수가 1~4면 도·개·걸·윷, 하나도 없으면 모(5).
+func _throw_yut() -> int:
+	var flat := 0
+	for i in 4:
+		flat += state.rng.randi_range(0, 1)
+	return flat if flat > 0 else 5
 
 
 func _count_move(source: String) -> void:

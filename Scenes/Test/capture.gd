@@ -43,12 +43,32 @@ func _ready() -> void:
 			await _shoot_swing()
 		"treasures":  # 새 보물 카드의 글이 넘치지 않는지 본다
 			main.start_run(&"RUN", 4)
-			for page in 4:
+			for page in range(3, 7):
 				var ids: Array = DataTables.treasures.keys().slice(16 + page * 3, 19 + page * 3)
 				main.state.offers.assign(ids.map(func(id: StringName) -> Dictionary: return {id = id, tag = &""}))
 				hud.show_reward("보물", "", func() -> void: pass)
 				await _wait(4.5)
 				await _shot("c_%d" % page)
+			main.state.offers.assign([&"whetstone", &"brush", &"flute"].map(func(id: StringName) -> Dictionary: return {id = id, tag = &""}))
+			main.state.treasures.assign([&"purse", &"cheonbuin", &"yut", &"flute", &"sandals", &"irwol", &"mirror", &"cheomseongdae"])
+			main.state.tokens.assign([&"화"])
+			main.state._update()
+			main.state.coins = 6
+			hud.show_treasure_shop(func() -> void: pass, false)
+			await _wait(1.0)
+			await _shot("c_shop")
+			await _press("가진 보물")
+			_check(hud.treasures.visible, "상점에서 가진 보물 보기")
+			await _shot("c_owned")
+			hud.treasures.hide()
+			hud.popup.hide()
+			await _press("보물\n9")
+			_check(hud.treasures.visible, "전장 옆 단추로 가진 보물 보기")
+			main.state.treasures.clear()
+			main.state.tokens.clear()
+			main.state._update()
+			await _wait(0.2)
+			await _shot("c_empty")
 		"movie":
 			await _movie()
 	get_tree().quit(_failed)
@@ -130,6 +150,17 @@ func _press(text: String) -> void:
 		await _tap(b.get_global_rect().get_center())
 
 #endregion
+
+
+## 주력이 아닌 태그를 열어 첫 번째 주력과 바꾼다. confirm이 거짓이면 창만 연다.
+func _swap_main(confirm: bool = false) -> void:
+	var s := main.state
+	var tag: StringName = DataTables.get_all_tags().filter(func(t: StringName) -> bool: return not s.chosen.has(t))[0]
+	hud.synergy.open(tag)
+	await _wait(0.2)
+	if confirm:
+		await _press("→ %s" % tag)
+		_check(s.chosen[0] == tag and s.chosen.size() == 3, "주력 교체")
 
 
 func _card(slot: int) -> Vector2:
@@ -231,6 +262,10 @@ func _test_input() -> void:
 	await _shot("i_synergy")
 	await _press("자동으로")
 	_check(s.is_auto_main and s.chosen.size() == 3, "자동 선택으로 되돌리기")
+	await _swap_main()
+	await _shot("i_swap")
+	await _swap_main(true)
+	await _press("자동으로")
 	await _press("닫기")
 	await _test_tip()
 	# 전투: 웨이브 부르기, 끄는 동안 느려지기
@@ -242,6 +277,15 @@ func _test_input() -> void:
 	_check(main.battle.wave == 2 and s.coins == coins + 1, "일찍 부르면 1엽전")
 	await _press("배속")
 	_check(Engine.time_scale == 2.0, "2배속")
+	await _swap_main()
+	await _shot("i_swap_battle")
+	await _swap_main(true)
+	_check(s.main_swaps == 1, "전투 중 주력 교체는 한 번")
+	hud.synergy.hide()
+	await _press("보물\n")
+	_check(hud.treasures.visible and main.battle.is_running, "전투 중 가진 보물 보기")
+	await _tap(hud.treasures.get_global_rect().position + Vector2(315, 20))
+	_check(not hud.treasures.visible, "가진 보물 닫기")
 	await _drag(_cell(0), _cell(1), false)
 	var before := main.battle.elapsed
 	var ticks := Time.get_ticks_msec()

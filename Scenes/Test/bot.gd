@@ -10,6 +10,7 @@ extends RefCounted
 ##   idle / fire / both  후반 체험: 그대로 / 화 5단계만 / 화와 저승 5단계 (엽전은 쓰지 않고 필요한 것만 받는다)
 
 const STEP := 1.0 / 30.0
+const MOVE_ONLY: Array[StringName] = [&"sandals", &"chukji", &"sotdae", &"yut", &"angbu", &"patjuk", &"ojakgyo", &"irwol", &"cheonsang"]
 
 var state: RunState
 var battle := BattleManager.new()
@@ -28,6 +29,8 @@ func _init(mode: StringName, bot_plan: StringName, seed_value: int) -> void:
 	likes_stories = [&"active", &"casual", &"story"].has(bot_plan)
 	plan = &"tags" if is_active or likes_stories else bot_plan
 	state = RunState.new(mode, seed_value)
+	for id in OS.get_environment("GIVE").split(",", false):  # 처음부터 갖는 보물. 예: GIVE=irwol,ojakgyo
+		state.treasures.append(StringName(id))
 	battle.setup(state)
 
 
@@ -57,7 +60,10 @@ func play() -> Dictionary:
 					state.choose_event(&"shrine", 1)
 			&"TREASURE":
 				state.roll_offers(&"SHOP")
-				state.take_treasure(_pick_offer(), DataTables.config_coins(&"TreasureCostSC"))
+				state.offers.assign(state.offers.filter(func(o: Dictionary) -> bool: return RunState.get_treasure_cost(o) <= state.coins))
+				if not state.offers.is_empty():
+					var index := _pick_offer()
+					state.take_treasure(index, RunState.get_treasure_cost(state.offers[index]))
 		if state.hp <= 0 or state.is_last_segment() or (not results.is_empty() and results.back().boss_leaked and DataTables.battles[results.back().number].is_final):
 			break
 		state.advance()
@@ -65,10 +71,46 @@ func play() -> Dictionary:
 	return {results = results, hp = state.hp, tiers = state.tiers}
 
 
+## 보물 하나의 세기를 잰다. 다른 보물 없이 앞 전투는 싸우지 않고 준비만 해서 같은 진영을 만들고, number번째 전투 하나만 싸운다.
+## 보물은 전투 4 앞에서 받는다. 전투마다 난수를 다시 맞추므로 엽전이나 경험치를 바꾸는 보물이 아니면 진영이 똑같다.
+## 적 체력은 부르는 쪽에서 늘려 피해를 다 받아 내게 한다.
+## 답: [준 피해, 5단계가 켜졌는가, 다섯 오행이 모였는가, 3성 수, 놓쳐서 잃을 생명력]
+func evaluate(id: StringName, seed_value: int, number: int) -> Array[float]:
+	while true:
+		if state.get_segment().kind == &"BATTLE":
+			var now: int = state.get_battle().number
+			state.rng.seed = hash([seed_value, now])
+			if now == 4:
+				if id == &"token":
+					state.tokens.append(state.chosen[0])
+				elif id != &"":
+					state.treasures.append(id)
+			state.begin_prep()
+			_prepare()
+			state.hp = 100000
+			if now == number:
+				var three := state.get_field_pieces().filter(func(p: UnitPiece) -> bool: return p.star >= 3).size()
+				var all := DataTables.ELEMENTS.all(func(t: StringName) -> bool: return state.counts[t] > 0)
+				var top := state.has_top_tier()
+				var result := _fight()
+				battle.free()
+				return [result.meter.get_total(), float(top), float(all), float(three), float(result.lost)]
+			state.begin_battle()
+			state.log.begin_battle()
+			state.end_battle()
+		state.advance()
+	return []
+
+
 func _pick_offer() -> int:
 	for i in state.offers.size():
 		if state.offers[i].id == &"token" and state.chosen.has(state.offers[i].tag) and plan != &"random":
 			return i
+	# 옮기지 않으면 옮겨야 쓸모 있는 보물은 건너뛴다
+	if not is_active and plan != &"random":
+		for i in state.offers.size():
+			if not MOVE_ONLY.has(state.offers[i].id):
+				return i
 	return 0
 
 
