@@ -237,8 +237,8 @@ func refresh() -> void:
 	refresh_info()
 	for i in _cards.size():
 		var row := state.shop[i]
-		var mergeable := row != null and state.units.values().any(func(p: UnitPiece) -> bool: return p.row == row and p.star == 1)
-		_cards[i].show_unit(row, row != null and state.coins >= row.get_cost() and (state.has_room() or mergeable), mergeable, state.get_main_gains(row), state.get_story_gains(row))
+		var merge_star := 0 if row == null else state.get_merge_star(row)
+		_cards[i].show_unit(row, row != null and state.coins >= row.get_cost() and (state.has_room() or merge_star > 0), merge_star, state.get_main_gains(row), state.get_story_gains(row))
 	var need := state.get_exp_needed()
 	var cost := DataTables.config_coins(&"ExpCostSC")
 	_exp_button.text = "LV %d · 최대" % state.level if need == 0 else "LV %d   EXP %d/%d\n레벨업 %d엽전 (+%d)" % [state.level, state.experience, need, cost, DataTables.config_int(&"ExpGain")]

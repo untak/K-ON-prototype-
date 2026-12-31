@@ -118,10 +118,11 @@ func _test_shop() -> void:
 	s.begin_prep()
 	_check(s.coins == 10 and s.hp == 100, "시작 엽전 2 + 지급 8")
 	s.shop[0] = _unit(&"pojol")
-	_check(s.buy(0) and s.coins == 9 and s.units.keys() == [15] and not s.can_buy(0), "산 기물은 빈 대기석에 먼저")
+	var best := s.get_best_cell(_unit(&"pojol"))
+	_check(s.buy(0) and s.coins == 9 and s.units.keys() == [best] and not s.can_buy(0), "산 기물은 길이 가장 많이 닿는 칸에")
 	_check(s.reroll_shop() and s.coins == 7, "새로고침 2엽전")
 	_check(s.buy_exp() and s.level == 2 and s.coins == 3 and s.experience == 0, "레벨업")
-	s.sell(15)
+	s.sell(best)
 	_check(s.coins == 4, "1성 판매는 가격 그대로")
 	_check(UnitPiece.new(_unit(&"hwangryong"), 2).get_sell_price() == 9 and UnitPiece.new(_unit(&"hwangryong"), 3).get_sell_price() == 18, "2성·3성 판매 가격")
 	for i in 3:
@@ -145,6 +146,16 @@ func _test_shop() -> void:
 	s.coins = 50
 	s.shop[0] = _unit(&"pojol")
 	_check(s.buy(0, 12) and s.units[12].star == 1 and s.units[3].star == 1, "고른 칸에 놓고, 저절로 합성되지 않는다")
+
+	s = _new_state({})
+	s.coins = 50
+	while not s.is_field_full():
+		s.receive(_unit(&"hwarang"), 3, s.get_best_cell(_unit(&"hwarang")))
+	s.shop[0] = _unit(&"pojol")
+	_check(s.buy(0) and TrackLayout.is_bench(s.units.find_key(s.units.values().back())), "출전 자리가 차면 대기석에")
+	_check(s.get_merge_star(_unit(&"pojol")) == 2 and s.get_merge_star(_unit(&"bulgae")) == 0, "합성 뒤의 별 2")
+	s = _new_state({0: [&"pojol", 1], 1: [&"pojol", 2]})
+	_check(s.get_merge_star(_unit(&"pojol")) == (3 if RunState.auto_merge else 2), "이어서 합성되면 별 3")
 
 
 func _test_merge() -> void:

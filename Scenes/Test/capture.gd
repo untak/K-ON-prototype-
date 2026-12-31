@@ -242,9 +242,15 @@ func _test_input() -> void:
 	_check(not hud._detail.visible, "설명 닫기")
 	for i in 3:
 		await _tap(_card(i))
-	_check(s.units.keys() == [15, 16, 17], "눌러서 사면 대기석에 차례로")
+	_check(s.units.size() == 3 and s.units.keys().all(func(c: int) -> bool: return not TrackLayout.is_bench(c)), "눌러서 사면 배치 칸에")
+	# 아래 시험은 대기석에서 시작한다
+	var bought: Array = s.units.values()
+	s.units.clear()
+	for i in bought.size():
+		s.units[15 + i] = bought[i]
+	s._update()
 	await _tap(_card(3))
-	_check(s.units.size() == 4 and s.units.keys().back() < 15, "대기석이 차면 배치 칸에")
+	_check(s.units.size() == 4 and s.units.keys().back() < 15, "자리가 남으면 배치 칸에")
 	# 끌어서 원하는 칸에 사기, 같은 1성 위에 놓아 합성, 밖에 놓으면 취소
 	pool.call([&"bulgae", &"pojol", &"hwarang", null, null])
 	var bari: int = s.units.keys().back()

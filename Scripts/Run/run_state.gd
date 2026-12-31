@@ -333,7 +333,8 @@ func can_buy(slot: int, cell: int = -1) -> bool:
 	return units[cell].row == row and units[cell].star == 1
 
 
-## 기물을 사서 cell에 놓는다. 칸을 정하지 않으면 빈 대기석, 없으면 무작위 빈 배치 칸에 놓는다.
+## 기물을 사서 cell에 놓는다. 칸을 정하지 않으면 합성할 짝(자동 합성), 길이 가장 많이 닿는 배치 칸, 대기석 순이다.
+## 음양 칸과 버프는 따지지 않는다. 그건 직접 배치하는 몫이다.
 func buy(slot: int, cell: int = -1) -> bool:
 	if not can_buy(slot, cell):
 		return false
@@ -341,6 +342,8 @@ func buy(slot: int, cell: int = -1) -> bool:
 	coins -= row.get_cost()
 	shop[slot] = null
 	log.add_buy(row)
+	if cell < 0 and not (auto_merge and _find_twin(row, 1) >= 0):
+		cell = get_best_cell(row)
 	receive(row, 1, cell)
 	return true
 
@@ -368,6 +371,14 @@ func set_auto_merge(on: bool) -> void:
 	if on:
 		_merge_pairs()
 	_update()
+
+
+## 지금 1성을 사서 합성하면 되는 별. 합성할 1성이 없으면 0.
+func get_merge_star(row: UnitRow) -> int:
+	var stars := units.values().filter(func(p: UnitPiece) -> bool: return p.row == row).map(func(p: UnitPiece) -> int: return p.star)
+	if not stars.has(1):
+		return 0
+	return 3 if auto_merge and stars.has(2) else 2
 
 
 ## 합쳐질 같은 기물의 칸. 배치 칸이 대기석보다, 먼저 놓인 쪽이 나중보다 앞선다. 없으면 -1.
