@@ -199,7 +199,7 @@ func _test_synergy() -> void:
 	s.yin.clear()
 	_check(s.get_stats(1).aps_pct == 8.0 and s.get_stats(14).aps_pct == 0.0 and s.get_stats(0).aps_pct == 0.0, "토 1단계: 보통 칸이면 인접 아군 공속")
 	s.yang.append(0)
-	_check(s.get_stats(1).earth_atk == 8.0 and s.get_stats(1).earth_aps == 0.0, "토: 양 칸이면 공격력")
+	_check(s.get_stats(1).earth_atk == 8.0 and s.get_stats(1).earth_aps == 0.0, "토: 양의 자리면 공격력")
 	s.earth_echoes.append({cell = 0, kinds = [&"평"] as Array[StringName], piece = s.units[0], left = 1.0})
 	_check(s.get_stats(1).earth_atk == 8.0 and s.get_stats(1).earth_aps == 8.0, "토: 떠난 자리의 버프가 겹친다")
 	s = _new_state({0: [&"honggildong", 1], 1: [&"temp2", 1], 2: [&"gakseori", 1], 3: [&"jeonwoochi", 1], 14: [&"pojol", 1], 4: [&"cheongryong", 1]})
@@ -258,18 +258,18 @@ func _test_tiles() -> void:
 	s = _new_state({6: [&"honggildong", 1], 7: [&"bari", 1], 14: [&"hyeonmu", 1], 1: [&"jujak", 1], 0: [&"hwarang", 1]})
 	var plain := s.get_stats(6).atk_pct
 	s.yang.assign([0, 1])
-	_check(s.get_stats(0).aps_pct == 30.0 and s.get_stats(1).targets == 3, "양 칸의 화랑과 주작")
+	_check(s.get_stats(0).aps_pct == 30.0 and s.get_stats(1).targets == 3, "양의 자리의 화랑과 주작")
 	s.yang.clear()
 	s.yin.assign([6, 14])
-	_check(s.get_stats(6).atk_pct == plain - 7.5 and s.get_stats(6).energy_mult == 1.5, "음 칸과 바리공주")
-	_check(s.get_stats(14).energy_mult == 2.0 and s.get_stats(14).atk_pct == 0.0, "현무는 음 칸 감소 없음")
+	_check(s.get_stats(6).atk_pct == plain - 7.5 and s.get_stats(6).energy_mult == 1.5, "음의 자리와 바리공주")
+	_check(s.get_stats(14).energy_mult == 2.0 and s.get_stats(14).atk_pct == 0.0, "현무는 음의 자리 감소 없음")
 	s.units[7] = UnitPiece.new(_unit(&"hwangryong"))
 	s._update()
-	_check(s.get_stats(6).is_yang and s.get_stats(6).atk_pct >= 30.0, "황룡 옆 음 칸은 양 효과도")
+	_check(s.get_stats(6).is_yang and s.get_stats(6).atk_pct >= 30.0, "황룡 옆 음의 자리는 양 효과도")
 	s = _new_state({6: [&"pojol", 1]})
 	s.gaze.assign([6])
 	s.yang.assign([6])
-	_check(s.get_stats(6).atk_pct == -15.0, "눈빛은 양 칸도 음으로 바꾼다")
+	_check(s.get_stats(6).atk_pct == -15.0, "눈빛은 양의 자리도 음으로 바꾼다")
 	s.treasures.append(&"taegeuk")
 	_check(s.get_stats(6).atk_pct == 30.0 and s.get_stats(6).energy_mult == 1.5, "태극패")
 
@@ -384,7 +384,7 @@ func _test_harmony() -> void:
 	_check(b.harmony.taegeuks == 1 and b.harmony.gauge == 0, "다 차면 태극")
 	b.harmony.count = 9
 	_check(is_equal_approx(b.harmony.get_atk(), 20.0), "공격력은 다섯 번까지만 쌓인다")
-	# 목야유광의 눈빛도 음 칸으로 쓸 수 있고, 다시 생기지 않는다
+	# 목야유광의 눈빛도 음의 자리로 쓸 수 있고, 다시 생기지 않는다
 	yin_piece.charge = &"양"
 	s.set_gaze([s.units.find_key(yin_piece)])
 	b.harmony._returning.clear()

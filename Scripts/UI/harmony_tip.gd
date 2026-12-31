@@ -1,7 +1,7 @@
 class_name HarmonyTip
 extends PanelContainer
 
-## 음양 도움말. 음·양 칸이나 태극 게이지에 커서를 올려 두면 뜨고, 터치에서는 누르면 뜬다(다시 누르거나 다른 곳을 누르면 닫힌다).
+## 음양 도움말. 음·양의 자리가나 태극 게이지에 커서를 올려 두면 뜨고, 터치에서는 누르면 뜬다(다시 누르거나 다른 곳을 누르면 닫힌다).
 ## 입력을 읽기만 하고 막지 않아서 기물 끌기와 선택은 그대로 된다.
 
 const WIDTH := 236.0
@@ -152,14 +152,14 @@ func _describe_tile(kind: StringName, is_gaze: bool) -> String:
 	if state.treasures.has(&"taegeuk"):
 		effect = "%s · %s (태극패)" % [yang, energy]
 	var other := Harmony.get_opposite(kind)
-	return "%s 칸 · %s\n\n[color=#ffcf4a]음양 조화[/color]\n1. 전투 중 이 칸에 %d초 서면 %s 기운을 머금는다.\n2. 머금은 기물을 %s 칸으로 옮기면 스킬이 사거리와 상관없이 바로 나가고, 이번 전투 동안 모두 공격력 +%s%% (최대 %d번).\n3. 양과 음을 머금은 둘을 맞바꾸면 함께 터지고 태극 게이지가 %d 더 쌓인다.\n[color=#9aa0b0]%s[/color]" % [
+	return "%s의 자리 · %s\n\n[color=#ffcf4a]음양 조화[/color]\n1. 전투 중 이 자리에 %d초 서면 %s 기운을 머금는다.\n2. 머금은 기물을 %s의 자리로 옮기면 스킬이 사거리와 상관없이 바로 나가고, 이번 전투 동안 모두 공격력 +%s%% (최대 %d번).\n3. 양과 음을 머금은 둘을 맞바꾸면 함께 터지고 태극 게이지가 %d 더 쌓인다.\n[color=#9aa0b0]%s[/color]" % [
 		_name(kind), effect, int(state.get_harmony_config(&"ChargeSeconds")), _name(kind), _name(other), _mult(&"HarmonyAtk"), int(state.get_harmony_config(&"HarmonyAtkMax")), int(state.get_harmony_config(&"SwapBonus")),
-		"눈빛으로 바뀐 칸은 조화에 쓰면 사라진다." if is_gaze else "조화에 쓴 칸은 %d초 뒤 다른 자리에 생긴다." % int(state.get_harmony_config(&"TileReturn"))]
+		"눈빛으로 바뀐 자리는 조화에 쓰면 사라진다." if is_gaze else "조화에 쓴 자리는 %d초 뒤 다른 자리에 생긴다." % int(state.get_harmony_config(&"TileReturn"))]
 
 
 func _describe_gauge() -> String:
 	var need := battle.harmony.get_need() if battle.is_running else DataTables.config_int(&"TaegeukCount")
-	var text := "[color=#ffcf4a]태극 게이지[/color]\n기운을 머금은 기물을 반대 칸(%s ↔ %s)으로 옮기면 1, 두 기물을 맞바꿔 함께 터뜨리면 %d 쌓인다.\n%d만큼 쌓이면 [color=#ffcf4a]태극[/color]: 아군 모두가 %s배 스킬을 한꺼번에 쓴다. 전투마다 %d번." % [_name(&"양"), _name(&"음"), 2 + int(state.get_harmony_config(&"SwapBonus")), need, _mult(&"TaegeukPower"), int(state.get_harmony_config(&"TaegeukMax"))]
+	var text := "[color=#ffcf4a]태극 게이지[/color]\n기운을 머금은 기물을 반대 자리(%s ↔ %s)으로 옮기면 1, 두 기물을 맞바꿔 함께 터뜨리면 %d 쌓인다.\n%d만큼 쌓이면 [color=#ffcf4a]태극[/color]: 아군 모두가 %s배 스킬을 한꺼번에 쓴다. 전투마다 %d번." % [_name(&"양"), _name(&"음"), 2 + int(state.get_harmony_config(&"SwapBonus")), need, _mult(&"TaegeukPower"), int(state.get_harmony_config(&"TaegeukMax"))]
 	var per := DataTables.config(&"HarmonyAtk")
 	var cap := int(state.get_harmony_config(&"HarmonyAtkMax"))
 	text += "\n\n[color=#ffcf4a]조화 공격력[/color]\n조화가 한 번 터질 때마다 이번 전투 동안 아군 전체 공격력 +%d%% (최대 %d번, +%d%%). 맞바꿔 둘이 함께 터지면 2번(+%d%%)이다." % [roundi(per), cap, roundi(per * cap), roundi(per * 2)]

@@ -377,7 +377,7 @@ func show_detail(cell: int) -> void:
 	_detail_sell.text = "판매\n+%d엽전" % piece.get_sell_price()
 
 
-## 서 있는 음·양 칸이 이 기물에 주고 있는 효과. 칸이 아니면 빈 글.
+## 서 있는 음·양의 자리가 이 기물에 주고 있는 효과. 칸이 아니면 빈 글.
 func _describe_tile_effects(piece: UnitPiece, s: UnitStats) -> String:
 	var p := piece.get_params()
 	var text := ""
@@ -387,14 +387,14 @@ func _describe_tile_effects(piece: UnitPiece, s: UnitStats) -> String:
 			parts.append("공격 속도 %+d%%" % int(p[&"YangAps"]))
 		if p.get(&"YangTargets", 0.0) > 1.0:
 			parts.append("동시 공격 %d명" % int(p[&"YangTargets"]))
-		text += "\n[color=#ffd24a]양 칸[/color] " + " · ".join(parts)
+		text += "\n[color=#ffd24a]양의 자리[/color] " + " · ".join(parts)
 	if s.is_yin:
 		var parts: Array[String] = ["기운 회복 %+d%%" % roundi(DataTables.config(&"YinEnergy") * p.get(&"YinEnergyMult", 1.0))]
 		var penalty := roundi(DataTables.config(&"YinAtk") * (1.0 - s.yin_guard / 100.0))
 		parts.append("공격력 %d%%" % penalty if penalty != 0 else "공격력 감소 없음")
 		if p.get(&"YinTargets", 0.0) > 1.0:
 			parts.append("동시 공격 %d명" % int(p[&"YinTargets"]))
-		text += "\n[color=#9aa8ff]음 칸[/color] " + " · ".join(parts)
+		text += "\n[color=#9aa8ff]음의 자리[/color] " + " · ".join(parts)
 	var earth: Array[String] = []
 	if s.earth_atk > 0.0:
 		earth.append("공격력 +%d%%" % int(s.earth_atk))
@@ -407,7 +407,7 @@ func _describe_tile_effects(piece: UnitPiece, s: UnitStats) -> String:
 	if piece.growth > 0.0:
 		text += "\n[color=#45a05a]성장[/color] 이번 전투 공격력 +%d%%" % int(piece.growth)
 	if piece.charge != &"":
-		text += "\n%s 기운을 머금었다. %s 칸으로 옮기면 조화" % [piece.charge, Harmony.get_opposite(piece.charge)]
+		text += "\n%s 기운을 머금었다. %s의 자리로 옮기면 조화" % [piece.charge, Harmony.get_opposite(piece.charge)]
 	return text
 
 

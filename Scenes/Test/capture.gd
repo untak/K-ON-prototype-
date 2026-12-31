@@ -163,7 +163,7 @@ func _swap_main(confirm: bool = false) -> void:
 		_check(s.chosen[0] == tag and s.chosen.size() == 3, "주력 교체")
 
 
-## 음·양 칸의 효과가 기물 설명에 보이고, 가장 긴 설명도 창에 들어가는지 본다.
+## 음·양의 자리의 효과가 기물 설명에 보이고, 가장 긴 설명도 창에 들어가는지 본다.
 func _test_tile_detail() -> void:
 	var s := main.state
 	var units := s.units.duplicate()
@@ -188,7 +188,7 @@ func _test_tile_detail() -> void:
 	s._update()
 	hud.show_detail(7)
 	await _wait(0.2)
-	_check(hud._detail_text.text.contains("양 칸") and hud._detail_text.text.contains("음 칸"), "음·양 효과 설명")
+	_check(hud._detail_text.text.contains("양의 자리") and hud._detail_text.text.contains("음의 자리"), "음·양 효과 설명")
 	_check(hud._detail.get_global_rect().end.y <= 721.0 and tallest <= hud._detail_text.size.y + 0.5, "기물 설명이 창에 들어간다 (%s %.0f / %.0f)" % [worst, tallest, hud._detail_text.size.y])
 	await _shot("i_detail_tile")
 	hud.synergy.hide()
@@ -455,10 +455,10 @@ func _test_tip() -> void:
 		await _wait(0.5)
 	_check(not s.units.has(10) and not s.units.has(12), "도움말 시험 칸이 비어 있다")
 	await point.call(_cell(10))
-	_check(tip.visible and tip._text.get_parsed_text().begins_with("양 칸"), "양 칸 도움말")
+	_check(tip.visible and tip._text.get_parsed_text().begins_with("양의 자리"), "양의 자리 도움말")
 	await _shot("i_tip_yang")
 	await point.call(_cell(12))
-	_check(tip.visible and tip._text.get_parsed_text().begins_with("음 칸"), "음 칸 도움말")
+	_check(tip.visible and tip._text.get_parsed_text().begins_with("음의 자리"), "음의 자리 도움말")
 	await _shot("i_tip_yin")
 	await point.call(gauge)
 	_check(tip.visible and tip._text.get_parsed_text().begins_with("태극"), "태극 게이지 도움말")
@@ -466,7 +466,7 @@ func _test_tip() -> void:
 	await _shot("i_tip_gauge")
 	await point.call(gauge if _touch else Vector2(180, 470))
 	_check(not tip.visible, "다시 누르거나 벗어나면 닫힌다")
-	# 음 칸에 끌어다 놓아도 도움말이 끼어들지 않는다
+	# 음의 자리에 끌어다 놓아도 도움말이 끼어들지 않는다
 	var from: int = s.units.keys().filter(func(c: int) -> bool: return c < 15)[0]
 	await _drag(_cell(from), _cell(12))
 	await _wait(0.5)

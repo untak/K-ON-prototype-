@@ -341,7 +341,7 @@ func _kill(enemy: EnemyUnit) -> void:
 		state.add_coins(DataTables.coins(1))
 
 
-## 목야유광의 눈빛: 주기마다 무작위 칸을 잠깐 음 칸으로 바꾼다.
+## 목야유광의 눈빛: 주기마다 무작위 칸을 잠깐 음의 자리로 바꾼다.
 func _step_gaze() -> void:
 	if elapsed >= _gaze_off:
 		_gaze_off = INF

@@ -67,7 +67,7 @@ func add_tier(tag: StringName, tier: int) -> void:
 	tier_battles.get_or_add("%s %d" % [tag, DataTables.synergies[tag][tier - 1].count], _get_place())
 
 
-## 전투를 시작할 때 부른다. 음/양 칸에 누가 있는지 남긴다.
+## 전투를 시작할 때 부른다. 음/양의 자리에 누가 있는지 남긴다.
 func begin_battle() -> void:
 	var state: RunState = _state.get_ref()
 	var on_tile := func(cells: Array[int]) -> Array:

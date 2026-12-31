@@ -45,7 +45,7 @@ var aura_burn_left: float
 var aura_burn_by: StringName
 ## 꽹과리가 끝날 때 기운을 나눠 주기까지 남은 시간 (0이면 없음)
 var end_energy_left: float
-## 머금은 기운 (&"양" / &"음", 없으면 빈 이름). 반대 칸에 닿으면 조화가 터진다.
+## 머금은 기운 (&"양" / &"음", 없으면 빈 이름). 반대 자리에 닿으면 조화가 터진다.
 var charge: StringName
 ## 지금 밟은 칸의 기운과 머금은 정도(1이면 다 머금는다)
 var absorb_kind: StringName

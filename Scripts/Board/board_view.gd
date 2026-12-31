@@ -300,7 +300,7 @@ func _draw_yin(ci: CanvasItem, rect: Rect2, fill: float) -> void:
 		ci.draw_circle(at + Vector2(2.0, -1.0), 3.4, Color("#1c2260"))
 
 
-## 사거리와, 끄는 동안의 음/양 칸·합성 짝 강조. 적과 기물 위에 그린다.
+## 사거리와, 끄는 동안의 음/양의 자리·합성 짝 강조. 적과 기물 위에 그린다.
 func _draw_overlay() -> void:
 	if state == null:
 		return
@@ -333,7 +333,7 @@ func _draw_overlay() -> void:
 	_overlay.draw_arc(TrackLayout.cells[spot], reach, 0.0, TAU, 64, Color(1, 1, 1, 0.75), 1.5)
 
 
-## 기운을 머금은 기물에서 갈 수 있는 반대 칸까지 점선을 잇는다.
+## 기운을 머금은 기물에서 갈 수 있는 반대 자리까지 점선을 잇는다.
 func _draw_harmony_hints() -> void:
 	if not state.in_battle:
 		return

@@ -1,7 +1,7 @@
 class_name Harmony
 extends RefCounted
 
-## 음양 조화. 음·양 칸에 잠깐 서면 그 기운을 머금고, 머금은 채 반대 칸에 닿으면 스킬을 사거리와 상관없이 바로 쓴다.
+## 음양 조화. 음·양의 자리에 잠깐 서면 그 기운을 머금고, 머금은 채 반대 자리에 닿으면 스킬을 사거리와 상관없이 바로 쓴다.
 ## 쓴 칸은 사라졌다가 다른 자리에 생긴다. 그래서 같은 두 칸을 오가지 못하고 매번 새로 판단한다.
 ## 음과 양을 머금은 두 기물을 맞바꾸면 한 번에 둘 다 터지고 게이지가 하나 더 쌓인다. 새로 생긴 칸이 기운을 머금은 기물 밑이면 저절로 이어진다.
 ## 조화마다 아군 전체의 공격력이 그 전투 동안 오르고(상한 있음), 게이지가 차면 태극: 아군 모두가 더 센 스킬을 한꺼번에 쓴다. 태극은 전투마다 횟수가 정해져 있다.
@@ -106,7 +106,7 @@ func _step_piece(battle: BattleManager, cell: int, piece: UnitPiece, delta: floa
 		battle.fx.charged(cell, kind)
 		if _told < 2:  # 처음 두 번은 다음에 할 일을 알려 준다
 			_told += 1
-			battle.state.notice.emit("%s 기운을 머금었다. %s 칸으로 옮기자" % [kind, get_opposite(kind)])
+			battle.state.notice.emit("%s 기운을 머금었다. %s의 자리로 옮기자" % [kind, get_opposite(kind)])
 
 
 ## 때릴 적이 없으면 기운을 아껴 두고 다음에 다시 본다.

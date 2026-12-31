@@ -1,7 +1,7 @@
 class_name RunState
 extends RefCounted
 
-## 한 판의 상태와 규칙: 구간·생명력·엽전·상점·대기석·합성·주력 태그·음/양 칸·보물·이벤트.
+## 한 판의 상태와 규칙: 구간·생명력·엽전·상점·대기석·합성·주력 태그·음/양의 자리·보물·이벤트.
 ## 화면을 모르는 순수 로직이라 헤드리스로 테스트할 수 있다.
 
 ## 음양 수치를 바꾸는 보물
@@ -129,7 +129,7 @@ func get_battle() -> Dictionary:
 	return DataTables.battles[get_segment().battle]
 
 
-## 전투 준비 시간 시작: 엽전 지급, 음/양 칸 공개. 후반 체험의 첫 전투는 시작 엽전에 이미 들어 있다.
+## 전투 준비 시간 시작: 엽전 지급, 음/양의 자리 공개. 후반 체험의 첫 전투는 시작 엽전에 이미 들어 있다.
 func begin_prep() -> void:
 	# 지난 전투까지 쓰고 남긴 엽전에 이자가 붙는다. 첫 전투에는 없다.
 	if not log.battles.is_empty():
@@ -222,7 +222,7 @@ func get_setback_coins() -> int:
 	return shares * DataTables.config_coins(&"SetbackSC") + (DataTables.coins(DataTables.treasures[&"swallow"].value) if treasures.has(&"swallow") else 0)
 
 
-## 다음 구간으로 간다. 전투가 아닌 구간에는 음/양 칸이 없다.
+## 다음 구간으로 간다. 전투가 아닌 구간에는 음/양의 자리가 없다.
 func advance() -> void:
 	segment += 1
 	if get_segment().act > segments[segment - 1].act:
@@ -334,7 +334,7 @@ func can_buy(slot: int, cell: int = -1) -> bool:
 
 
 ## 기물을 사서 cell에 놓는다. 칸을 정하지 않으면 합성할 짝(자동 합성), 길이 가장 많이 닿는 배치 칸, 대기석 순이다.
-## 음양 칸과 버프는 따지지 않는다. 그건 직접 배치하는 몫이다.
+## 음양의 자리와 버프는 따지지 않는다. 그건 직접 배치하는 몫이다.
 func buy(slot: int, cell: int = -1) -> bool:
 	if not can_buy(slot, cell):
 		return false
@@ -726,7 +726,7 @@ static func is_for_all(tier: int) -> bool:
 #endregion
 
 
-#region 음/양 칸 · 능력치
+#region 음/양의 자리 · 능력치
 
 func is_yin_cell(cell: int) -> bool:
 	return gaze.has(cell) or yin.has(cell)
@@ -741,7 +741,7 @@ func get_tile(cell: int) -> StringName:
 	return &"음" if is_yin_cell(cell) else &"양" if is_yang_cell(cell) else &""
 
 
-## 조화에 쓴 칸을 없앤다. 다시 생겨야 하는 칸이면 true (목야유광의 눈빛으로 바뀐 칸은 다시 생기지 않는다).
+## 조화에 쓴 칸을 없앤다. 다시 생겨야 하는 칸이면 true (목야유광의 눈빛으로 바뀐 자리는 다시 생기지 않는다).
 func use_tile(cell: int) -> bool:
 	var was_gaze := gaze.has(cell)
 	gaze.erase(cell)
@@ -851,7 +851,7 @@ func _apply_unique(s: UnitStats, piece: UnitPiece) -> void:
 		s.is_cross = true
 
 
-## 토 기물이 그 칸에서 주는 버프의 종류: 양 칸 &"양" / 음 칸 &"음" / 그 밖 &"평"
+## 토 기물이 그 칸에서 주는 버프의 종류: 양의 자리 &"양" / 음의 자리 &"음" / 그 밖 &"평"
 func get_earth_kinds(cell: int) -> Array[StringName]:
 	var s := UnitStats.new()
 	_apply_tile(s, cell, units[cell])
@@ -907,7 +907,7 @@ func _apply_tile(s: UnitStats, cell: int, piece: UnitPiece) -> void:
 			continue
 		var q := units[near].get_params()
 		guard = maxf(guard, q.get(&"YinGuardNear", 0.0))
-		if s.is_yin and q.has(&"YinYangNear"):  # 황룡 옆의 음 칸은 양 효과도 낸다
+		if s.is_yin and q.has(&"YinYangNear"):  # 황룡 옆의 음의 자리는 양 효과도 낸다
 			s.is_yang = true
 			guard = 100.0
 	if treasures.has(&"taegeuk") and (s.is_yin or s.is_yang):
