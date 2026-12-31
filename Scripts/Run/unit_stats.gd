@@ -10,6 +10,8 @@ var aps_pct: float
 var range_cells: int
 var targets: int
 var energy_mult: float = 1.0
+## 무당에게 받는 스킬 위력(%)
+var skill_pct: float
 var is_yang: bool
 var is_yin: bool
 ## 음 칸의 공격력 감소를 막는 비율(%)

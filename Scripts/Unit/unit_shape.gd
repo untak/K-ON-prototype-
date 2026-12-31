@@ -16,7 +16,9 @@ static var _points: Dictionary[StringName, PackedVector2Array] = {}
 
 ## 기물의 색: 오행, 오행이 없으면 고유 태그
 static func get_color(row: UnitRow) -> Color:
-	return COLORS[row.element] if row.element != &"" else UNIQUE_COLORS[row.unique]
+	if row.element != &"":
+		return COLORS[row.element]
+	return UNIQUE_COLORS.get(row.unique, Color("#8a8f9c"))
 
 
 ## 반지름 1짜리 모양

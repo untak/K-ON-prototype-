@@ -19,7 +19,16 @@ var burn_left: float
 ## 지금 타는 화상을 건 기물의 id. 피해량을 셀 때 쓴다.
 var burn_by: StringName
 
-var _hold_immune: float
+## 연속으로 멈춘 횟수와, 멈추지 않고 지난 시간
+var _hold_count: int
+var _free_time: float
+## 각설이: 받는 피해 증가(%)와 남은 시간
+var _vuln_pct: float
+var _vuln_left: float
+## 척준경: 때린 기물 -> 이 안에 쓰러지면 그 기물이 강해지는 남은 시간
+var marks: Dictionary = {}
+## 홍길동에게 훔쳐진 적
+var stolen: bool
 var _knock_immune: float
 var _slow_pct: float
 var _slow_left: float
@@ -51,7 +60,12 @@ func setup(enemy_row: EnemyRow, health: float, boss: bool, lane: float) -> void:
 	hold_left = 0.0
 	burn_left = 0.0
 	burn_by = &""
-	_hold_immune = 0.0
+	_hold_count = 0
+	_free_time = 0.0
+	_vuln_pct = 0.0
+	_vuln_left = 0.0
+	marks = {}
+	stolen = false
 	_knock_immune = 0.0
 	_slow_pct = 0.0
 	_slow_left = 0.0
@@ -72,7 +86,9 @@ func step(delta: float, speed_mult: float) -> float:
 	_flash -= delta
 	sunlit -= delta
 	_bob += delta * 7.0
-	_hold_immune -= delta
+	_vuln_left -= delta
+	for piece in marks:
+		marks[piece] -= delta
 	_knock_immune -= delta
 	_weaken_left -= delta
 	_slow_left -= delta
@@ -80,8 +96,12 @@ func step(delta: float, speed_mult: float) -> float:
 		_slow_pct = 0.0
 	if hold_left > 0.0:
 		hold_left -= delta
+		_free_time = 0.0
 	else:
 		hold = &""
+		_free_time += delta
+		if _free_time >= DataTables.config(&"HoldReset"):
+			_hold_count = 0
 		distance += row.speed * TrackLayout.CELL * speed_mult * (1.0 - _slow_pct / 100.0) * delta
 	var burned := 0.0
 	if burn_left > 0.0:
@@ -143,14 +163,29 @@ func apply_slow(pct: float, seconds: float) -> void:
 		_slow_left = seconds
 
 
-## 보스는 멈추지 않고, 한 번 걸린 적은 잠시 다시 걸리지 않는다.
-func apply_hold(kind: StringName, seconds: float) -> bool:
-	if is_boss or _hold_immune > 0.0:
+## 보스는 멈추지 않는다. 연속으로 멈출수록 짧아진다(100 → 50 → 25%). fixed면 감소를 받지도 세지도 않는다.
+func apply_hold(kind: StringName, seconds: float, fixed: bool = false) -> bool:
+	if is_boss:
 		return false
+	if not fixed:
+		if _hold_count > 0:
+			seconds *= DataTables.config(&"HoldSecond" if _hold_count == 1 else &"HoldThird") / 100.0
+	if seconds <= hold_left:  # 남은 시간을 늘리지 못하면 횟수에 넣지 않는다
+		return false
+	if not fixed:
+		_hold_count += 1
 	hold = kind
 	hold_left = seconds
-	_hold_immune = DataTables.config(&"HoldImmune")
 	return true
+
+
+func apply_vuln(pct: float, seconds: float) -> void:
+	_vuln_pct = maxf(pct, _vuln_pct if _vuln_left > 0.0 else 0.0)
+	_vuln_left = seconds
+
+
+func get_vuln() -> float:
+	return _vuln_pct if _vuln_left > 0.0 else 0.0
 
 
 ## 한 적은 잠깐에 한 번만 밀린다. 이 규칙이 없으면 출구 앞에 영원히 묶어 둘 수 있다.

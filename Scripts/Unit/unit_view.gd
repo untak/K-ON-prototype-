@@ -78,7 +78,16 @@ func _draw() -> void:
 		UnitShape.draw(self, piece.row, BODY + _lunge_dir * hop * 4.0 * _power, RADIUS * (1.0 + hop * 0.1 * _power), piece.star, 12)
 	var ratio := piece.energy / piece.row.max_energy
 	draw_rect(BAR.grow(1), UnitShape.INK)
-	draw_rect(Rect2(BAR.position, Vector2(BAR.size.x * ratio, BAR.size.y)), Color("#5ab4ff") if ratio < 1.0 else Color.WHITE)
+	var slots := int(piece.get_params().get(&"NameSlots", 0.0))
+	if slots > 0:  # 저승사자: 이름 석 자가 차례로 채워진다
+		var w := BAR.size.x / slots
+		for i in slots:
+			var box := Rect2(BAR.position.x + w * i + 1, BAR.position.y - 6, w - 2, BAR.size.y + 6)
+			var on := ratio * slots >= i + 0.99
+			draw_rect(box, Color("#b88aff") if on else Color("#2a2438"))
+			draw_string(UiStyle.get_font(), Vector2(box.position.x, box.end.y - 1), "이", HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 8, Color.WHITE if on else Color("#6a6480"))
+	else:
+		draw_rect(Rect2(BAR.position, Vector2(BAR.size.x * ratio, BAR.size.y)), Color("#5ab4ff") if ratio < 1.0 else Color.WHITE)
 	if has_twin:
 		var tip := Vector2(23, -22 + sin(_time * 4.0) * 1.5)
 		var arrow := PackedVector2Array([tip, tip + Vector2(6, 7), tip + Vector2(2, 7), tip + Vector2(2, 12), tip + Vector2(-2, 12), tip + Vector2(-2, 7), tip + Vector2(-6, 7), tip])
@@ -142,7 +151,7 @@ func _draw_charge() -> void:
 		draw_circle(at, 4.0, Color("#fff6cc"))
 
 
-## 발밑 등급 원 (일반 하양, 희귀 파랑, 영웅 보라, 전설 노랑). 색은 Grade.csv에 있다.
+## 발밑 등급 원 (일반 하양, 희귀 초록, 영웅 파랑, 전설 보라, 신화 노랑). 색은 Grade.csv에 있다.
 func _draw_grade_ring() -> void:
 	var color: Color = DataTables.grades[piece.row.grade].color
 	draw_set_transform(Vector2(0, RING_Y), 0.0, Vector2(1.0, 0.38))

@@ -5,7 +5,7 @@ extends RefCounted
 ## 화면을 모르는 순수 로직이라 헤드리스로 테스트할 수 있다.
 
 ## 음양 수치를 바꾸는 보물
-const HARMONY_TREASURES: Dictionary[StringName, StringName] = {&"ChargeSeconds": &"angbu", &"TileReturn": &"patjuk", &"SwapBonus": &"ojakgyo", &"HarmonyAtkMax": &"irwol", &"TaegeukMax": &"cheonsang"}
+const HARMONY_TREASURES: Dictionary[StringName, StringName] = {&"ChargeSeconds": &"angbu", &"TileReturn": &"patjuk", &"SwapBonus": &"ojakgyo", &"TaegeukMax": &"cheonsang"}
 
 signal changed
 signal unit_placed(cell: int)
@@ -697,7 +697,15 @@ func _refresh_stories(rows: Dictionary[UnitRow, bool]) -> void:
 
 
 func is_story_done(id: StringName) -> bool:
-	return story_counts.get(id, 0) >= DataTables.stories[id].need
+	return story_counts.get(id, 0) >= get_story_need(id)
+
+
+## 설화에 드는 기물 수. 일월오봉도는 해 설화를 하나 줄인다.
+func get_story_need(id: StringName) -> int:
+	var need: int = DataTables.stories[id].need
+	if id == &"sun" and treasures.has(&"irwol"):
+		need -= int(DataTables.treasures[&"irwol"].value2)
+	return need
 
 
 ## 이 기물을 배치하면 진행되는 설화 가운데 둘 이상 모이게 되는 것
@@ -776,8 +784,7 @@ func get_stats(cell: int) -> UnitStats:
 	if tiers[&"무당"] > 0:
 		var near_shaman := TrackLayout.get_neighbors(cell).any(func(c: int) -> bool: return units.has(c) and units[c].row.job == &"무당")
 		if near_shaman or is_for_all(tiers[&"무당"]):
-			s.atk_pct += get_tier_info(&"무당").a
-			s.aps_pct += get_tier_info(&"무당").a
+			s.skill_pct += get_tier_info(&"무당").a
 	if s.effects.has(&"도사"):
 		s.atk_pct += s.effects[&"도사"].a if row.job == &"도사" else s.effects[&"도사"].b
 	if s.effects.has(&"도깨비"):
@@ -794,12 +801,21 @@ func get_stats(cell: int) -> UnitStats:
 		s.atk_pct += get_treasure_value(&"cheonbuin")
 	if treasures.has(&"swallow") and has_setback:
 		s.atk_pct += DataTables.treasures[&"swallow"].value2
-	if treasures.has(&"flute") and has_top_tier():
-		s.atk_pct += DataTables.treasures[&"flute"].value
+	s.energy_mult += get_treasure_value(&"flute") / 100.0
+	s.atk_pct += get_crown_atk()
 	return s
 
 
-## 전설 고유 태그를 가진 기물이 선 칸. 배치되어 있지 않으면 -1.
+## 천마총 금관: 5단계가 켜져 있으면 큰 값, 3단계면 작은 값
+func get_crown_atk() -> float:
+	if not treasures.has(&"cheonma"):
+		return 0.0
+	if has_top_tier():
+		return DataTables.treasures[&"cheonma"].value2
+	return DataTables.treasures[&"cheonma"].value if tiers.values().any(func(t: int) -> bool: return t >= 2) else 0.0
+
+
+## 신화 고유 태그를 가진 기물이 선 칸. 배치되어 있지 않으면 -1.
 func get_unique_cell(tag: StringName) -> int:
 	for c: int in units:
 		if not TrackLayout.is_bench(c) and units[c].row.unique == tag:
@@ -856,19 +872,26 @@ func _apply_earth(s: UnitStats, cell: int, piece: UnitPiece) -> void:
 	var all := is_for_all(tiers[&"토"])
 	var near := TrackLayout.get_neighbors(cell)
 	var kinds: Array[StringName] = []
+	var guarded: Array[StringName] = []  # 진묘수: 한 칸에 오래 선 토 기물이 주는 종류
 	for c: int in units:
 		if not TrackLayout.is_bench(c) and units[c].row.has_tag(&"토") and (all or near.has(c)):
-			kinds.append_array(get_earth_kinds(c))
+			var given := get_earth_kinds(c)
+			kinds.append_array(given)
+			if treasures.has(&"jinmyosu") and units[c].stay_time >= DataTables.treasures[&"jinmyosu"].value:
+				guarded.append_array(given)
 	for echo in earth_echoes:
 		if echo.piece != piece and (all or near.has(echo.cell)):
 			kinds.append_array(echo.kinds)
 	var info := get_tier_info(&"토")
+	var more := 1.0
+	if treasures.has(&"jinmyosu"):
+		more += DataTables.treasures[&"jinmyosu"].value2 / 100.0
 	if kinds.has(&"양"):
-		s.earth_atk = info.a
+		s.earth_atk = info.a * (more if guarded.has(&"양") else 1.0)
 	if kinds.has(&"평"):
-		s.earth_aps = info.b
+		s.earth_aps = info.b * (more if guarded.has(&"평") else 1.0)
 	if kinds.has(&"음"):
-		s.earth_energy = info.c
+		s.earth_energy = info.c * (more if guarded.has(&"음") else 1.0)
 	s.atk_pct += s.earth_atk
 	s.aps_pct += s.earth_aps
 	s.energy_mult += s.earth_energy / 100.0
@@ -971,14 +994,14 @@ func get_treasure_value(id: StringName) -> float:
 
 ## 음양 수치에 보물을 더한 값. 규칙과 도움말이 같이 쓴다.
 func get_harmony_config(key: StringName) -> float:
-	return DataTables.config(key) + get_treasure_value(HARMONY_TREASURES[key])
+	return DataTables.config(key) + get_treasure_value(HARMONY_TREASURES.get(key, &""))
 
 
 ## 조건이 있는 보물이 지금 켜졌는가. 조건이 없으면 빈 글.
 func get_treasure_status(id: StringName) -> String:
 	match id:
-		&"flute":
-			return "켜짐" if has_top_tier() else "꺼짐 · 5단계 시너지 없음"
+		&"cheonma":
+			return "켜짐 · +%d%%" % int(get_crown_atk()) if get_crown_atk() > 0.0 else "꺼짐 · 3단계 시너지 없음"
 		&"cheonbuin":
 			var filled := DataTables.ELEMENTS.filter(func(t: StringName) -> bool: return counts[t] > 0).size()
 			return "켜짐" if filled == DataTables.ELEMENTS.size() else "꺼짐 · 오행 %d/%d" % [filled, DataTables.ELEMENTS.size()]

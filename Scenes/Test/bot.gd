@@ -10,7 +10,7 @@ extends RefCounted
 ##   idle / fire / both  후반 체험: 그대로 / 화 5단계만 / 화와 저승 5단계 (엽전은 쓰지 않고 필요한 것만 받는다)
 
 const STEP := 1.0 / 30.0
-const MOVE_ONLY: Array[StringName] = [&"sandals", &"chukji", &"sotdae", &"yut", &"angbu", &"patjuk", &"ojakgyo", &"irwol", &"cheonsang"]
+const MOVE_ONLY: Array[StringName] = [&"sandals", &"chukji", &"sotdae", &"yut", &"angbu", &"patjuk", &"ojakgyo", &"cheonsang"]
 
 var state: RunState
 var battle := BattleManager.new()
@@ -42,7 +42,7 @@ func play() -> Dictionary:
 				state.roll_offers(&"FIXED")
 				state.take_treasure(0 if plan == &"both" or plan == &"tags" else 1)
 				if plan == &"fire" or plan == &"both":
-					state.receive(DataTables.units[&"bulgasari"], 1, state.get_best_cell(DataTables.units[&"bulgasari"]))
+					state.receive(DataTables.units[&"onggi"], 1, state.get_best_cell(DataTables.units[&"onggi"]))
 			&"BATTLE":
 				state.begin_prep()
 				if plan == &"tags" or plan == &"random":

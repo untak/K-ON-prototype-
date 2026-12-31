@@ -31,7 +31,7 @@ static func cast(battle: BattleManager, cell: int, piece: UnitPiece, boost: floa
 			return false
 	elif battle.enemies.is_empty():
 		return false
-	var power: float = boost * (p.get(&"YangSkill", 1.0) if s.is_yang else 1.0)
+	var power: float = boost * (p.get(&"YangSkill", 1.0) if s.is_yang else 1.0) * (1.0 + s.skill_pct / 100.0)
 	if battle.fx != null:
 		battle.fx.skill(cell, piece, targets)
 	if p.has(&"PuddleSec"):
@@ -86,6 +86,10 @@ static func _pick(battle: BattleManager, cell: int, piece: UnitPiece, p: Diction
 	if p.has(&"PuddleSec"):
 		count = int(p[&"Puddles"])
 	var found := battle.get_targets(at, reach, 999)
+	if p.has(&"BurnOnly"):
+		found.assign(found.filter(func(e: EnemyUnit) -> bool: return e.burn_left > 0.0))
+	if p.has(&"LowOnly"):
+		found.assign(found.filter(func(e: EnemyUnit) -> bool: return e.hp / e.max_hp * 100.0 <= p[&"LowOnly"]))
 	if p.has(&"TopHp"):
 		found.sort_custom(func(a: EnemyUnit, b: EnemyUnit) -> bool: return a.hp > b.hp if a.is_boss == b.is_boss else a.is_boss)
 	elif p.has(&"Bounce") and not found.is_empty():
@@ -118,6 +122,13 @@ static func _hit(battle: BattleManager, cell: int, piece: UnitPiece, target: Ene
 		mult *= p[&"BurnBossMult"]
 	if p.has(&"RootMult") and target.hold == &"ROOT":
 		mult *= p[&"RootMult"]
+	if p.has(&"Judge") and not target.is_boss and target.hp / target.max_hp * 100.0 <= p[&"Judge"]:
+		battle.execute(piece, target)
+		return
+	if p.has(&"Vuln"):
+		target.apply_vuln(p[&"Vuln"], p[&"VulnSec"])
+	if p.has(&"Steal"):
+		target.stolen = true
 	var around: Array[EnemyUnit] = []
 	if p.has(&"Splash"):
 		around = battle.get_targets(target.position, p[&"SplashRadius"] * TrackLayout.CELL, int(p[&"SplashCount"]) + 1)
@@ -143,18 +154,19 @@ static func _hit(battle: BattleManager, cell: int, piece: UnitPiece, target: Ene
 static func _support(battle: BattleManager, cell: int, piece: UnitPiece, p: Dictionary, power: float) -> void:
 	piece.atk_bonus += p.get(&"SkillAtk", 0.0)
 	var near := battle.get_near(cell)
+	var bless := battle.get_bless(piece)
 	if p.has(&"Haste"):
 		var who := int(p.get(&"HasteNear", 0.0))
 		if who != 1:
-			piece.add_haste(piece.row.id, p[&"Haste"], p[&"HasteSec"])
+			piece.add_haste(piece.row.id, p[&"Haste"] * bless, p[&"HasteSec"])
 		if who > 0:
 			for ally in near:
-				ally.add_haste(piece.row.id, p[&"Haste"] * (power if who == 1 else 1.0), p[&"HasteSec"])
+				ally.add_haste(piece.row.id, p[&"Haste"] * bless * (power if who == 1 else 1.0), p[&"HasteSec"])
 	if p.has(&"EndEnergy"):
 		piece.end_energy_left = p[&"HasteSec"]
 	for ally in near:
 		if p.has(&"NearEnergy"):
-			ally.add_energy(p[&"NearEnergy"] * power)
+			ally.add_energy(p[&"NearEnergy"] * bless * power)
 		if p.has(&"AuraBurn"):
 			ally.aura_burn_pct = p[&"AuraBurn"] * power
 			ally.aura_burn_by = piece.row.id

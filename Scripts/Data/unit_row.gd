@@ -88,7 +88,7 @@ func get_params(star: int) -> Dictionary[StringName, float]:
 ## "목 · 장수"처럼 보여 줄 태그. 태양·달은 고유 태그 하나뿐이다.
 func get_tag_text() -> String:
 	var tags: Array = [element, job, unique].filter(func(t: StringName) -> bool: return t != &"")
-	return " · ".join(tags)
+	return "태그 없음" if tags.is_empty() else " · ".join(tags)
 
 
 func has_tag(tag: StringName) -> bool:

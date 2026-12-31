@@ -10,6 +10,14 @@ signal story_cast(id: StringName)
 const MOVE_TREASURES: Array[StringName] = [&"sandals", &"chukji", &"sotdae", &"yut"]
 const YUT: Array[String] = ["도", "개", "걸", "윷", "모"]
 const FLOOR_TICK := 0.5
+## 척준경: 때린 뒤 이 안에 쓰러지면 센다
+const MARK_SECONDS := 3.0
+## 강림도령의 귀신: 정지 횟수·시간, 피해(공격력의 배), 닿는 거리(칸)
+const GHOST_CHARGES := 3
+const GHOST_STUN := 1.0
+const GHOST_MULT := 2.0
+const GHOST_BOSS_MULT := 5.0
+const GHOST_REACH := 0.5
 const WAVES := 3
 
 var state: RunState
@@ -45,6 +53,10 @@ var _spawns: Array[Dictionary] = []
 var _clear_left: float = -1.0
 var _bonus_count: int = 0
 var _zones: Array[Dictionary] = []
+## 귀신: {piece, pos, charges, hit, view}
+var ghosts: Array[Dictionary] = []
+## 이번 전투에서 훔쳐 회복한 생명력
+var _stolen := 0
 var _king_coins: int = 0
 var _boss_leaked: bool = false
 ## 보스가 빠져나갈 때 남은 체력 비율
@@ -77,6 +89,8 @@ func clear() -> void:
 	_spawns.clear()
 	while not _zones.is_empty():
 		_remove_zone(0)
+	while not ghosts.is_empty():
+		_remove_ghost(0)
 
 
 func start() -> void:
@@ -102,10 +116,14 @@ func start() -> void:
 	harmony.reset()
 	move_effects.clear()
 	used_stories.clear()
+	_stolen = 0
 	state.earth_echoes.clear()
 	for piece: UnitPiece in state.units.values():
 		piece.earth_cell = -1
 		piece.growth = 0.0
+		piece.kill_growth = 0.0
+		piece.stay_time = 0.0
+		piece.stay_cell = -1
 	_refresh_stats()
 	_start_wave()
 
@@ -144,6 +162,10 @@ func _start_wave() -> void:
 		var p := piece.get_params()
 		if p.has(&"OrbPerWave"):
 			piece.orbs = mini(piece.orbs + int(p[&"OrbPerWave"]), int(p[&"OrbMax"]))
+	if state.treasures.has(&"halmang"):
+		var mud: Dictionary = DataTables.treasures[&"halmang"]
+		for d: float in [2.0, 4.0]:
+			add_zone({pos = TrackLayout.sample(d * TrackLayout.CELL), radius = 0.6 * TrackLayout.CELL, left = mud.value2, slow = mud.value, fx = &"mud"})
 	if fx != null:
 		fx.wave_started(wave)
 
@@ -219,9 +241,12 @@ func step(delta: float) -> void:
 		var burned := enemy.step(delta, speed)
 		if burned > 0.0:
 			meter.add(enemy.burn_by, DamageMeter.Kind.EFFECT, burned)
+			if state.treasures.has(&"irwol") and not enemy.is_dead:  # 일월오봉도
+				meter.add(enemy.burn_by, DamageMeter.Kind.EFFECT, enemy.take_damage(burned * DataTables.treasures[&"irwol"].value / 100.0))
 			if fx != null:
 				fx.burn(enemy, burned)
 	_step_zones(delta)
+	_step_ghosts()
 	_step_echoes(delta)
 	_step_units(delta)
 	harmony.step(delta)
@@ -248,6 +273,8 @@ func get_boss() -> EnemyUnit:
 func _finish() -> void:
 	state.earth_echoes.clear()
 	is_running = false
+	for piece: UnitPiece in state.units.values():
+		piece.stay_time = 0.0
 	var result := {total = total, kills = kills, leaked = leaked, lost = lost, calls = calls, boss_leaked = _boss_leaked, boss_hp = _boss_hp, time = elapsed, wave = wave, meter = meter,
 		harmonies = harmony.count, taegeuks = harmony.taegeuks, stories = used_stories.duplicate(), move_effects = move_effects.duplicate()}
 	clear()
@@ -297,6 +324,14 @@ func _kill(enemy: EnemyUnit) -> void:
 	kills += 1
 	if enemy.sunlit > 0.0:
 		_sun_blast(enemy)
+	for piece: UnitPiece in enemy.marks:
+		if enemy.marks[piece] > 0.0:
+			var p := piece.get_params()
+			piece.kill_growth = minf(piece.kill_growth + p[&"KillGrow"], p[&"KillGrowMax"])
+	if enemy.stolen and _stolen < int(_get_steal_max()) and state.hp < DataTables.config_int(&"MaxHp"):
+		_stolen += 1
+		state.hp += 1
+		state.changed.emit()
 	if fx != null:
 		fx.enemy_down(enemy)
 	# 처치 보상: 전체의 1/n을 잡을 때마다 SC만큼
@@ -430,6 +465,15 @@ func use_skill(cell: int, piece: UnitPiece) -> bool:
 
 
 func _step_timers(cell: int, piece: UnitPiece, delta: float) -> void:
+	if piece.stay_cell != cell:
+		piece.stay_cell = cell
+		piece.stay_time = 0.0
+	var before := piece.stay_time
+	piece.stay_time += delta
+	if state.treasures.has(&"jinmyosu") and piece.row.has_tag(&"토"):
+		var need: float = DataTables.treasures[&"jinmyosu"].value
+		if before < need and piece.stay_time >= need:
+			_refresh_stats()
 	var s := stats[cell]
 	piece.energy_lock -= delta
 	var per_sec := DataTables.config(&"EnergyPerSecCaster") if piece.row.is_caster() else 0.0
@@ -446,7 +490,7 @@ func _step_timers(cell: int, piece: UnitPiece, delta: float) -> void:
 		if piece.end_energy_left <= 0.0:
 			var near := get_near(cell)
 			if not near.is_empty():
-				near[state.rng.randi_range(0, near.size() - 1)].add_energy(p.get(&"EndEnergy", 0.0))
+				near[state.rng.randi_range(0, near.size() - 1)].add_energy(p.get(&"EndEnergy", 0.0) * get_bless(piece))
 
 
 ## 인접 8칸의 아군
@@ -476,7 +520,11 @@ func _attack(cell: int, piece: UnitPiece) -> bool:
 			piece.stun_next = 0.0
 		hit(cell, piece, target, mult, false)
 	var gain := DataTables.config(&"EnergyPerAttackCaster") if piece.row.is_caster() else DataTables.config(&"EnergyPerAttack")
-	piece.add_energy(gain * s.energy_mult)
+	var p := piece.get_params()
+	if p.has(&"NameSlots"):  # 저승사자: 정확히 NameSlots번 때리면 찬다
+		piece.energy = minf(piece.energy + piece.row.max_energy / p[&"NameSlots"], piece.row.max_energy)
+	else:
+		piece.add_energy(gain * s.energy_mult)
 	return true
 
 
@@ -512,8 +560,7 @@ func hit(cell: int, piece: UnitPiece, enemy: EnemyUnit, mult: float, is_skill: b
 	if s.effects.has(&"금") and _roll(s.effects[&"금"].chance):
 		is_crit = true
 		damage *= s.effects[&"금"].a
-	if enemy.is_weakened():
-		damage *= 1.0 + DataTables.config(&"WeakenPct") / 100.0
+	damage *= 1.0 + ((DataTables.config(&"WeakenPct") if enemy.is_weakened() else 0.0) + enemy.get_vuln()) / 100.0
 	if enemy.is_boss and s.effects.has(&"저승"):
 		damage *= 1.0 + s.effects[&"저승"].b / 100.0 * (1.0 - enemy.hp / enemy.max_hp)
 	if enemy.row.is_fox:
@@ -522,22 +569,81 @@ func hit(cell: int, piece: UnitPiece, enemy: EnemyUnit, mult: float, is_skill: b
 	if s.is_cross and enemy.get_slow() > 0.0:
 		damage += enemy.max_hp * DataTables.config(&"CrossBossDamage" if enemy.is_boss else &"CrossDamage") / 100.0
 	var hp_before := enemy.hp
+	if p.has(&"KillGrow"):
+		enemy.marks[piece] = MARK_SECONDS
 	meter.add(piece.row.id, DamageMeter.Kind.SKILL if is_skill else DamageMeter.Kind.BASIC, enemy.take_damage(damage))
 	if fx != null:
 		fx.damage(enemy, damage, piece, is_skill, is_crit)
 	if enemy.is_dead:
 		if is_crit and s.effects[&"금"].b > 0.0 and damage > hp_before:
 			_spill(piece, enemy, (damage - hp_before) * s.effects[&"금"].b / 100.0)
+		_summon_ghost(piece, enemy)
 		return
 	_apply_tags(s, piece, enemy, is_skill)
-	var execute: float = p.get(&"ExecPlus", 0.0) + (s.effects[&"저승"].a if s.effects.has(&"저승") else 0.0)
-	if not enemy.is_boss and enemy.hp / enemy.max_hp * 100.0 <= execute:
-		meter.add(piece.row.id, DamageMeter.Kind.EFFECT, enemy.take_damage(enemy.hp))
-		if fx != null:
-			fx.execute(enemy)
-		if p.has(&"ExecAtk") and piece.exec_count < int(p[&"ExecAtkMax"]):
-			piece.exec_count += 1
-			piece.atk_bonus += p[&"ExecAtk"]
+	var line := maxf(p.get(&"ExecLine", 0.0), s.effects[&"저승"].a if s.effects.has(&"저승") else 0.0)
+	if not enemy.is_boss and enemy.hp / enemy.max_hp * 100.0 <= line:
+		execute(piece, enemy)
+
+
+## 처형: 남은 체력을 모두 없앤다.
+func execute(piece: UnitPiece, enemy: EnemyUnit) -> void:
+	meter.add(piece.row.id, DamageMeter.Kind.EFFECT, enemy.take_damage(enemy.hp))
+	if fx != null:
+		fx.execute(enemy)
+	_summon_ghost(piece, enemy)
+
+
+## 강림도령: 쓰러뜨린 자리에 귀신을 남긴다.
+func _summon_ghost(piece: UnitPiece, dead: EnemyUnit) -> void:
+	var p := piece.get_params()
+	if not p.has(&"Ghosts") or ghosts.filter(func(g: Dictionary) -> bool: return g.piece == piece).size() >= int(p[&"Ghosts"]):
+		return
+	var view := Sprite2D.new()
+	view.texture = dead._sprite.texture
+	view.scale = dead._sprite.scale
+	view.position = dead.position
+	view.modulate = Color(0.45, 0.7, 1.0, 0.55)
+	floor_layer.add_child(view)
+	ghosts.append({piece = piece, pos = dead.position, charges = GHOST_CHARGES, hit = [], view = view})
+
+
+func _remove_ghost(index: int) -> void:
+	ghosts[index].view.queue_free()
+	ghosts.remove_at(index)
+
+
+## 귀신은 지나는 적을 세워 때리고, 정해진 횟수를 다 쓰면 사라진다.
+func _step_ghosts() -> void:
+	for i in range(ghosts.size() - 1, -1, -1):
+		var ghost := ghosts[i]
+		var cell: Variant = state.units.find_key(ghost.piece)
+		if cell == null or not stats.has(cell):
+			_remove_ghost(i)
+			continue
+		for enemy in get_targets(ghost.pos, GHOST_REACH * TrackLayout.CELL, 99):
+			if ghost.charges <= 0:
+				break
+			if ghost.hit.has(enemy):
+				continue
+			ghost.hit.append(enemy)
+			ghost.charges -= 1
+			enemy.apply_hold(&"STUN", GHOST_STUN, true)
+			var damage: float = stats[cell].get_atk(ghost.piece.get_atk_bonus()) * (GHOST_BOSS_MULT if enemy.is_boss else GHOST_MULT)
+			meter.add(ghost.piece.row.id, DamageMeter.Kind.EFFECT, enemy.take_damage(damage))
+		if ghost.charges <= 0:
+			_remove_ghost(i)
+
+
+## 백제 금동대향로: 무당 기물의 스킬이 주는 버프의 배수
+func get_bless(piece: UnitPiece) -> float:
+	return 1.0 + state.get_treasure_value(&"censer") / 100.0 if piece.row.job == &"무당" else 1.0
+
+
+func _get_steal_max() -> float:
+	for piece in state.get_field_pieces():
+		if piece.get_params().has(&"Steal"):
+			return piece.get_params()[&"Steal"]
+	return 2.0
 
 
 ## 금 5단계: 넘친 피해를 가장 가까운 적에게 넘긴다.
@@ -655,6 +761,13 @@ func _step_zones(delta: float) -> void:
 	for i in range(_zones.size() - 1, -1, -1):
 		var zone := _zones[i]
 		zone.left -= delta
+		if not zone.has("piece"):  # 할망의 흙더미: 느리게만 한다
+			if zone.left <= 0.0:
+				_remove_zone(i)
+				continue
+			for enemy in get_targets(zone.pos, zone.radius, 99):
+				enemy.apply_slow(zone.slow, 0.2)
+			continue
 		var cell: Variant = state.units.find_key(zone.piece)
 		if zone.left <= 0.0 or cell == null or not stats.has(cell):
 			_remove_zone(i)

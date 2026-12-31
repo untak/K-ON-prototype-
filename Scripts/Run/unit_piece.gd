@@ -20,7 +20,11 @@ var atk_buffs: Dictionary[StringName, Dictionary]
 var atk_bonus: float
 ## 이번 전투의 기본 공격 횟수 (칠지도)
 var attack_count: int = 0
-var exec_count: int
+## 척준경: 때린 적이 쓰러져 오른 공격력(%)
+var kill_growth: float
+## 온달·진묘수: 전투 중 한 칸에 머문 시간
+var stay_cell: int = -1
+var stay_time: float
 var orbs: int
 var moves: int
 var move_cooldown: float
@@ -65,7 +69,9 @@ func reset_battle() -> void:
 	hastes = {}
 	atk_buffs = {}
 	atk_bonus = 0.0
-	exec_count = 0
+	kill_growth = 0.0
+	stay_cell = -1
+	stay_time = 0.0
 	orbs = int(p.get(&"OrbStart", 0.0))
 	moves = 0
 	move_cooldown = 0.0
@@ -101,8 +107,9 @@ func get_sell_price() -> int:
 	return row.get_cost() * [1, 2, 4][star - 1] - DataTables.coins([0, 1, 2][star - 1])
 
 
+## 저승사자(NameSlots)는 기본 공격으로만 찬다
 func add_energy(amount: float) -> void:
-	if energy_lock <= 0.0:
+	if energy_lock <= 0.0 and not get_params().has(&"NameSlots"):
 		energy = minf(energy + amount, row.max_energy)
 
 
@@ -120,7 +127,11 @@ func get_haste() -> float:
 
 ## 전투 중에 얻은 공격력(%) 합계
 func get_atk_bonus() -> float:
-	return atk_bonus + growth + _sum(atk_buffs)
+	var p := get_params()
+	var stay := 0.0
+	if p.has(&"StayEvery"):
+		stay = minf(floorf(stay_time / p[&"StayEvery"]) * p[&"StayAtk"], p[&"StayMax"])
+	return atk_bonus + growth + kill_growth + stay + _sum(atk_buffs)
 
 
 static func _sum(buffs: Dictionary[StringName, Dictionary]) -> float:

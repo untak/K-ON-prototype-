@@ -235,7 +235,7 @@ func _test_input() -> void:
 	var pool := func(ids: Array) -> void:
 		s.shop.assign(ids.map(func(id: Variant) -> UnitRow: return DataTables.units[id] if id != null else null))
 		s.changed.emit()
-	pool.call([&"pojol", &"bulgae", &"hwarang", &"bari", null])
+	pool.call([&"pojol", &"dokkaebibul", &"hwarang", &"bari", null])
 	await _tap(_card(0), 0.5)
 	_check(hud._detail.visible and s.units.is_empty(), "길게 누르면 설명만")
 	await _press("닫기")
@@ -252,12 +252,12 @@ func _test_input() -> void:
 	await _tap(_card(3))
 	_check(s.units.size() == 4 and s.units.keys().back() < 15, "자리가 남으면 배치 칸에")
 	# 끌어서 원하는 칸에 사기, 같은 1성 위에 놓아 합성, 밖에 놓으면 취소
-	pool.call([&"bulgae", &"pojol", &"hwarang", null, null])
+	pool.call([&"dokkaebibul", &"pojol", &"hwarang", null, null])
 	var bari: int = s.units.keys().back()
 	if bari != 14:
 		await _drag(_cell(bari), _cell(14))
 	await _drag(_card(0), _cell(3))
-	_check(s.units.has(3) and s.units[3].row.id == &"bulgae" and s.shop[0] == null, "카드를 끌어 원하는 칸에 구매")
+	_check(s.units.has(3) and s.units[3].row.id == &"dokkaebibul" and s.shop[0] == null, "카드를 끌어 원하는 칸에 구매")
 	await _drag(_card(1), _cell(15))
 	_check(s.units.size() == 5 and s.units[15].star == 2, "대기석의 같은 1성 위에 놓아 합성")
 	var before_coins := s.coins
@@ -273,7 +273,7 @@ func _test_input() -> void:
 	await _drag(_cell(15), _cell(0))
 	_check(s.units.has(0) and s.units[0].row.id == &"pojol" and s.counts[&"목"] == 1, "대기석에서 배치")
 	await _drag(_cell(0), _cell(3))
-	_check(s.units[3].row.id == &"pojol" and s.units[0].row.id == &"bulgae", "끌어서 교환")
+	_check(s.units[3].row.id == &"pojol" and s.units[0].row.id == &"dokkaebibul", "끌어서 교환")
 	var coins := s.coins
 	await _drag(_cell(17), Vector2(180, 620))
 	_check(s.units.size() == 3 and s.coins == coins + 1, "아래로 끌어 판매")
@@ -289,13 +289,13 @@ func _test_input() -> void:
 		if not s.is_field_full() and not s.units.has(c):
 			s.units[c] = UnitPiece.new(DataTables.units[&"geotaji"])
 			extra.append(c)
-	s.units[15] = UnitPiece.new(DataTables.units[&"gumiho"])
+	s.units[15] = UnitPiece.new(DataTables.units[&"jeonwoochi"])
 	s._update()
 	await _drag(_cell(15), _cell(12))
 	_check(s.units.has(15) and not s.units.has(12), "꽉 차면 배치할 수 없다")
 	await _shot("i_full")
 	await _drag(_cell(15), _cell(extra[0]))
-	_check(s.units[extra[0]].row.id == &"gumiho", "꽉 차도 교환은 된다")
+	_check(s.units[extra[0]].row.id == &"jeonwoochi", "꽉 차도 교환은 된다")
 	for c in extra + [15]:
 		s.units.erase(c)
 	s.level = 2
@@ -396,7 +396,7 @@ func _test_fx_slider() -> void:
 ## 일시 정지: 전투가 멈추고, 정보는 보이지만 판은 바뀌지 않는다.
 func _test_pause() -> void:
 	var s := main.state
-	s.shop.assign([&"bulgae", &"pojol", &"hwarang", &"bari", &"geotaji"].map(func(id: StringName) -> UnitRow: return DataTables.units[id]))
+	s.shop.assign([&"dokkaebibul", &"pojol", &"hwarang", &"bari", &"geotaji"].map(func(id: StringName) -> UnitRow: return DataTables.units[id]))
 	s.coins = 30
 	s.changed.emit()
 	await _press("멈춤")
@@ -489,7 +489,7 @@ func _test_flow(mode: String) -> void:
 		match s.get_segment().kind:
 			&"BATTLE":
 				if s.log.battles.is_empty():
-					for id: StringName in [&"cheongryong", &"jujak", &"baekho", &"hyeonmu", &"bulgasari"]:
+					for id: StringName in [&"cheongryong", &"jujak", &"baekho", &"hyeonmu", &"cheok"]:
 						s.receive(DataTables.units[id], 3, s.get_best_cell(DataTables.units[id]))
 				if s.log.battles.size() == 4:
 					await _shot("f_act2")
@@ -554,7 +554,7 @@ func _shoot_bosses() -> void:
 
 
 func _shoot_swing() -> void:
-	main.state.shop.assign([&"pojol", &"bulgae", &"hwarang", &"bari", &"geotaji"].map(func(id: StringName) -> UnitRow: return DataTables.units[id]))
+	main.state.shop.assign([&"pojol", &"dokkaebibul", &"hwarang", &"bari", &"geotaji"].map(func(id: StringName) -> UnitRow: return DataTables.units[id]))
 	for cell: int in [0, 1, 2, 9]:
 		main.state.units[cell] = UnitPiece.new(DataTables.units[&"pojol"], 1 + cell % 3)
 	main.state._update()
@@ -590,9 +590,9 @@ func _skip_battle() -> void:
 func _shoot_act1() -> void:
 	await _shot("a_title")
 	main.start_run(&"RUN", 4)
-	_give([&"pojol", &"hwarang", &"mulgwisin", &"bulgae", &"yeonggam"])
-	main.state.receive(DataTables.units[&"bulgae"], 1)
-	main.state.receive(DataTables.units[&"gumiho"], 1)
+	_give([&"pojol", &"hwarang", &"saja", &"dokkaebibul", &"yeonggam"])
+	main.state.receive(DataTables.units[&"dokkaebibul"], 1)
+	main.state.receive(DataTables.units[&"jeonwoochi"], 1)
 	await _wait(0.5)
 	await _shot("a_prep")
 	await _drag(_cell(15), _cell(4), false)
@@ -649,7 +649,7 @@ func _shoot_trial() -> void:
 	hud.synergy.hide()
 	await _wait(2.0)
 	await _shot("t_prep")
-	_give([&"bulgasari"])
+	_give([&"cheok"])
 	for t: float in [0.05, 0.12, 0.2, 0.4]:
 		await _wait(t)
 		await _shot("t_awaken_%d" % (t * 100))
@@ -696,7 +696,7 @@ func _shoot_story() -> void:
 	var s := main.state
 	var put := func(cell: int, id: StringName) -> void: s.units[cell] = UnitPiece.new(DataTables.units[id], 2)
 	s.level = 3
-	for pair: Array in [[0, &"bihyeong"], [1, &"geotaji"], [2, &"hwarang"], [4, &"gangrim"], [5, &"jetbugi"], [3, &"yeonggam"]]:
+	for pair: Array in [[0, &"bihyeong"], [1, &"geotaji"], [2, &"hwarang"], [4, &"gangrim"], [5, &"saja"], [3, &"yeonggam"]]:
 		put.call(pair[0], pair[1])
 	s.yang.assign([1, 7])
 	s.yin.assign([4, 9])
@@ -708,7 +708,7 @@ func _shoot_story() -> void:
 	await _wait(1.6)
 	await _shot("s_book")
 	await _press("닫기")
-	_check(hud.story_bar.get_shown().slice(0, 2) == [&"silla", &"jeju"], "완성한 설화가 위에")
+	_check(hud.story_bar.get_shown().slice(0, 2) == [&"silla", &"hwangcheon"], "완성한 설화가 위에")
 	main.go()
 	await _wait(4.4)
 	_check(s.units[1].charge == &"양" and s.units[4].charge == &"음", "기운을 머금는다")
@@ -730,6 +730,8 @@ func _shoot_story() -> void:
 	_check(main.battle.harmony.taegeuks == 1, "태극")
 	await _wait(3.0)
 	var bar := hud.story_bar.get_global_rect().position
+	while main.battle.enemies.is_empty():
+		await _wait(0.1)
 	await _tap(bar + Vector2(19, 25))
 	_check(main.battle.used_stories == [&"silla"], "단추를 눌러 신라의 밤")
 	await _wait(0.45)
@@ -737,9 +739,9 @@ func _shoot_story() -> void:
 	while main.battle.enemies.is_empty():
 		await _wait(0.1)
 	await _tap(bar + Vector2(19, 80))
-	_check(main.battle.used_stories.size() == 2, "단추를 눌러 제주 신화")
+	_check(main.battle.used_stories.size() == 2, "단추를 눌러 황천길")
 	await _wait(0.45)
-	await _shot("s_jeju")
+	await _shot("s_hwangcheon")
 	await _wait(3.0)
 	await _shot("s_after")
 
@@ -752,7 +754,7 @@ func _movie() -> void:
 	main.go()
 	await _wait(8.0)
 	# 5단계 전과 후를 한 전투에서 비교한다
-	_give([&"bulgasari"])
+	_give([&"cheok"])
 	await _wait(8.0)
 	_give([&"hyeonmu"])
 	await _wait(8.0)

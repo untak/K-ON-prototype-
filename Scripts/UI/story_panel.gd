@@ -57,7 +57,7 @@ func _draw_list() -> void:
 		_list.draw_rect(Rect2(0, y, _list.size.x, ROW - 3), color.darkened(0.65 if done else 0.84))
 		if done:
 			_list.draw_rect(Rect2(1, y + 1, _list.size.x - 2, ROW - 5), UiStyle.GOLD, false, 1.0)
-		_list.draw_string(font, Vector2(6, y + 15), "%s %d/%d" % [info.name, state.story_counts.get(id, 0), info.need], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, color.lightened(0.3))
+		_list.draw_string(font, Vector2(6, y + 15), "%s %d/%d" % [info.name, state.story_counts.get(id, 0), state.get_story_need(id)], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, color.lightened(0.3))
 		for i: int in info.units.size():
 			var row: UnitRow = info.units[i]
 			var at := Vector2(17 + i * 30, y + 39)
