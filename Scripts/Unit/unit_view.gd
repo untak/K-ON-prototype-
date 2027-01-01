@@ -19,6 +19,8 @@ const SWING_BACK := 0.07
 const SWING_HIT := 0.15
 const SWING_HOLD := 0.23
 const SWING_END := 0.4
+## 뒷팔이 늦게 움직이므로 동작 시계는 이만큼 더 돈 뒤에 멈춘다
+const SWING_REST := SWING_END + 0.2
 ## 쇠뇌 반동(초): 쏘는 순간 튀고, 천천히 돌아온다
 const RECOIL_KICK := 0.04
 const RECOIL_END := 0.3
@@ -35,7 +37,7 @@ var _lunge := 0.0
 var _power := 1.0
 var _lunge_dir := Vector2.ZERO
 var _time := randf() * TAU
-var _swing := SWING_END
+var _swing := SWING_REST
 ## 그림은 왼쪽을 본다. 오른쪽 적을 치면 뒤집는다
 var _facing := 1.0
 
@@ -58,7 +60,7 @@ func _process(delta: float) -> void:
 	_time += delta
 	_lunge = move_toward(_lunge, 0.0, delta * 6.0)
 	var speed := BattleFx.CLAW_SPEED if piece != null and piece.row.id == &"baekho" else 1.0
-	_swing = minf(_swing + delta * speed, SWING_END)
+	_swing = minf(_swing + delta * speed, SWING_REST)
 	queue_redraw()
 
 
@@ -172,7 +174,10 @@ func _draw_rig(base: Transform2D, anchor: Vector2) -> void:
 				angle = -_arm_angle(_swing) + sway
 				offset = Vector2(-1, 0) * smoothstep(SWING_BACK, SWING_HIT, _swing) * (1.0 - smoothstep(SWING_HOLD, SWING_END, _swing))
 			&"arm_r":
-				angle = _arm_angle(_swing - 0.07) * 0.6 - sway
+				# 백호는 뒷팔이 둘째 타를 친다
+				var twin := piece.row.id == &"baekho"
+				var lag := BattleFx.CLAW_GAP * BattleFx.CLAW_SPEED if twin else 0.07
+				angle = _arm_angle(_swing - lag) * (1.0 if twin else 0.6) - sway
 			&"bow":  # 뒤로 밀리며 앞끝이 들린다
 				angle = kick * 0.24 + sway * 0.3
 				offset = Vector2(3.0, -0.5) * kick

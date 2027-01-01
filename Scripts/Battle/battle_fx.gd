@@ -14,6 +14,8 @@ const EMBER_LIFE := 0.16
 const CLAW_LIFE := 0.26
 ## 발톱이 나타나는 빠르기(배). 팔 동작도 같은 빠르기로 내려친다
 const CLAW_SPEED := 2.0
+## 첫 타와 둘째 타 사이(초)
+const CLAW_GAP := 0.1
 ## 발톱이 사라진 뒤 검은 잔상이 남는 시간(초)
 const CLAW_SHADOW := 0.25
 ## 주작 그림에서 석궁의 볼트 끝 (발끝 가운데 기준, 그림의 점 단위, 왼쪽을 볼 때)
@@ -59,7 +61,8 @@ func _shoot_fire(from: Vector2, targets: Array[EnemyUnit], size: float) -> void:
 func _claw(from: Vector2, targets: Array[EnemyUnit], size: float) -> void:
 	for target in targets:
 		var lean := -1.0 if target.position.x < from.x else 1.0
-		_shots.append({at = target.position + Vector2(0, -4), time = -(UnitView.SWING_BACK + 0.02) / CLAW_SPEED, claw = size, lean = lean})
+		for hit in 2:  # 둘째 타는 첫 타를 좌우로 뒤집는다
+			_shots.append({at = target.position + Vector2(0, -4), time = -(UnitView.SWING_BACK + 0.02) / CLAW_SPEED - hit * CLAW_GAP, claw = size, lean = lean if hit == 0 else -lean})
 	queue_redraw()
 
 
