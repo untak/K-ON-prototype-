@@ -7,6 +7,9 @@ extends Node2D
 signal hurt(amount: int)
 
 const SHOT_LIFE := 0.13
+## 주작의 불화살: 날아가는 시간과 불꽃이 남는 시간(초)
+const ARROW_FLIGHT := 0.18
+const EMBER_LIFE := 0.16
 
 var damage_text: DamageText
 ## 칸 번호로 기물 표시를 찾는다
@@ -18,6 +21,8 @@ var _shots: Array[Dictionary] = []
 func attack(cell: int, piece: UnitPiece, targets: Array[EnemyUnit]) -> void:
 	if piece.row.attack_fx != &"":
 		_swing(cell, piece, targets, 0.8, 0.5)
+	elif piece.row.id == &"jujak":
+		_shoot_fire(TrackLayout.cells[cell], targets, 1.0)
 	else:
 		_shoot(TrackLayout.cells[cell], piece, targets)
 	_lunge(cell, targets[0].position, 0.6)
@@ -27,6 +32,15 @@ func attack(cell: int, piece: UnitPiece, targets: Array[EnemyUnit]) -> void:
 func _shoot(from: Vector2, piece: UnitPiece, targets: Array[EnemyUnit]) -> void:
 	for i in targets.size():
 		_shots.append({from = from, to = targets[i].position + Vector2(0, -4) + Vector2(randf_range(-5, 5), randf_range(-5, 5)), color = UnitShape.get_color(piece.row), time = 0.0, bend = randf_range(-9.0, 9.0)})
+	queue_redraw()
+
+
+## 불화살: 쇠뇌 끝에서 떠나 날개 같은 불꽃을 펼치며 날아간다.
+func _shoot_fire(from: Vector2, targets: Array[EnemyUnit], size: float) -> void:
+	for target in targets:
+		var to := target.position + Vector2(0, -4)
+		var muzzle := from + Vector2(signf(to.x - from.x) * 16.0, -2)
+		_shots.append({from = muzzle, to = to, time = 0.0, fire = size})
 	queue_redraw()
 
 
@@ -55,6 +69,8 @@ func skill(cell: int, piece: UnitPiece, targets: Array[EnemyUnit]) -> void:
 		PixelFxSprite.spawn(self, &"ring_water", from)
 	if row.grade >= 5:
 		PixelFxSprite.spawn(self, &"ring_gold", from)
+	if row.id == &"jujak":
+		_shoot_fire(from, targets.slice(0, 6), 1.5)
 	_lunge(cell, targets[0].position if not targets.is_empty() else from + Vector2.UP, 1.4)
 	GameSfx.skill(row.fx)
 
@@ -158,13 +174,16 @@ func _process(delta: float) -> void:
 		return
 	for shot in _shots:
 		shot.time += delta
-	_shots = _shots.filter(func(s: Dictionary) -> bool: return s.time < SHOT_LIFE)
+	_shots = _shots.filter(func(s: Dictionary) -> bool: return s.time < (ARROW_FLIGHT + EMBER_LIFE if s.has(&"fire") else SHOT_LIFE))
 	queue_redraw()
 
 
 ## 기본 공격: 기물에서 적까지 살짝 휜 획이 지나간다. 매번 휘는 정도가 다르다.
 func _draw() -> void:
 	for shot in _shots:
+		if shot.has(&"fire"):
+			_draw_fire_arrow(shot)
+			continue
 		var u := clampf(shot.time / SHOT_LIFE, 0.0, 1.0)
 		var side: Vector2 = (shot.to - shot.from).normalized().orthogonal() * shot.bend
 		var points := PackedVector2Array()
@@ -174,3 +193,42 @@ func _draw() -> void:
 		draw_polyline(points, Color(shot.color, (1.0 - u * 0.6) * PixelFxSprite.opacity), 2.0)
 		if u > 0.35:
 			draw_rect(Rect2(shot.to - Vector2.ONE * 2, Vector2.ONE * 4), Color(1, 1, 1, (1.0 - u) * PixelFxSprite.opacity))
+
+
+func _draw_fire_arrow(shot: Dictionary) -> void:
+	var from: Vector2 = shot.from
+	var to: Vector2 = shot.to
+	var way := (to - from).normalized()
+	var side := way.orthogonal()
+	var size: float = shot.fire
+	var alpha := PixelFxSprite.opacity
+	# 지나온 길에 남는 불씨: 양옆으로 날개처럼 벌어지며 식는다
+	for k in 22:
+		var at := k / 22.0
+		var age: float = shot.time - at * ARROW_FLIGHT
+		if age < 0.0 or age > EMBER_LIFE:
+			continue
+		var old := age / EMBER_LIFE
+		for wing: float in [-1.0, 1.0]:
+			for n in 3:
+				var spread := (3.0 + old * (8.0 + n * 6.0) + (k * 7 + n) % 4) * size
+				var p := from.lerp(to, at) + side * wing * spread - way * old * (6.0 + n * 5.0) * size
+				var color := Color("#ffe27a").lerp(Color("#ff5a1e"), minf(old * 1.8, 1.0)).lerp(Color("#a8161a"), maxf(old * 2.0 - 1.0, 0.0))
+				var dot := (5.0 if old < 0.35 else 3.0) * (1.0 - n * 0.2) * size
+				draw_rect(Rect2((p - Vector2.ONE * dot / 2.0).round(), Vector2.ONE * roundf(dot)), Color(color, (1.0 - old * 0.55) * alpha))
+	var u: float = shot.time / ARROW_FLIGHT
+	if u > 1.0:  # 꽂힌 자리의 섬광
+		var burst: float = (shot.time - ARROW_FLIGHT) / EMBER_LIFE
+		draw_circle(to, (3.0 + burst * 8.0) * size, Color(1.0, 0.55, 0.15, (1.0 - burst) * 0.6 * alpha))
+		return
+	var head := from.lerp(to, u)
+	# 화살 머리에서 뒤로 젖혀진 날개
+	var flap := sin(shot.time * 60.0) * 2.0
+	for wing: float in [-1.0, 1.0]:
+		var root := head - way * 5.0 * size
+		var tip := root + (side * wing * (13.0 + flap) - way * 10.0) * size
+		draw_colored_polygon(PackedVector2Array([head - way * 2.0 * size, tip, root - way * 4.0 * size]), Color(1.0, 0.42, 0.1, 0.85 * alpha))
+		draw_line(root, root.lerp(tip, 0.7), Color(1.0, 0.85, 0.35, alpha), 1.5 * size)
+	draw_line(head - way * 14.0 * size, head, Color(0.5, 0.05, 0.05, alpha), 4.0 * size)
+	draw_line(head - way * 11.0 * size, head, Color(1.0, 0.7, 0.2, alpha), 2.0 * size)
+	draw_rect(Rect2(head - Vector2.ONE * 2.0 * size, Vector2.ONE * 4.0 * size), Color(1.0, 0.97, 0.8, alpha))

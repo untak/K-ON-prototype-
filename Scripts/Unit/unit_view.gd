@@ -19,6 +19,9 @@ const SWING_BACK := 0.07
 const SWING_HIT := 0.15
 const SWING_HOLD := 0.23
 const SWING_END := 0.4
+## 쇠뇌 반동(초): 쏘는 순간 튀고, 천천히 돌아온다
+const RECOIL_KICK := 0.04
+const RECOIL_END := 0.3
 const VIEW_SCALE := TrackLayout.CELL / 64.0
 
 var piece: UnitPiece
@@ -107,6 +110,11 @@ func _draw_art() -> void:
 	var feet := Vector2(0, FEET_Y) + _lunge_dir * (hit * 9.0 - back * 4.0) * _power
 	var lean := _facing * (back * 0.14 - hit * 0.2) * _power
 	var size := Vector2(_facing * (1.0 + hit * 0.05 - breath), 1.0 - hit * 0.06 + back * 0.04 + breath) * ART_SCALE
+	if _is_shooter():  # 쇠뇌: 앞으로 내지르지 않고 쏜 반대쪽으로 밀린다
+		var kick := _recoil()
+		feet = Vector2(0, FEET_Y) - _lunge_dir * kick * 4.0 * _power
+		lean = _facing * kick * 0.1
+		size = Vector2(_facing * (1.0 - breath), 1.0 + breath) * ART_SCALE
 	var anchor := Vector2(row.art_rect.get_center().x, row.art_rect.end.y)
 	if row.rig.is_empty():
 		draw_set_transform(feet, lean, size)
@@ -136,23 +144,40 @@ func _draw_art() -> void:
 		UnitShape.draw_star(self, Vector2((i - (piece.star - 1) / 2.0) * 9.0, -30.0), 4.5)
 
 
+func _is_shooter() -> bool:
+	return piece.row.rig.any(func(joint: Dictionary) -> bool: return joint.part == &"bow")
+
+
+## 반동의 세기 0..1
+func _recoil() -> float:
+	if _swing >= RECOIL_END:
+		return 0.0
+	if _swing < RECOIL_KICK:
+		return _swing / RECOIL_KICK
+	return pow(1.0 - (_swing - RECOIL_KICK) / (RECOIL_END - RECOIL_KICK), 2.0)
+
+
 ## 마디 그림: 어깨를 축으로 팔을 들었다가 내려친다. 앞팔이 먼저, 뒷팔이 한 박자 늦게 따른다.
-## 그림 좌표의 +x가 적이 있는 쪽이다.
+## 그림은 왼쪽을 본다. 그림 좌표의 -x가 적이 있는 쪽이다(뒤집기는 밖에서 한다).
 func _draw_rig(base: Transform2D, anchor: Vector2) -> void:
 	var sway := sin(_time * 2.5) * 0.05
+	var shooter := _is_shooter()
+	var kick := _recoil() if shooter else 0.0
 	for joint in piece.row.rig:
 		var angle := 0.0
 		var offset := Vector2.ZERO
 		match joint.part:
-			&"arm_r":
-				angle = _arm_angle(_swing) - sway
-				var push := smoothstep(SWING_BACK, SWING_HIT, _swing) * (1.0 - smoothstep(SWING_HOLD, SWING_END, _swing))
-				offset = Vector2(1, 0) * push
 			&"arm_l":
-				angle = -_arm_angle(_swing - 0.07) * 0.6 + sway
+				angle = -_arm_angle(_swing) + sway
+				offset = Vector2(-1, 0) * smoothstep(SWING_BACK, SWING_HIT, _swing) * (1.0 - smoothstep(SWING_HOLD, SWING_END, _swing))
+			&"arm_r":
+				angle = _arm_angle(_swing - 0.07) * 0.6 - sway
+			&"bow":  # 뒤로 밀리며 앞끝이 들린다
+				angle = kick * 0.24 + sway * 0.3
+				offset = Vector2(3.0, -0.5) * kick
 			&"head":
-				angle = sway * 0.4 - _arm_angle(_swing - 0.04) * 0.05
-				offset = Vector2(0, sin(_time * 2.5 - 0.8) * 0.4)
+				angle = sway * 0.4 + (kick * 0.08 if shooter else _arm_angle(_swing - 0.04) * 0.05)
+				offset = Vector2(kick, sin(_time * 2.5 - 0.8) * 0.4)
 			&"tail":
 				angle = sin(_time * 3.0) * 0.22
 		var pivot: Vector2 = joint.pivot

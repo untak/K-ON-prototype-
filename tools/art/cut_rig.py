@@ -17,12 +17,18 @@ RIGS = {
         "tail": lambda x, y: x >= 41 and 44 <= y <= 50,
         "head": lambda x, y: y <= 37 or (y <= 42 and (x <= 23 or x >= 35)),
     },
+    "jujak": {
+        # 쇠뇌와 앞손. 반동으로 함께 밀린다
+        "bow": lambda x, y: (x <= 25 and 36 <= y <= 51) or (x <= 27 and 36 <= y <= 44),
+        "head": lambda x, y: y <= 35 or (y <= 37 and x >= 38),
+    },
 }
 OUTLINE = (22, 8, 12, 255)
 # 관절이 벌어지지 않게 몸의 점을 팔 마디에도 겹쳐 담는다: (x0, y0, x1, y1), 끝 포함
 OVERLAP = {
     "gamtu": {"arm_l": (26, 39, 28, 43), "arm_r": (34, 39, 36, 43)},
     "baekho": {"arm_l": (24, 42, 26, 46), "arm_r": (32, 42, 34, 46)},
+    "jujak": {"bow": (28, 40, 33, 45)},
 }
 # 가려져 있던 부분을 그려 넣는다: (x0, y0, x1, y1, 색)
 PAINT = {"baekho": {"tail": [(34, 46, 40, 46, OUTLINE), (34, 47, 41, 47, (238, 233, 232, 255)), (34, 48, 40, 48, OUTLINE)]}}
