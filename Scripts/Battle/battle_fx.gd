@@ -13,7 +13,7 @@ const EMBER_LIFE := 0.16
 ## 백호의 발톱 자국이 남는 시간(초)
 const CLAW_LIFE := 0.26
 ## 발톱이 사라진 뒤 검은 잔상이 남는 시간(초)
-const CLAW_SHADOW := 0.5
+const CLAW_SHADOW := 0.25
 ## 주작 그림에서 석궁의 볼트 끝 (발끝 가운데 기준, 그림의 점 단위, 왼쪽을 볼 때)
 const BOLT_TIP := Vector2(-15, -11)
 
@@ -266,7 +266,7 @@ func _draw_claw(shot: Dictionary) -> void:
 	var grow := clampf(shot.time / 0.07, 0.0, 1.0)  # 위에서 아래로 빠르게 긋는다
 	var alpha := (1.0 - clampf((shot.time - 0.12) / (CLAW_LIFE - 0.12), 0.0, 1.0)) * PixelFxSprite.opacity
 	# 잔상: 발톱이 지나간 자리에 검게 남았다가 마지막에 옅어진다
-	var shadow := 0.55 * clampf((CLAW_LIFE + CLAW_SHADOW - shot.time) / 0.25, 0.0, 1.0) * PixelFxSprite.opacity
+	var shadow := 0.55 * clampf((CLAW_LIFE + CLAW_SHADOW - shot.time) / 0.12, 0.0, 1.0) * PixelFxSprite.opacity
 	var layers: Array = [[5.5, Color(0, 0, 0, shadow), 2.0]]
 	if alpha > 0.0:
 		layers.append_array([[6.5, Color("#c9c4d8", alpha), 4.5], [5.0, Color(0.03, 0.02, 0.05, alpha), 3.0], [1.8, Color(1, 1, 1, alpha), 0.0]])
