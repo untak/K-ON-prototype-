@@ -4,6 +4,11 @@ extends RefCounted
 ## Unit.csv 한 줄. 스킬·고유 효과의 수치는 Params("키=값;키=값")에, 3성에서 바뀌는 값은 Star3에 적는다.
 
 const MAX_STAR := 3
+## 마디로 잘린 그림의 관절 자리(점 단위). 적힌 차례대로 뒤에서 앞으로 그린다
+const RIGS := {
+	&"gamtu": [[&"body", Vector2(32, 53)], [&"head", Vector2(32, 39)], [&"arm_l", Vector2(27, 41)], [&"arm_r", Vector2(36, 41)]],
+	&"baekho": [[&"tail", Vector2(41, 47)], [&"body", Vector2(32, 53)], [&"head", Vector2(30, 39)], [&"arm_l", Vector2(25, 44)], [&"arm_r", Vector2(34, 44)]],
+}
 
 var id: StringName
 var name: String
@@ -32,6 +37,8 @@ var texture: Texture2D
 var art_rect: Rect2
 ## 손에 쥔 무기(<Id>_weapon.png). 왼쪽 끝이 손잡이다
 var weapon: Texture2D
+## 마디 그림(<Id>_<마디>.png)과 관절. 비어 있으면 한 장 그림을 통째로 움직인다
+var rig: Array[Dictionary] = []
 
 var _params: Dictionary[StringName, float]
 var _params_star3: Dictionary[StringName, float]
@@ -73,6 +80,8 @@ func _load_art() -> void:
 	path = "res://Resources/Unit/%s_weapon.png" % id
 	if ResourceLoader.exists(path):
 		weapon = load(path)
+	for joint: Array in RIGS.get(id, []):
+		rig.append({"part": joint[0], "pivot": joint[1], "texture": load("res://Resources/Unit/%s_%s.png" % [id, joint[0]])})
 
 
 static func _parse(text: String, into: Dictionary[StringName, float]) -> void:

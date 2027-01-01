@@ -107,8 +107,12 @@ func _draw_art() -> void:
 	var feet := Vector2(0, FEET_Y) + _lunge_dir * (hit * 9.0 - back * 4.0) * _power
 	var lean := _facing * (back * 0.14 - hit * 0.2) * _power
 	var size := Vector2(_facing * (1.0 + hit * 0.05 - breath), 1.0 - hit * 0.06 + back * 0.04 + breath) * ART_SCALE
-	draw_set_transform(feet, lean, size)
-	draw_texture(row.texture, -Vector2(row.art_rect.get_center().x, row.art_rect.end.y))
+	var anchor := Vector2(row.art_rect.get_center().x, row.art_rect.end.y)
+	if row.rig.is_empty():
+		draw_set_transform(feet, lean, size)
+		draw_texture(row.texture, -anchor)
+	else:
+		_draw_rig(Transform2D(lean, size, 0.0, feet), anchor)
 	if row.weapon != null:
 		var hand := feet + (HAND * size).rotated(lean) + _lunge_dir * hit * 5.0
 		# 쉴 때는 앞쪽 아래로 늘어뜨린다. 휘두를 때는 적이 있는 쪽을 위에서 아래로 가른다
@@ -130,6 +134,41 @@ func _draw_art() -> void:
 	UnitShape.draw_badge(self, row, Vector2(22 * _facing, 17), 5.0)  # 무기 반대쪽
 	for i in piece.star:
 		UnitShape.draw_star(self, Vector2((i - (piece.star - 1) / 2.0) * 9.0, -30.0), 4.5)
+
+
+## 마디 그림: 어깨를 축으로 팔을 들었다가 내려친다. 앞팔이 먼저, 뒷팔이 한 박자 늦게 따른다.
+## 그림 좌표의 +x가 적이 있는 쪽이다.
+func _draw_rig(base: Transform2D, anchor: Vector2) -> void:
+	var sway := sin(_time * 2.5) * 0.05
+	for joint in piece.row.rig:
+		var angle := 0.0
+		var offset := Vector2.ZERO
+		match joint.part:
+			&"arm_r":
+				angle = _arm_angle(_swing) - sway
+				var push := smoothstep(SWING_BACK, SWING_HIT, _swing) * (1.0 - smoothstep(SWING_HOLD, SWING_END, _swing))
+				offset = Vector2(1, 0) * push
+			&"arm_l":
+				angle = -_arm_angle(_swing - 0.07) * 0.6 + sway
+			&"head":
+				angle = sway * 0.4 - _arm_angle(_swing - 0.04) * 0.05
+				offset = Vector2(0, sin(_time * 2.5 - 0.8) * 0.4)
+			&"tail":
+				angle = sin(_time * 3.0) * 0.22
+		var pivot: Vector2 = joint.pivot
+		draw_set_transform_matrix(base * Transform2D(angle, pivot - anchor + offset))
+		draw_texture(joint.texture, -pivot)
+
+
+## 휘두르는 팔의 각도: 뒤로 높이 들었다가(-1.7) 앞으로 내려치고(-0.5) 돌아온다
+static func _arm_angle(t: float) -> float:
+	if t <= 0.0 or t >= SWING_END:
+		return 0.0
+	if t < SWING_BACK:
+		return -1.7 * smoothstep(0.0, SWING_BACK, t)
+	if t < SWING_HOLD:
+		return lerpf(-1.7, -0.5, ease(clampf((t - SWING_BACK) / (SWING_HIT - SWING_BACK), 0.0, 1.0), 0.5))
+	return -0.5 * (1.0 - smoothstep(SWING_HOLD, SWING_END, t))
 
 
 ## 머금은 기운: 왼쪽 위의 해나 달. 머금는 동안에는 고리가 차오르고, 다 머금으면 통통 뛴다.
