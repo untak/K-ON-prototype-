@@ -12,6 +12,10 @@ const ARROW_FLIGHT := 0.18
 const EMBER_LIFE := 0.16
 ## 백호의 발톱 자국이 남는 시간(초)
 const CLAW_LIFE := 0.26
+## 발톱이 사라진 뒤 검은 잔상이 남는 시간(초)
+const CLAW_SHADOW := 0.5
+## 주작 그림에서 석궁의 볼트 끝 (발끝 가운데 기준, 그림의 점 단위, 왼쪽을 볼 때)
+const BOLT_TIP := Vector2(-15, -11)
 
 var damage_text: DamageText
 ## 칸 번호로 기물 표시를 찾는다
@@ -43,7 +47,8 @@ func _shoot(from: Vector2, piece: UnitPiece, targets: Array[EnemyUnit]) -> void:
 func _shoot_fire(from: Vector2, targets: Array[EnemyUnit], size: float) -> void:
 	for target in targets:
 		var to := target.position + Vector2(0, -4)
-		var muzzle := from + Vector2(signf(to.x - from.x) * 16.0, -2)
+		var flip := -1.0 if to.x > from.x else 1.0
+		var muzzle := from + (Vector2(0, UnitView.FEET_Y) + BOLT_TIP * Vector2(flip, 1.0) * UnitView.ART_SCALE) * UnitView.VIEW_SCALE
 		_shots.append({from = muzzle, to = to, time = 0.0, fire = size})
 	queue_redraw()
 
@@ -188,7 +193,7 @@ func _process(delta: float) -> void:
 		return
 	for shot in _shots:
 		shot.time += delta
-	_shots = _shots.filter(func(s: Dictionary) -> bool: return s.time < (ARROW_FLIGHT + EMBER_LIFE if s.has(&"fire") else CLAW_LIFE if s.has(&"claw") else SHOT_LIFE))
+	_shots = _shots.filter(func(s: Dictionary) -> bool: return s.time < (ARROW_FLIGHT + EMBER_LIFE if s.has(&"fire") else CLAW_LIFE + CLAW_SHADOW if s.has(&"claw") else SHOT_LIFE))
 	queue_redraw()
 
 
@@ -260,12 +265,18 @@ func _draw_claw(shot: Dictionary) -> void:
 	var side := way.orthogonal()
 	var grow := clampf(shot.time / 0.07, 0.0, 1.0)  # 위에서 아래로 빠르게 긋는다
 	var alpha := (1.0 - clampf((shot.time - 0.12) / (CLAW_LIFE - 0.12), 0.0, 1.0)) * PixelFxSprite.opacity
-	for i in 3:
-		var long := (52.0 if i == 1 else 42.0) * size
-		var start: Vector2 = shot.at + side * (i - 1) * 10.0 * size - way * long * 0.5
-		var end := start + way * long * grow
-		var mid := start.lerp(end, 0.55)
-		for layer: Array in [[6.5, Color("#c9c4d8"), 4.5], [5.0, Color(0.03, 0.02, 0.05), 3.0], [1.8, Color.WHITE, 0.0]]:
+	# 잔상: 발톱이 지나간 자리에 검게 남았다가 마지막에 옅어진다
+	var shadow := 0.55 * clampf((CLAW_LIFE + CLAW_SHADOW - shot.time) / 0.25, 0.0, 1.0) * PixelFxSprite.opacity
+	var layers: Array = [[5.5, Color(0, 0, 0, shadow), 2.0]]
+	if alpha > 0.0:
+		layers.append_array([[6.5, Color("#c9c4d8", alpha), 4.5], [5.0, Color(0.03, 0.02, 0.05, alpha), 3.0], [1.8, Color(1, 1, 1, alpha), 0.0]])
+	for layer: Array in layers:
+		for i in 3:
+			var long := (78.0 if i == 1 else 63.0) * size
+			var start: Vector2 = shot.at + side * (i - 1) * 10.0 * size - way * long * 0.5
+			var end := start + way * long * grow
+			var mid := start.lerp(end, 0.55)
 			var wide: float = layer[0] * size
 			var extra: Vector2 = way * float(layer[2]) * size
-			draw_colored_polygon(PackedVector2Array([start - extra, mid + side * wide, end + extra, mid - side * wide]), Color(layer[1], alpha))
+			if long * grow > 1.0:
+				draw_colored_polygon(PackedVector2Array([start - extra, mid + side * wide, end + extra, mid - side * wide]), layer[1])
