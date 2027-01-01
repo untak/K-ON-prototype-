@@ -12,6 +12,8 @@ const ARROW_FLIGHT := 0.18
 const EMBER_LIFE := 0.16
 ## 백호의 발톱 자국이 남는 시간(초)
 const CLAW_LIFE := 0.26
+## 발톱이 나타나는 빠르기(배). 팔 동작도 같은 빠르기로 내려친다
+const CLAW_SPEED := 2.0
 ## 발톱이 사라진 뒤 검은 잔상이 남는 시간(초)
 const CLAW_SHADOW := 0.25
 ## 주작 그림에서 석궁의 볼트 끝 (발끝 가운데 기준, 그림의 점 단위, 왼쪽을 볼 때)
@@ -57,7 +59,7 @@ func _shoot_fire(from: Vector2, targets: Array[EnemyUnit], size: float) -> void:
 func _claw(from: Vector2, targets: Array[EnemyUnit], size: float) -> void:
 	for target in targets:
 		var lean := -1.0 if target.position.x < from.x else 1.0
-		_shots.append({at = target.position + Vector2(0, -4), time = -UnitView.SWING_BACK - 0.02, claw = size, lean = lean})
+		_shots.append({at = target.position + Vector2(0, -4), time = -(UnitView.SWING_BACK + 0.02) / CLAW_SPEED, claw = size, lean = lean})
 	queue_redraw()
 
 
@@ -263,7 +265,7 @@ func _draw_claw(shot: Dictionary) -> void:
 	var size: float = shot.claw
 	var way := Vector2(shot.lean * 0.7, 0.72).normalized()
 	var side := way.orthogonal()
-	var grow := clampf(shot.time / 0.07, 0.0, 1.0)  # 위에서 아래로 빠르게 긋는다
+	var grow := clampf(shot.time / 0.07 * CLAW_SPEED, 0.0, 1.0)  # 위에서 아래로 빠르게 긋는다
 	var alpha := (1.0 - clampf((shot.time - 0.12) / (CLAW_LIFE - 0.12), 0.0, 1.0)) * PixelFxSprite.opacity
 	# 잔상: 발톱이 지나간 자리에 검게 남았다가 마지막에 옅어진다
 	var shadow := 0.55 * clampf((CLAW_LIFE + CLAW_SHADOW - shot.time) / 0.12, 0.0, 1.0) * PixelFxSprite.opacity

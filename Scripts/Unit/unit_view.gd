@@ -57,7 +57,8 @@ func play_attack(toward: Vector2, power: float) -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	_lunge = move_toward(_lunge, 0.0, delta * 6.0)
-	_swing = minf(_swing + delta, SWING_END)
+	var speed := BattleFx.CLAW_SPEED if piece != null and piece.row.id == &"baekho" else 1.0
+	_swing = minf(_swing + delta * speed, SWING_END)
 	queue_redraw()
 
 
