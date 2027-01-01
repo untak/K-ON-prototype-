@@ -10,6 +10,8 @@ const SHOT_LIFE := 0.13
 ## 주작의 불화살: 날아가는 시간과 불꽃이 남는 시간(초)
 const ARROW_FLIGHT := 0.18
 const EMBER_LIFE := 0.16
+## 백호의 발톱 자국이 남는 시간(초)
+const CLAW_LIFE := 0.26
 
 var damage_text: DamageText
 ## 칸 번호로 기물 표시를 찾는다
@@ -19,7 +21,9 @@ var _shots: Array[Dictionary] = []
 
 
 func attack(cell: int, piece: UnitPiece, targets: Array[EnemyUnit]) -> void:
-	if piece.row.attack_fx != &"":
+	if piece.row.id == &"baekho":
+		_claw(TrackLayout.cells[cell], targets, 1.0)
+	elif piece.row.attack_fx != &"":
 		_swing(cell, piece, targets, 0.8, 0.5)
 	elif piece.row.id == &"jujak":
 		_shoot_fire(TrackLayout.cells[cell], targets, 1.0)
@@ -41,6 +45,14 @@ func _shoot_fire(from: Vector2, targets: Array[EnemyUnit], size: float) -> void:
 		var to := target.position + Vector2(0, -4)
 		var muzzle := from + Vector2(signf(to.x - from.x) * 16.0, -2)
 		_shots.append({from = muzzle, to = to, time = 0.0, fire = size})
+	queue_redraw()
+
+
+## 발톱: 팔을 내려치는 순간에 맞춰 적 위를 대각선으로 긋는다.
+func _claw(from: Vector2, targets: Array[EnemyUnit], size: float) -> void:
+	for target in targets:
+		var lean := -1.0 if target.position.x < from.x else 1.0
+		_shots.append({at = target.position + Vector2(0, -4), time = -UnitView.SWING_BACK - 0.02, claw = size, lean = lean})
 	queue_redraw()
 
 
@@ -69,6 +81,8 @@ func skill(cell: int, piece: UnitPiece, targets: Array[EnemyUnit]) -> void:
 		PixelFxSprite.spawn(self, &"ring_water", from)
 	if row.grade >= 5:
 		PixelFxSprite.spawn(self, &"ring_gold", from)
+	if row.id == &"baekho":
+		_claw(from, targets.slice(0, 5), 1.35)
 	if row.id == &"jujak":
 		_shoot_fire(from, targets.slice(0, 6), 1.5)
 	_lunge(cell, targets[0].position if not targets.is_empty() else from + Vector2.UP, 1.4)
@@ -174,7 +188,7 @@ func _process(delta: float) -> void:
 		return
 	for shot in _shots:
 		shot.time += delta
-	_shots = _shots.filter(func(s: Dictionary) -> bool: return s.time < (ARROW_FLIGHT + EMBER_LIFE if s.has(&"fire") else SHOT_LIFE))
+	_shots = _shots.filter(func(s: Dictionary) -> bool: return s.time < (ARROW_FLIGHT + EMBER_LIFE if s.has(&"fire") else CLAW_LIFE if s.has(&"claw") else SHOT_LIFE))
 	queue_redraw()
 
 
@@ -183,6 +197,9 @@ func _draw() -> void:
 	for shot in _shots:
 		if shot.has(&"fire"):
 			_draw_fire_arrow(shot)
+			continue
+		if shot.has(&"claw"):
+			_draw_claw(shot)
 			continue
 		var u := clampf(shot.time / SHOT_LIFE, 0.0, 1.0)
 		var side: Vector2 = (shot.to - shot.from).normalized().orthogonal() * shot.bend
@@ -229,6 +246,26 @@ func _draw_fire_arrow(shot: Dictionary) -> void:
 		var tip := root + (side * wing * (13.0 + flap) - way * 10.0) * size
 		draw_colored_polygon(PackedVector2Array([head - way * 2.0 * size, tip, root - way * 4.0 * size]), Color(1.0, 0.42, 0.1, 0.85 * alpha))
 		draw_line(root, root.lerp(tip, 0.7), Color(1.0, 0.85, 0.35, alpha), 1.5 * size)
-	draw_line(head - way * 14.0 * size, head, Color(0.5, 0.05, 0.05, alpha), 4.0 * size)
-	draw_line(head - way * 11.0 * size, head, Color(1.0, 0.7, 0.2, alpha), 2.0 * size)
+	draw_line(head - way * 28.0 * size, head, Color(0.5, 0.05, 0.05, alpha), 4.0 * size)
+	draw_line(head - way * 22.0 * size, head, Color(1.0, 0.7, 0.2, alpha), 2.0 * size)
 	draw_rect(Rect2(head - Vector2.ONE * 2.0 * size, Vector2.ONE * 4.0 * size), Color(1.0, 0.97, 0.8, alpha))
+
+
+## 검은 날에 흰 심, 어두운 바닥에서도 보이게 옅은 테두리를 두른 길고 뾰족한 발톱 자국 셋
+func _draw_claw(shot: Dictionary) -> void:
+	if shot.time < 0.0:
+		return
+	var size: float = shot.claw
+	var way := Vector2(shot.lean * 0.7, 0.72).normalized()
+	var side := way.orthogonal()
+	var grow := clampf(shot.time / 0.07, 0.0, 1.0)  # 위에서 아래로 빠르게 긋는다
+	var alpha := (1.0 - clampf((shot.time - 0.12) / (CLAW_LIFE - 0.12), 0.0, 1.0)) * PixelFxSprite.opacity
+	for i in 3:
+		var long := (52.0 if i == 1 else 42.0) * size
+		var start: Vector2 = shot.at + side * (i - 1) * 10.0 * size - way * long * 0.5
+		var end := start + way * long * grow
+		var mid := start.lerp(end, 0.55)
+		for layer: Array in [[6.5, Color("#c9c4d8"), 4.5], [5.0, Color(0.03, 0.02, 0.05), 3.0], [1.8, Color.WHITE, 0.0]]:
+			var wide: float = layer[0] * size
+			var extra: Vector2 = way * float(layer[2]) * size
+			draw_colored_polygon(PackedVector2Array([start - extra, mid + side * wide, end + extra, mid - side * wide]), Color(layer[1], alpha))
