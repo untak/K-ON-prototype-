@@ -9,6 +9,7 @@ signal speed_changed(speed: int)
 signal menu_pressed
 signal pause_pressed
 signal myth_pressed
+signal tutorial_pressed
 
 ## 여기부터 아래에 기물을 놓으면 판매
 const BOTTOM_TOP := 550.0
@@ -494,6 +495,16 @@ func toggle_treasures() -> void:
 		treasures.open()
 
 
+## 상점 카드와 설화 단추의 화면 위치 (튜토리얼이 밝힌다)
+func get_card_rect(slot: int) -> Rect2:
+	return _cards[slot].get_global_rect()
+
+
+func get_story_rect(id: StringName) -> Rect2:
+	var rect := story_bar.get_rect_of(story_bar.get_shown().find(id))
+	return Rect2(story_bar.global_position + rect.position, rect.size)
+
+
 func is_sell_area(point: Vector2) -> bool:
 	return point.y >= BOTTOM_TOP
 
@@ -506,15 +517,21 @@ func _on_tier_raised(tag: StringName, tier: int) -> void:
 		toast("%s %d" % [tag, DataTables.synergies[tag][tier - 1].count], BoardView.get_tag_color(tag).lightened(0.3))
 
 
-func toast(text: String, color: Color = UiStyle.GOLD) -> void:
+func toast(text: String, color: Color = UiStyle.GOLD, seconds: float = 1.0) -> void:
+	if state != null and state.practice:
+		return
 	var l := UiStyle.label(text, 17, color, HORIZONTAL_ALIGNMENT_CENTER)
 	l.add_theme_color_override(&"font_outline_color", UnitShape.INK)
 	l.add_theme_constant_override(&"outline_size", 6)
+	if seconds > 1.0:
+		l.add_theme_font_size_override(&"font_size", 13)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 320
 	_toasts.add_child(l)
 	if _toasts.get_child_count() > 4:
 		_toasts.get_child(0).queue_free()
 	var tween := l.create_tween().set_ignore_time_scale()
-	tween.tween_interval(1.0)
+	tween.tween_interval(seconds)
 	tween.tween_property(l, ^"modulate:a", 0.0, 0.4)
 	tween.tween_callback(l.queue_free)
 
@@ -552,6 +569,7 @@ func show_title(on_start: Callable) -> void:
 	popup.add_text("3막 열여덟 구간. 처음부터 빌드를 쌓아 목야유광까지 간다.", 11, UiStyle.TEXT_DIM)
 	popup.add_button("후반 체험", UiStyle.PURPLE, on_start.bind(&"TRIAL"))
 	popup.add_text("화·저승·목 4에서 5단계를 켜고 목야유광 막기", 11, UiStyle.TEXT_DIM)
+	popup.add_button("튜토리얼 (음양과 설화, 약 2분)", UiStyle.BLUE, tutorial_pressed.emit)
 	_add_merge_button(func() -> void:
 		RunState.auto_merge = not RunState.auto_merge
 		show_title(on_start))
@@ -696,6 +714,14 @@ func show_event(id: StringName, on_done: Callable) -> void:
 		_finish_choice(on_done))
 
 
+## 처음 새로 시작할 때 한 번 묻는다.
+func ask_tutorial(on_learn: Callable, on_start: Callable) -> void:
+	popup.open("처음이신가요?")
+	popup.add_text("음양과 설화를 배워 볼까요? (약 2분)", 13)
+	popup.add_button("배우기", UiStyle.GREEN, on_learn)
+	popup.add_button("바로 시작", UiStyle.BLUE, on_start)
+
+
 func show_menu(on_quit: Callable, on_close: Callable) -> void:
 	popup.open("잠시 멈춤")
 	popup.add_button("계속하기", UiStyle.GREEN, func() -> void:
@@ -711,6 +737,7 @@ func show_menu(on_quit: Callable, on_close: Callable) -> void:
 		_add_merge_button(func() -> void:
 			state.set_auto_merge(not RunState.auto_merge)
 			show_menu(on_quit, on_close))
+	popup.add_button("튜토리얼 보기 (이번 판은 끝난다)", UiStyle.BLUE, tutorial_pressed.emit)
 	popup.add_button("이번 판 그만두고 기록 보기", UiStyle.RED, on_quit)
 
 

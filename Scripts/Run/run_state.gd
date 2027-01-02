@@ -35,6 +35,10 @@ var hp: int
 var coins: int
 var level: int = 1
 var experience: int = 0
+## 튜토리얼의 연습판: 질 수 없고, 웨이브는 안내가 부르고, 알림은 띄우지 않는다
+var practice: bool = false
+## 정해 둔 [양, 음] (연습판). 비어 있으면 웨이브마다 새로 고른다
+var fixed_tiles: Array = []
 ## 레벨 보상인 신화를 아직 고르지 않았다
 var myth_pending: bool = false
 ## 신화 보상 레벨에 이른 전투의 번호 (0이면 아직). 밸런스를 잴 때 본다
@@ -274,6 +278,8 @@ func start_wave_tiles(is_first: bool, has_next: bool) -> void:
 
 ## [양, 음]. 음은 가운데 열, 양은 바깥 열에만 생긴다. 양은 왼쪽과 오른쪽에 하나씩 두고, 남는 수(묵은 붓)는 바깥 열 아무 곳.
 func _pick_tiles() -> Array:
+	if not fixed_tiles.is_empty():
+		return fixed_tiles.map(func(cells: Array) -> Array: return cells.duplicate())
 	var columns: Array = [[], [], []]
 	for cell in TrackLayout.CELL_COUNT:
 		columns[cell % TrackLayout.COLS].append(cell)

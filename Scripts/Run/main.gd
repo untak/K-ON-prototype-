@@ -16,6 +16,9 @@ var slow_left: float = 0.0
 
 var _speed: int = 1
 var _slow_used: float = 0.0
+var tutorial: Tutorial
+## 본편 첫 판의 한 줄 안내 가운데 아직 띄우지 않은 것
+var _tips: Array[StringName] = []
 
 
 func _ready() -> void:
@@ -41,7 +44,7 @@ func _ready() -> void:
 	board.drag_changed.connect(hud.show_sell_zone)
 	board.buy_drag_changed.connect(hud.show_cancel_zone)
 	board.drag_moved.connect(func() -> void:
-		if battle.is_running:
+		if battle.is_running and not state.practice:
 			state.log.battles.back().moves += 1)
 	board.sell_requested.connect(func(cell: int) -> void: state.sell(cell))
 	hud.battle = battle
@@ -50,6 +53,7 @@ func _ready() -> void:
 	hud.speed_changed.connect(func(speed: int) -> void: _speed = speed)
 	hud.menu_pressed.connect(open_menu)
 	hud.myth_pressed.connect(_show_myth)
+	hud.tutorial_pressed.connect(start_tutorial)
 	hud.pause_pressed.connect(func() -> void: set_paused(not hud.is_paused))
 	show_title()
 
@@ -76,11 +80,54 @@ func _fit_window() -> void:
 func show_title() -> void:
 	battle.clear()
 	bgm.play_track(0)
-	hud.show_title(func(mode: StringName) -> void: start_run(mode))
+	hud.show_title(func(mode: StringName) -> void:
+		if mode != &"RUN" or GameSettings.get_flag("tutorial_asked"):
+			start_run(mode)
+			return
+		GameSettings.set_flag("tutorial_asked")
+		hud.ask_tutorial(start_tutorial, start_run.bind(&"RUN")))
 
 
 func start_run(mode: StringName, seed_value: int = 0) -> void:
-	state = RunState.new(mode, seed_value)
+	_setup_state(RunState.new(mode, seed_value))
+	_tips.clear()
+	if mode == &"RUN" and not GameSettings.get_flag("first_run"):
+		GameSettings.set_flag("first_run")
+		_tips = [&"tag", &"field"]
+		state.changed.connect(_check_tips, CONNECT_DEFERRED)
+	_enter_segment()
+
+
+## 연습 전투를 시작한다. 하던 판이 있으면 버린다.
+func start_tutorial() -> void:
+	GameSettings.set_flag("tutorial_asked")
+	get_tree().paused = false
+	battle.clear()
+	set_paused(false)
+	hud.clear_pending()
+	_setup_state(Tutorial.make_state())
+	tutorial = Tutorial.new(self)
+	tutorial.done.connect(func() -> void:
+		tutorial = null
+		battle.clear()
+		start_run(&"RUN"))
+	add_child(tutorial)
+	bgm.play_track(1)
+
+
+func _check_tips() -> void:
+	if state.practice:
+		return
+	if _tips.has(&"tag") and state.counts.keys().any(func(t: StringName) -> bool: return state.counts[t] >= DataTables.synergies[t][1].count):
+		_tips.erase(&"tag")
+		hud.toast("3·5단계는 주력 태그만 켜져요. 위의 태그를 눌러 바꿀 수 있어요.", UiStyle.TEXT, 5.0)
+	if _tips.has(&"field") and state.is_field_full() and state.get_exp_needed() > 0:
+		_tips.erase(&"field")
+		hud.toast("출전 수가 찼어요. 왼쪽 아래 레벨업으로 두 명 더 세워요.", UiStyle.TEXT, 5.0)
+
+
+func _setup_state(run_state: RunState) -> void:
+	state = run_state
 	battle.setup(state)
 	board.setup(state)
 	state.unit_placed.connect(func(cell: int) -> void:
@@ -94,7 +141,6 @@ func start_run(mode: StringName, seed_value: int = 0) -> void:
 	state.leveled_up.connect(_on_leveled_up, CONNECT_DEFERRED)
 	hud.setup(state)
 	hud.set_speed(1)
-	_enter_segment()
 
 
 func _enter_segment() -> void:
@@ -120,7 +166,7 @@ func _next_segment() -> void:
 
 ## 아래쪽 큰 버튼: 준비 중이면 전투 시작, 전투 중이면 다음 웨이브, 고르던 것이 있으면 돌아가기
 func go() -> void:
-	if state == null or hud.popup.visible:
+	if state == null or state.practice or hud.popup.visible:
 		return
 	if hud.is_paused:
 		set_paused(false)
@@ -150,6 +196,8 @@ func _start_battle() -> void:
 func _on_battle_finished(result: Dictionary) -> void:
 	Engine.time_scale = 1.0
 	board.cancel_drag()
+	if state.practice:
+		return
 	var info := state.get_battle()
 	state.end_battle()
 	state.log.end_battle(result, _slow_used)
@@ -201,7 +249,7 @@ func finish_run(ending: String) -> void:
 
 
 func open_menu() -> void:
-	if hud.popup.visible:
+	if state.practice or hud.popup.visible:
 		return
 	get_tree().paused = true
 	hud.show_menu(func() -> void: finish_run("중간에 그만둠"), func() -> void:
@@ -236,7 +284,7 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
-	if not event.is_pressed() or event.is_echo():
+	if not event.is_pressed() or event.is_echo() or (state != null and state.practice):
 		return
 	match (event as InputEventKey).physical_keycode:
 		KEY_SPACE:

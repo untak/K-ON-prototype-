@@ -18,6 +18,8 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	_dir = args[0]
 	main = preload("res://Scenes/Main/main.tscn").instantiate()
+	GameSettings._get_file().set_value("seen", "tutorial_asked", args[1] != "tutorial")
+	GameSettings._get_file().set_value("seen", "first_run", true)
 	add_child(main)
 	hud = main.hud
 	GameSettings.set_fx_transparency(int(OS.get_environment("FXT")))  # 스크린샷 비교용. 비우면 0%
@@ -36,6 +38,10 @@ func _ready() -> void:
 			await _shoot_trial()
 		"story":
 			await _shoot_story()
+		"tutorial":
+			_touch = args[2] == "touch"
+			await _test_tutorial()
+			print("입력 시험(튜토리얼 %s): %s" % [args[2], "전부 통과" if _failed == 0 else "%d개 실패" % _failed])
 		"bosses":
 			await _shoot_bosses()
 		"swing":  # 포졸이 왼쪽·위·오른쪽 적을 치는 모습과 스킬
@@ -150,6 +156,93 @@ func _press(text: String) -> void:
 		await _tap(b.get_global_rect().get_center())
 
 #endregion
+
+
+## 튜토리얼 안의 단추까지 찾아 누른다.
+func _press_any(text: String) -> void:
+	await _wait(0.2)
+	for b: Button in main.find_children("*", "Button", true, false):
+		if b.is_visible_in_tree() and b.text.contains(text):
+			await _tap(b.get_global_rect().get_center())
+			return
+	_check(false, "단추가 없다: " + text)
+
+
+func _wait_step(step: StringName) -> void:
+	for i in 100:
+		if main.tutorial != null and main.tutorial.step == step:
+			await _wait(0.3)
+			await _shot("t_" + step)
+			return
+		await _wait(0.2)
+	_check(false, "튜토리얼 단계에 못 갔다: %s (지금 %s)" % [step, "" if main.tutorial == null else main.tutorial.step])
+
+
+func _test_tutorial() -> void:
+	await _press("새로 시작")
+	await _wait(0.2)
+	await _shot("t_ask")
+	await _press("배우기")
+	var s := main.state
+	_check(s.practice and main.tutorial != null, "연습판 시작")
+	await _wait_step(&"yang")
+	_check(get_tree().paused and s.units[7].charge == &"음", "음을 머금고 멈춘다")
+	await _drag(_cell(7), _cell(0))
+	_check(s.units.has(7) and not s.units.has(0), "다른 칸으로는 못 옮긴다")
+	await _drag(_cell(7), Vector2(180, 640))
+	_check(s.units.has(7), "팔 수도 없다")
+	await _drag(_cell(7), _cell(6))
+	_check(s.units.has(6) and not get_tree().paused, "양으로 옮기면 전투가 이어진다")
+	await _wait_step(&"alone")
+	_check(main.battle.harmony.count == 1, "첫 조화")
+	await _wait(5.2)
+	await _shot("t_hint")
+	await _drag(_cell(5), _cell(main.tutorial._free_yin()[0]))
+	await _wait_step(&"taegeuk")
+	_check(main.battle.harmony.count == 2, "둘째 조화")
+	await _drag(_cell(main.tutorial._find(&"pojol")), _cell(main.tutorial._free_yin()[0]))
+	await _wait_step(&"buy")
+	_check(main.battle.harmony.taegeuks == 1, "태극")
+	await _tap(_card(0))
+	await _wait_step(&"story")
+	_check(s.is_story_done(&"village"), "마을굿 완성")
+	await _tap(hud.get_story_rect(&"village").get_center())
+	await _wait_step(&"end")
+	_check(s.hp == DataTables.config_int(&"MaxHp") and s.log.battles.is_empty(), "잃은 것도 남는 기록도 없다")
+	GameSettings._get_file().set_value("seen", "first_run", false)
+	await _press_any("본편 시작")
+	await _wait(0.5)
+	s = main.state
+	_check(main.tutorial == null and not s.practice and s.mode == &"RUN" and s.units.is_empty() and not get_tree().paused, "본편 시작")
+	await _shot("t_run")
+	var kinds: Array[StringName] = [&"pojol", &"hwarang", &"geotaji", &"gamtu", &"jumong"]
+	for i in kinds.size():
+		s.units[i] = UnitPiece.new(DataTables.units[kinds[i]], 1)
+	s._update()
+	await _wait(0.4)
+	await _shot("t_tip")
+	var tips := hud._toasts.get_children().map(func(l: Label) -> String: return l.text)
+	_check(tips.any(func(t: String) -> bool: return t.contains("레벨업")), "첫 판 안내: 출전 수 %s" % [tips])
+	# 다시 보기와 건너뛰기
+	await _press("메뉴")
+	await _press("튜토리얼 보기")
+	await _wait_step(&"yin")
+	_check(main.state.practice and not get_tree().paused, "메뉴에서 다시 보기")
+	await _press_any("건너뛰기")
+	await _wait(0.5)
+	_check(main.tutorial == null and not main.state.practice and not main.board.move_filter.is_valid(), "건너뛰면 본편")
+	await _wait_step_none()
+	# 멈춘 단계에서 건너뛰기
+	await _press("메뉴")
+	await _press("튜토리얼 보기")
+	await _wait_step(&"yang")
+	await _press_any("건너뛰기")
+	await _wait(0.5)
+	_check(main.tutorial == null and not get_tree().paused and not main.battle.is_running, "멈춘 중에도 건너뛴다")
+
+
+func _wait_step_none() -> void:
+	await _wait(0.5)
 
 
 ## 주력이 아닌 태그를 열어 첫 번째 주력과 바꾼다. confirm이 거짓이면 창만 연다.

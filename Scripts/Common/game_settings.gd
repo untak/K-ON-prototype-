@@ -26,5 +26,15 @@ static func set_fx_transparency(percent: int) -> void:
 	PixelFxSprite.opacity = 1.0 - get_fx_transparency() / 100.0
 
 
+## 한 번 켜지면 남는 표시 (튜토리얼을 물었는지 등)
+static func get_flag(key: String) -> bool:
+	return _get_file().get_value("seen", key, false)
+
+
+static func set_flag(key: String) -> void:
+	_get_file().set_value("seen", key, true)
+	save()
+
+
 static func save() -> void:
 	_get_file().save(PATH)

@@ -104,6 +104,12 @@ func start() -> void:
 	if not state.has_field_limit:  # 비교 시험: 15칸을 모두 쓰는 판은 적도 그만큼 단단하다
 		_info.hp = _info.hp_free
 		_info.boss_hp = _info.boss_hp_free
+	if state.practice:  # 쓰러지지 않는 여우 몇 마리. 출구에 닿으면 처음부터 다시 돈다
+		_info.counts = {}
+		for id in DataTables.ENEMY_IDS:
+			_info.counts[id] = 9 if id == &"fire_fox" else 0
+		_info.hp = 1.0e7
+		_info.boss = &""
 	elapsed = 0.0
 	wave = 0
 	kills = 0
@@ -217,7 +223,7 @@ func call_wave() -> void:
 
 func _step_wave(delta: float) -> void:
 	wave_time += delta
-	if wave >= WAVES:
+	if wave >= WAVES or state.practice:
 		return
 	if _spawns.is_empty() and enemies.is_empty():
 		_clear_left = DataTables.config(&"WaveClearDelay") if _clear_left < 0.0 else _clear_left - delta
@@ -259,7 +265,8 @@ func step(delta: float) -> void:
 	_step_echoes(delta)
 	_step_units(delta)
 	harmony.step(delta)
-	_step_stories()
+	if not state.practice:
+		_step_stories()
 	_remove_gone()
 	_step_gaze()
 	if state.hp <= 0 or (_boss_leaked and _info.is_final) or (wave == WAVES and _spawns.is_empty() and enemies.is_empty()):
@@ -295,6 +302,9 @@ func _remove_gone() -> void:
 	for i in range(enemies.size() - 1, -1, -1):
 		var enemy := enemies[i]
 		if enemy.has_escaped():
+			if state.practice:
+				enemy.distance = 0.0
+				continue
 			_leak(enemy)
 		elif enemy.is_dead:
 			_kill(enemy)

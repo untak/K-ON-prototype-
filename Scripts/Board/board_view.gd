@@ -31,6 +31,8 @@ var is_dragging: bool = false
 ## 화면 좌표가 판매 구역 위인가
 var is_sell_area: Callable = func(_point: Vector2) -> bool: return false
 
+## 비어 있지 않으면 (from, to)가 true인 옮기기만 받는다 (튜토리얼). 팔 수도 없다
+var move_filter: Callable
 var _unit_layer: Node2D
 var _overlay: Node2D
 var _press_cell := -1
@@ -184,7 +186,9 @@ func _drop_unit(to: int, is_sell: bool) -> void:
 		select(from if selected != from else -1)
 		return
 	get_viewport().set_input_as_handled()
-	if is_sell:
+	if move_filter.is_valid() and (is_sell or to < 0 or not move_filter.call(from, to)):
+		pass
+	elif is_sell:
 		sell_requested.emit(from)
 	elif to >= 0 and to != from:
 		drag_moved.emit()
