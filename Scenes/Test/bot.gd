@@ -144,8 +144,13 @@ func _fight() -> Dictionary:
 	battle.finished.connect(func(r: Dictionary) -> void: box.append(r), CONNECT_ONE_SHOT)
 	battle.start()
 	var wait := move_every
+	var wave := battle.wave
 	while box.is_empty():
 		battle.step(STEP)
+		if battle.wave != wave:  # 웨이브마다 바뀐 상점에서 산다
+			wave = battle.wave
+			if plan == &"tags" or plan == &"random":
+				_shop_wave()
 		wait -= STEP
 		if is_active and wait <= 0.0 and (plan_name != &"wave" or state.harmony_chances > 0) and _play_harmony():
 			wait = move_every
@@ -199,6 +204,16 @@ func _prepare() -> void:
 		elif state.coins < DataTables.config_coins(&"RerollCostSC") + keep or not state.reroll_shop():
 			break
 	_arrange()
+
+
+## 전투 중에는 자리를 다시 짜거나 새로고침하지 않고 살 것만 산다.
+func _shop_wave() -> void:
+	var keep := saves if state.has_next_battle() else 0
+	for i in DataTables.config_int(&"ShopSize"):
+		var pick := _pick_slot(keep)
+		if pick < 0 or not state.buy(pick):
+			break
+		_merge_all()
 
 
 func _bench_count() -> int:

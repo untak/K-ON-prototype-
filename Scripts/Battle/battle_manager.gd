@@ -164,6 +164,8 @@ func _start_wave() -> void:
 	wave_time = 0.0
 	_clear_left = -1.0
 	state.start_wave_tiles(wave == 1, wave < WAVES)
+	if wave > 1 and not state.practice:
+		state.refresh_shop_for_wave()
 	harmony.start_wave()
 	_refill_moves()
 	var hp: float = _info.hp * DataTables.config(StringName("Wave%dHp" % wave))

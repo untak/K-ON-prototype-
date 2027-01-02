@@ -97,7 +97,7 @@ func get_view(cell: int) -> UnitView:
 	return views.get(cell)
 
 
-## 일시 정지: 누르면 설명만 보이고 끌 수 없다.
+## 일시 정지: 놓인 기물은 누르면 설명만 보이고 끌 수 없다.
 func set_locked(locked: bool) -> void:
 	cancel_drag()
 	is_locked = locked
@@ -142,13 +142,19 @@ func begin_buy_drag(slot: int) -> void:
 	_overlay.queue_redraw()
 
 
+## 끌던 상점 카드가 바뀌면 사지 않고 거둔다.
+func cancel_buy() -> void:
+	if _buy_slot >= 0:
+		cancel_drag()
+
+
 ## 놓는 순간은 UI 위(판매 구역)일 수도 있어서 _input에서 먼저 받는다.
 func _input(event: InputEvent) -> void:
 	if _press_cell < 0 and _buy_slot < 0:
 		return
 	if event is InputEventMouseMotion:
 		var at := _to_board(event)
-		if is_locked:
+		if is_locked and _buy_slot < 0:  # 멈춘 동안에도 카드는 끌어서 살 수 있다
 			return
 		if not is_dragging and at.distance_to(_press_at) > DRAG_THRESHOLD:
 			is_dragging = true

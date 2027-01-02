@@ -39,6 +39,12 @@ func _init() -> void:
 			buy_pressed.emit())
 
 
+## 누르고 있는 동안 상점이 바뀌면, 떼어도 새 기물을 사지 않는다.
+func cancel_press() -> void:
+	_held = -1.0
+	_info_shown = true
+
+
 ## 누른 카드는 손가락이 밖으로 나가도 움직임을 계속 받는다.
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion and _held >= 0.0 and not _dragged and event.position.distance_to(_press_at) > DRAG_THRESHOLD:

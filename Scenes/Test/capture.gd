@@ -561,11 +561,13 @@ func _test_pause() -> void:
 	_check(hud._detail.visible, "멈춘 동안 카드 설명")
 	await _press("닫기")
 	await _drag(_cell(here), _cell(free))
+	if hud._detail.visible:  # 잠긴 기물을 끌면 설명이 상점을 덮는다
+		await _press("닫기")
 	await _drag(_card(1), _cell(free))
 	await _tap(_card(0))
 	await _press("새로고침")
 	await _press("레벨업")
-	_check(s.units.keys() == cells and s.coins == 30 and not main.board.is_dragging, "이동·구매·새로고침·레벨업이 막힌다")
+	_check(s.units.size() > cells.size() and s.coins < 30 and s.units.has(free) and s.units.has(here) and not main.board.is_dragging and get_tree().paused, "멈춘 동안 구매·새로고침·레벨업은 되고 옮기기는 막힌다")
 	await _press_menu("피해 통계")
 	_check(hud.damage.visible, "멈춘 동안 피해 통계")
 	await _press_menu("피해 통계")
@@ -581,9 +583,10 @@ func _test_pause() -> void:
 	await _press("전투 계속")
 	await _wait(0.3)
 	_check(not hud.is_paused and main.battle.elapsed > elapsed and main.battle.wave == wave and s.log.battles.back().pauses == 1, "계속하면 이어서 진행")
-	await _drag(_cell(here), _cell(free))
-	_check(s.units.has(free), "계속하면 다시 옮길 수 있다")
-	await _drag(_cell(free), _cell(here))
+	var other: int = range(15).filter(func(c: int) -> bool: return not s.units.has(c))[0]
+	await _drag(_cell(here), _cell(other))
+	_check(s.units.has(other), "계속하면 다시 옮길 수 있다")
+	await _drag(_cell(other), _cell(here))
 
 
 ## 음양 도움말: 마우스는 올려 두면, 터치는 누르면 뜬다.

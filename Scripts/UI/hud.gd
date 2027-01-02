@@ -54,6 +54,11 @@ var _reroll_button := CoinButton.new()
 ## 접힌 상점 막대와 펼친 상점을 접는 단추
 var _open_button := Button.new()
 var _fold_button: Button
+## 상점이 곧 바뀐다는 깜빡이는 테두리
+var _warn := Control.new()
+## 상점이 마지막으로 저절로 바뀐 전투 시각(초). 접힌 막대에 잠깐 알린다
+var _fresh_at := -100.0
+const FRESH_SECONDS := 4.0
 var _mergeable := 0
 ## 보드를 보려고 잠깐 닫은 선택 창을 다시 여는 함수
 var _pending := Callable()
@@ -215,8 +220,6 @@ func _build_bottom() -> void:
 		_shop.add_child(card)
 		_cards.append(card)
 	_setup_coin_button(_exp_button, UiStyle.PANEL, 12, func() -> void:
-		if _is_blocked():
-			return
 		if state.myth_pending:
 			myth_pressed.emit()
 		else:
@@ -228,8 +231,7 @@ func _build_bottom() -> void:
 	UiStyle.place(_coins, Rect2(146, 670, 80, 26), _bottom)
 	UiStyle.place(_interest, Rect2(136, 698, 88, 16), _bottom)
 	_setup_coin_button(_reroll_button, UiStyle.PANEL, 12, func() -> void:
-		if not _is_blocked():
-			state.reroll_shop())
+		state.reroll_shop())
 	UiStyle.place(_reroll_button, Rect2(226, 670, 128, 46), _bottom)
 	_fold_button = UiStyle.button("접기", UiStyle.PANEL, 12, set_shop_open.bind(false))
 	UiStyle.place(_fold_button, Rect2(310, 670, 44, 46), _bottom)
@@ -237,6 +239,10 @@ func _build_bottom() -> void:
 	_pause_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pause_frame.hide()
 	UiStyle.place(_pause_frame, Rect2(41, 103, 278, 386), _bottom)
+	_warn.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_warn.hide()
+	_warn.draw.connect(_draw_warn)
+	_bottom.add_child(_warn)
 	_sell_text.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_sell_zone.add_child(_sell_text)
 	_sell_zone.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -269,8 +275,48 @@ func _draw_fold_bar() -> void:
 	var font := UiStyle.get_font()
 	UiStyle.draw_coin(_open_button, Vector2(22, 26), 8.0)
 	_open_button.draw_string(font, Vector2(36, 33), str(state.coins), HORIZONTAL_ALIGNMENT_LEFT, -1, 19, UiStyle.GOLD)
-	if _mergeable > 0:
-		_open_button.draw_string(font, Vector2(_open_button.size.x - 150, 31), "합성 가능 %d" % _mergeable, HORIZONTAL_ALIGNMENT_RIGHT, 136, 12, UiStyle.TEXT)
+	var note := "합성 가능 %d" % _mergeable if _mergeable > 0 else ""
+	if note.is_empty() and battle.elapsed - _fresh_at < FRESH_SECONDS:
+		note = "새 상점"
+	if not note.is_empty():
+		_open_button.draw_string(font, Vector2(_open_button.size.x - 150, 31), note, HORIZONTAL_ALIGNMENT_RIGHT, 136, 12, UiStyle.TEXT)
+
+
+func on_shop_refreshed() -> void:
+	_fresh_at = battle.elapsed
+	for card in _cards:
+		card.cancel_press()
+	if _detail_row != null:
+		_detail_row = null
+		_detail.hide()
+
+
+## 곧 바뀌는 상점을 두르는 테두리와 글. 전투 시각으로 깜빡여 멈춘 동안에는 그대로 있다.
+func _draw_warn() -> void:
+	var alpha := 0.7 + 0.3 * cos(battle.elapsed * TAU * 0.8)
+	var color := Color(UiStyle.TEXT, alpha)
+	_warn.draw_rect(Rect2(Vector2.ZERO, _warn.size), color, false, 3.0)
+	var font := UiStyle.get_font()
+	var text := "곧 새 상점 %d" % ceili(battle.get_wave_left())
+	var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x + 10.0
+	var at := Vector2((_warn.size.x - width) / 2.0, _warn.size.y - 8.0 if shop_open else -9.0)  # 펼친 상점은 카드 머리글을 피해 아래에
+	_warn.draw_rect(Rect2(at, Vector2(width, 16)), Color(UiStyle.BG, 0.95))
+	_warn.draw_string(font, at + Vector2(5, 12), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, color)
+
+
+func _update_warn() -> void:
+	var left := battle.get_wave_left() if battle.is_running else 0.0
+	_warn.visible = battle.is_running and not state.practice and battle.wave < BattleManager.WAVES and left <= DataTables.config(&"ShopWarnSeconds")
+	if battle.elapsed < _fresh_at or not battle.is_running:
+		_fresh_at = -100.0
+	if _open_button.visible:
+		_open_button.queue_redraw()
+	if not _warn.visible:
+		return
+	var rect := Rect2(_shop.position, _shop.size) if shop_open else Rect2(_open_button.position, _open_button.size)
+	_warn.position = rect.position
+	_warn.size = rect.size
+	_warn.queue_redraw()
 
 
 func set_shop_open(open: bool) -> void:
@@ -365,6 +411,7 @@ func refresh_info(slow_left: float = 0.0) -> void:
 	if not fighting:
 		shop_open = false
 	_update_bottom()
+	_update_warn()
 	_pause_button.set_meta(&"label", "계속" if is_paused else "멈춤")
 	_pause_button.queue_redraw()
 	for node: CanvasItem in [_slow_bar, _slow_text]:
@@ -373,7 +420,7 @@ func refresh_info(slow_left: float = 0.0) -> void:
 	if fighting:
 		line = ["웨이브 %d/%d" % [battle.wave, BattleManager.WAVES], "남은 적 %d" % battle.enemies.size(), "놓침 %d" % battle.leaked]
 		if is_paused:
-			line = ["일시 정지", "보기만 된다"]
+			line = ["일시 정지", "구매는 된다"]
 		_slow_bar.value = slow_left
 		_slow_text.text = "끄는 동안 느려지기 %.0f초" % slow_left
 	if line != _strip.wave_line:
@@ -390,7 +437,7 @@ func refresh_info(slow_left: float = 0.0) -> void:
 		_start_button.disabled = not can
 		_start_button.text = "다음 웨이브" if can else "마지막 웨이브"
 		if can:
-			second = "%d초 뒤 자동" % ceili(battle.get_wave_left())
+			second = "%d초 뒤 · %s" % [ceili(battle.get_wave_left()), "자동" if state.practice else "상점 갱신"]
 			if battle.has_call_bonus():
 				second += " · "
 				bonus = DataTables.config_coins(&"CallBonusSC")
@@ -404,14 +451,12 @@ func refresh_info(slow_left: float = 0.0) -> void:
 	_start_button.show_line(second, bonus)
 
 
-## 멈춘 동안 정보는 볼 수 있고 판을 바꾸는 단추는 흐려진다.
+## 멈춘 동안에도 상점은 쓸 수 있다. 옮기기·판매·설화·웨이브 부르기만 막힌다.
 func set_paused(paused: bool, slow_left: float) -> void:
 	is_paused = paused
 	synergy.is_locked = paused
 	synergy.refresh()
 	_pause_frame.visible = paused
-	for node: CanvasItem in [_shop, _exp_button, _reroll_button, _open_button, harmony_panel]:
-		node.modulate.a = 0.55 if paused else 1.0
 	if state != null:
 		refresh_info(slow_left)
 		if _detail.visible:
@@ -572,12 +617,12 @@ func show_cancel_zone(active: bool) -> void:
 
 
 func _buy(slot: int) -> void:
-	if not _is_blocked() and _check_coins(slot) and not state.buy(slot):
+	if _check_coins(slot) and not state.buy(slot):
 		toast("자리가 없다. 합성하거나 레벨업하자" if state.has_field_limit else "자리가 없다. 같은 1성 위로 끌어 놓자")
 
 
 func _drag_card(slot: int) -> void:
-	if not _is_blocked() and _check_coins(slot):
+	if _check_coins(slot):
 		board.begin_buy_drag(slot)
 
 

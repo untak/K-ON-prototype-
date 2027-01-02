@@ -14,6 +14,7 @@ static var auto_merge: bool = true
 ## 출전 수 제한 비교 시험용. 판을 시작할 때의 값이 그 판 끝까지 간다.
 static var limit_field: bool = true
 
+signal shop_refreshed
 signal unit_merged(cell: int)
 signal unit_moved(piece: UnitPiece)
 signal unit_sold
@@ -312,6 +313,13 @@ func set_gaze(cells: Array[int]) -> void:
 
 
 #region 상점 · 엽전
+
+## 2·3번째 웨이브가 시작될 때의 무료 상점 갱신. 새로고침 횟수로 세지 않는다.
+func refresh_shop_for_wave() -> void:
+	_fill_shop()
+	shop_refreshed.emit()
+	_update()
+
 
 ## 새로고침 비용. 책가도가 있으면 전투마다 몇 번은 무료다.
 func get_reroll_cost() -> int:

@@ -19,7 +19,7 @@ func _ready() -> void:
 		RunState.auto_merge = false  # 아래 규칙 테스트는 직접 합성을 기준으로 쓴다
 	RunState.limit_field = not OS.has_environment("NOLIMIT")
 	if args.is_empty():
-		for test: Callable in [_test_track, _test_tables, _test_shop, _test_merge, _test_auto_merge, _test_synergy, _test_main_tags, _test_tiles, _test_enemy, _test_waves, _test_leak, _test_skills, _test_passives, _test_treasures, _test_events, _test_trial, _test_log, _test_field_limit, _test_damage_meter, _test_myth_level, _test_rain, _test_yin_near, _test_stories, _test_harmony, _test_interest, _test_setback, _test_acts, _test_new_treasures, _test_roster_treasures, _test_move_treasures, _test_move_cast, _test_harmony_treasures, _test_wood_and_metal, _test_legends]:
+		for test: Callable in [_test_track, _test_tables, _test_shop, _test_merge, _test_auto_merge, _test_synergy, _test_main_tags, _test_tiles, _test_enemy, _test_waves, _test_leak, _test_skills, _test_passives, _test_treasures, _test_events, _test_trial, _test_log, _test_field_limit, _test_damage_meter, _test_myth_level, _test_rain, _test_yin_near, _test_wave_shop, _test_stories, _test_harmony, _test_interest, _test_setback, _test_acts, _test_new_treasures, _test_roster_treasures, _test_move_treasures, _test_move_cast, _test_harmony_treasures, _test_wood_and_metal, _test_legends]:
 			test.call()
 		print("규칙 테스트: %s" % ("전부 통과" if _failed == 0 else "%d개 실패" % _failed))
 	else:
@@ -1145,6 +1145,16 @@ func _test_yin_near() -> void:
 	s.units[8].energy = 0.0
 	b.use_skill(7, s.units[7])
 	_check(is_equal_approx(s.units[6].energy - s.units[8].energy, 10.0), "생명수: 음의 자리 이웃은 +10")
+
+
+func _test_wave_shop() -> void:
+	var s := _new_state({0: [&"pojol", 1]})
+	var b := _new_battle(s)
+	_add_enemy(b, 100.0, 1000000.0)
+	b.wave = 1
+	s.shop.fill(null)
+	b.call_wave()
+	_check(b.wave == 2 and not s.shop.has(null) and s.log.rerolls == 0 and s.get_reroll_cost() == DataTables.config_coins(&"RerollCostSC"), "2번째 웨이브에 상점이 새로 나오고 새로고침으로 세지 않는다")
 
 
 func _test_rain() -> void:

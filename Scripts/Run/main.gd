@@ -137,6 +137,9 @@ func _setup_state(run_state: RunState) -> void:
 		PixelFxSprite.spawn(fx, &"star_up", TrackLayout.cells[cell] + Vector2(0, 16), 0.8)
 		GameSfx.star_up())
 	state.unit_sold.connect(GameSfx.coin)
+	state.shop_refreshed.connect(func() -> void:
+		board.cancel_buy()
+		hud.on_shop_refreshed())
 	state.leveled_up.connect(GameSfx.level_up)
 	state.leveled_up.connect(_on_leveled_up, CONNECT_DEFERRED)
 	hud.setup(state)
@@ -257,7 +260,7 @@ func open_menu() -> void:
 		hud.popup.hide())
 
 
-## 전투 중 일시 정지. 멈춘 동안에는 정보만 보고, 배치·구매·합성·판매·설화·웨이브 부르기는 막는다.
+## 전투 중 일시 정지. 멈춘 동안에도 구매·새로고침·레벨업은 되고, 옮기기·판매·설화·웨이브 부르기는 막는다.
 func set_paused(paused: bool) -> void:
 	if paused and (not battle.is_running or hud.popup.visible):
 		return
