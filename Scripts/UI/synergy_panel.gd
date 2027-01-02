@@ -11,7 +11,7 @@ var selected: StringName = &"화"
 ## 일시 정지 중에는 볼 수만 있다
 var is_locked := false
 
-var _title := UiStyle.label("", 11, UiStyle.GOLD)
+var _title := UiStyle.label("", 11, UiStyle.TEXT)
 var _rows: Dictionary[StringName, Button] = {}
 var _detail := RichTextLabel.new()
 var _toggle: Button
@@ -31,7 +31,8 @@ static func get_next_count(run: RunState, tag: StringName) -> int:
 
 
 func _init() -> void:
-	add_theme_stylebox_override(&"panel", UiStyle.box(Color("#141822"), UiStyle.GOLD, 1, 7))
+	UiStyle.titled(_title)
+	add_theme_stylebox_override(&"panel", UiStyle.box(UiStyle.INNER, UiStyle.LINE, 1, 7))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override(&"separation", 4)
 	add_child(box)
@@ -52,7 +53,7 @@ func _init() -> void:
 		b.custom_minimum_size = Vector2(79, 32)
 		grid.add_child(b)
 		_rows[tag] = b
-	_auto = UiStyle.button("", UiStyle.BLUE, 11, func() -> void:
+	_auto = UiStyle.button("", UiStyle.BUTTON, 11, func() -> void:
 		state.set_auto_main()
 		refresh())
 	_auto.custom_minimum_size = Vector2(79, 32)
@@ -67,7 +68,7 @@ func _init() -> void:
 	_icons.custom_minimum_size = Vector2(0, 62)
 	_icons.draw.connect(_draw_icons)
 	box.add_child(_icons)
-	_toggle = UiStyle.button("", UiStyle.PURPLE, 12, func() -> void:
+	_toggle = UiStyle.button("", UiStyle.BUTTON, 12, func() -> void:
 		state.toggle_main(selected)
 		refresh())
 	_toggle.custom_minimum_size.y = 36
@@ -75,7 +76,7 @@ func _init() -> void:
 	_swap_box.add_theme_constant_override(&"separation", 4)
 	box.add_child(_swap_box)
 	for i in DataTables.config_int(&"MainTags"):
-		var b := UiStyle.button("", UiStyle.PURPLE, 12, func() -> void:
+		var b := UiStyle.button("", UiStyle.BUTTON, 12, func() -> void:
 			if state.swap_main(state.chosen[i], selected):
 				GameSfx.star_up()
 			refresh())
@@ -115,7 +116,7 @@ func refresh() -> void:
 	for i in tiers.size():
 		var on := state.tiers[selected] == i + 1
 		var scope := "아군 전체: " if RunState.is_for_all(i + 1) else ""
-		text += "[color=#%s]%s%d  %s%s[/color]\n" % ["ffcf4a" if on else "9aa0b0", "→ " if on else "", tiers[i].count, scope, tiers[i].desc]
+		text += "[color=#%s]%s%d  %s%s[/color]\n" % ["f1ebd8" if on else "b3ad9e", "→ " if on else "", tiers[i].count, scope, tiers[i].desc]
 	_detail.text = text.strip_edges()
 	var chosen := state.chosen.has(selected)
 	var can_swap := not chosen and state.chosen.size() >= limit
@@ -130,7 +131,7 @@ func refresh() -> void:
 		_toggle.text = "%s 주력에서 빼기" % selected if chosen else "%s 주력으로 삼기" % selected
 	_swap_box.visible = not _toggle.visible
 	if _swap_box.visible:
-		_detail.text += "\n[color=#ffcf4a]%s[/color]" % ("어느 주력과 바꿀까? 전투 중 %d번 남음" % left if state.in_battle else "어느 주력과 바꿀까?")
+		_detail.text += "\n[color=#f1ebd8]%s[/color]" % ("어느 주력과 바꿀까? 전투 중 %d번 남음" % left if state.in_battle else "어느 주력과 바꿀까?")
 		for i in _swaps.size():
 			var out := state.chosen[i]
 			_swaps[i].text = "%s %d → %s %d" % [out, state.counts[out], selected, state.counts[selected]]
@@ -158,7 +159,7 @@ func _draw_icons() -> void:
 					stars = maxi(stars, state.units[cell].star)
 		UnitShape.draw(_icons, row, Vector2(x, 28), 14.0, stars)
 		if stars == 0:
-			_icons.draw_rect(Rect2(x - 20, 6, 40, 40), Color(Color("#141822"), 0.6))
+			_icons.draw_rect(Rect2(x - 20, 6, 40, 40), Color(UiStyle.INNER, 0.6))
 		if stars == 0 and on_bench:
-			_icons.draw_string(UiStyle.get_font(), Vector2(x - 20, 12), "대기", HORIZONTAL_ALIGNMENT_CENTER, 40, 10, UiStyle.GOLD)
+			_icons.draw_string(UiStyle.get_font(), Vector2(x - 20, 12), "대기", HORIZONTAL_ALIGNMENT_CENTER, 40, 10, UiStyle.TEXT)
 		_icons.draw_string(UiStyle.get_font(), Vector2(x - gap / 2, 58), row.name, HORIZONTAL_ALIGNMENT_CENTER, gap, 9, UiStyle.TEXT if stars > 0 else UiStyle.TEXT_DIM)

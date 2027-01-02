@@ -160,11 +160,11 @@ func leak(amount: int, is_boss: bool) -> void:
 
 
 func echo(cell: int) -> void:
-	damage_text.add(TrackLayout.cells[cell], "한 번 더!", Color("#ffe27a"), 12, 0.9)
+	damage_text.add(TrackLayout.cells[cell], "한 번 더!", UiStyle.TEXT, 12, 0.9)
 
 
 func yut(cell: int, result: String, energy: float) -> void:
-	damage_text.add(TrackLayout.cells[cell], "%s! 기운 +%d" % [result, energy], Color("#ffe27a"), 12 if energy < 40.0 else 17, 1.0)
+	damage_text.add(TrackLayout.cells[cell], "%s! 기운 +%d" % [result, energy], UiStyle.TEXT, 12 if energy < 40.0 else 17, 1.0)
 
 
 func charged(cell: int, kind: StringName) -> void:
@@ -179,7 +179,7 @@ func harmony(cell: int, count: int) -> void:
 
 
 func swap_bonus(amount: int) -> void:
-	damage_text.add(Vector2(TrackLayout.SIZE.x / 2, TrackLayout.CELL * 0.75), "맞바꾸기! 태극 +%d" % amount, Color("#ffcf4a"), 16, 1.2)
+	damage_text.add(Vector2(TrackLayout.SIZE.x / 2, TrackLayout.CELL * 0.75), "맞바꾸기! 태극 +%d" % amount, UiStyle.TEXT, 16, 1.2)
 
 
 func taegeuk() -> void:

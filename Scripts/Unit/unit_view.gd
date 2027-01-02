@@ -116,7 +116,7 @@ func _draw_uses() -> void:
 		return
 	var colors: Array[Color] = []
 	for i in piece.move_casts:
-		colors.append(UiStyle.GOLD)
+		colors.append(UiStyle.TEXT)
 	if has_move_treasure and not piece.treasure_used:
 		colors.append(Color("#7affd0"))
 	for i in colors.size():
@@ -230,7 +230,7 @@ func _draw_charge() -> void:
 		return
 	var full := piece.charge != &""
 	var at := Vector2(-21, -21 + (sin(_time * 5.0) * 1.5 if full else 0.0))
-	var color := Color("#ffd24a") if kind == &"양" else Color("#9aa8ff")
+	var color := UiStyle.GOLD if kind == &"양" else UiStyle.YIN_LINE
 	if full and is_dim_charge:
 		draw_circle(at, 5.0, Color(color, 0.45))
 		return
@@ -240,16 +240,19 @@ func _draw_charge() -> void:
 		return
 	draw_circle(at, 7.0, color)
 	if kind == &"음":
-		draw_circle(at + Vector2(3, -2), 5.5, Color("#1c2260"))
+		draw_circle(at + Vector2(3, -2), 5.5, UiStyle.YIN_FILL)
 	else:
-		draw_circle(at, 4.0, Color("#fff6cc"))
+		draw_circle(at, 4.0, UiStyle.TEXT)
 
 
-## 발밑 등급 원 (일반 하양, 희귀 초록, 영웅 파랑, 전설 보라, 신화 노랑). 색은 Grade.csv에 있다.
+## 발밑 등급 원 (일반 하양, 희귀 초록, 영웅 파랑, 전설 보라, 신화 오색). 색은 Grade.csv에 있다.
 func _draw_grade_ring() -> void:
 	var color: Color = DataTables.grades[piece.row.grade].color
 	draw_set_transform(Vector2(0, RING_Y), 0.0, Vector2(1.0, 0.38))
 	draw_circle(Vector2.ZERO, 25.0, Color(color, 0.45))
-	draw_arc(Vector2.ZERO, 25.0, 0.0, TAU, 32, UnitShape.INK, 6.0)
-	draw_arc(Vector2.ZERO, 25.0, 0.0, TAU, 32, color, 3.5)
+	if piece.row.grade == UiStyle.MYTH_GRADE:
+		UiStyle.draw_five_ring(self, Vector2.ZERO, 25.0, 4.5)
+	else:
+		draw_arc(Vector2.ZERO, 25.0, 0.0, TAU, 32, UnitShape.INK, 6.0)
+		draw_arc(Vector2.ZERO, 25.0, 0.0, TAU, 32, color, 3.5)
 	draw_set_transform(Vector2.ZERO)

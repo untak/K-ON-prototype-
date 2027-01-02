@@ -2,7 +2,7 @@ class_name ShopCard
 extends Button
 
 ## 상점 기물 카드 한 장. 짧게 누르면 대기석(없으면 빈칸)에, 끌면 놓은 칸에 산다. 길게 누르면 설명을 본다.
-## 합성할 1성이 있으면 테두리가 분홍으로 바뀌고 합성 뒤의 별이 깜빡인다. 사면 수가 오르는 주력 태그는 오른쪽 위에 표시한다.
+## 한지 카드. 맨 위 먹 띠에 합성(과 합성 뒤의 별)이나 사면 오르는 주력 태그·설화를 적고, 맨 아래 띠가 등급 색이다(신화는 위아래 오색).
 
 signal buy_pressed
 signal drag_started
@@ -10,8 +10,8 @@ signal info_requested(row: UnitRow)
 
 const HOLD_SECONDS := 0.35
 const DRAG_THRESHOLD := 8.0
-## 등급 색 어느 것과도 겹치지 않는 색
-const MERGE_COLOR := Color("#ff4f8b")
+const HEAD := 16.0
+const BAND := 5.0
 
 var _row: UnitRow
 var _affordable: bool
@@ -53,19 +53,15 @@ func show_unit(row: UnitRow, affordable: bool, merge_star: int, gains: Array[Str
 	_affordable = affordable
 	_merge_star = merge_star
 	disabled = row == null
-	var color: Color = UiStyle.LINE if row == null else DataTables.grades[row.grade].color
-	var bg := color.darkened(0.8)
-	add_theme_stylebox_override(&"normal", UiStyle.box(bg, color))
-	add_theme_stylebox_override(&"hover", UiStyle.box(bg.lightened(0.06), color.lightened(0.3)))
-	add_theme_stylebox_override(&"pressed", UiStyle.box(bg.darkened(0.3), color))
-	add_theme_stylebox_override(&"disabled", UiStyle.box(Color("#12141c"), UiStyle.LINE.darkened(0.4)))
+	add_theme_stylebox_override(&"normal", UiStyle.box(UiStyle.CARD, UiStyle.LINE))
+	add_theme_stylebox_override(&"hover", UiStyle.box(UiStyle.CARD.lightened(0.15), UiStyle.TEXT))
+	add_theme_stylebox_override(&"pressed", UiStyle.box(UiStyle.CARD.darkened(0.15), UiStyle.TEXT))
+	add_theme_stylebox_override(&"disabled", UiStyle.box(UiStyle.INNER, UiStyle.LINE))
 	modulate.a = 1.0 if affordable or row == null else 0.5
 	queue_redraw()
 
 
 func _process(delta: float) -> void:
-	if _merge_star > 0:
-		queue_redraw()
 	if _held >= 0.0 and not _info_shown and not _dragged:
 		_held += delta / Engine.time_scale
 		if _held >= HOLD_SECONDS:
@@ -77,27 +73,39 @@ func _draw() -> void:
 	if _row == null:
 		return
 	var font := UiStyle.get_font()
-	UnitShape.draw(self, _row, Vector2(size.x / 2, 36), 17.0, 0, 11)
-	draw_string(font, Vector2(0, 70), _row.name, HORIZONTAL_ALIGNMENT_CENTER, size.x, 11 if _row.name.length() < 6 else 10, UiStyle.TEXT)
-	draw_string(font, Vector2(0, 85), _row.get_tag_text(), HORIZONTAL_ALIGNMENT_CENTER, size.x, 10, UiStyle.TEXT_DIM)
-	draw_string(font, Vector2(0, 101), "%d엽전" % _row.get_cost(), HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, UiStyle.GOLD)
-	for i in _gains.size():
-		var color := BoardView.get_tag_color(_gains[i])
-		var top := 2 + i * 15 + (13 if _merge_star > 0 else 0)  # 합성 별 아래로
-		var box := Rect2(size.x - 2 - 9.0 * _gains[i].length() - 13, top, 9.0 * _gains[i].length() + 13, 14)
-		draw_rect(box, color.darkened(0.25))
-		draw_rect(box, UiStyle.GOLD, false, 1.0)
-		draw_string_outline(font, box.position + Vector2(0, 11), "%s+1" % _gains[i], HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 9, 3, UnitShape.INK)
-		draw_string(font, box.position + Vector2(0, 11), "%s+1" % _gains[i], HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 9, Color.WHITE)
-	if not _stories.is_empty() and _merge_star == 0:  # 사면 진행되는 설화 하나
-		var info: Dictionary = DataTables.stories[_stories[0]]
-		draw_string_outline(font, Vector2(3, 12), "◆" + info.short, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, 4, UnitShape.INK)
-		draw_string(font, Vector2(3, 12), "◆" + info.short, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, info.color.lightened(0.2))
+	UnitShape.draw(self, _row, Vector2(size.x / 2, 38), 17.0, 0, 11)
+	draw_string(font, Vector2(0, 72), _row.name, HORIZONTAL_ALIGNMENT_CENTER, size.x, 12, UiStyle.CARD_INK)
+	draw_string(font, Vector2(0, 87), _row.get_tag_text(), HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, Color(UiStyle.CARD_INK, 0.75))
+	var price := str(_row.get_cost())
+	var width := font.get_string_size(price, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+	var left := (size.x - width - 14.0) / 2.0
+	UiStyle.draw_coin(self, Vector2(left + 5.0, 97), 5.0)
+	draw_string(font, Vector2(left + 14.0, 101), price, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, UiStyle.CARD_INK)
+	var band := Rect2(1, size.y - BAND - 1, size.x - 2, BAND)
+	if _row.grade == UiStyle.MYTH_GRADE:
+		UiStyle.draw_five_band(self, band)
+		UiStyle.draw_five_band(self, Rect2(1, 1, size.x - 2, BAND))
+	else:
+		var grade: Color = DataTables.grades[_row.grade].color
+		draw_rect(band, Color("#8d8574") if _row.grade == 1 else grade)
+	_draw_head(font)
+
+
+## 맨 위 먹 띠: 합성이 먼저, 아니면 오르는 주력 태그, 아니면 진행되는 설화
+func _draw_head(font: Font) -> void:
+	var text := ""
+	var color := UiStyle.TEXT
 	if _merge_star > 0:
-		draw_rect(Rect2(Vector2(1.5, 1.5), size - Vector2(3, 3)), MERGE_COLOR, false, 3.0)
-		draw_string_outline(font, Vector2(4, 13), "합성", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, 3, UnitShape.INK)
-		draw_string(font, Vector2(4, 13), "합성", HORIZONTAL_ALIGNMENT_LEFT, -1, 9, MERGE_COLOR.lightened(0.3))
-		var alpha := 0.35 + 0.65 * absf(sin(Time.get_ticks_msec() / 250.0))
-		var stars := "★".repeat(_merge_star)
-		draw_string_outline(font, Vector2(0, 13), stars, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 4, 11, 4, Color(UnitShape.INK, alpha))
-		draw_string(font, Vector2(0, 13), stars, HORIZONTAL_ALIGNMENT_RIGHT, size.x - 4, 11, Color(UiStyle.GOLD, alpha))
+		text = "합성 " + "★".repeat(_merge_star)
+	elif not _gains.is_empty():
+		text = " ".join(_gains.map(func(t: StringName) -> String: return "%s+1" % t))
+		color = BoardView.get_tag_color(_gains[0])
+	elif not _stories.is_empty():
+		var info: Dictionary = DataTables.stories[_stories[0]]
+		text = "◆" + info.short
+		color = info.color.lightened(0.3)
+	if text.is_empty():
+		return
+	var top := BAND + 1.0 if _row.grade == UiStyle.MYTH_GRADE else 1.0
+	draw_rect(Rect2(1, top, size.x - 2, HEAD), UiStyle.CARD_INK)
+	draw_string(font, Vector2(0, top + 12), text, HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, color)

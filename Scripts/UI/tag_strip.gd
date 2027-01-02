@@ -58,23 +58,23 @@ func _draw_main(font: Font, tag: StringName, rect: Rect2) -> void:
 	var is_top := tier == DataTables.TOP_TIER
 	var color := BoardView.get_tag_color(tag)
 	draw_rect(rect, Color(color, 0.9) if is_top else color.darkened(0.5) if tier >= 2 else color.darkened(0.72))
-	draw_rect(rect.grow(-1), UiStyle.GOLD if tier >= 2 else color.darkened(0.2), false, 2.0)
+	draw_rect(rect.grow(-1), UiStyle.TEXT if tier >= 2 else color.darkened(0.2), false, 2.0)
 	var ink := UnitShape.INK if is_top and color.get_luminance() > 0.45 else UiStyle.TEXT
-	draw_string(font, rect.position + Vector2(0, 19), "%s  %d/%d" % [tag, state.counts[tag], SynergyPanel.get_next_count(state, tag)], HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 15, ink)
+	draw_string(UiStyle.TITLE_FONT, rect.position + Vector2(0, 19), "%s  %d/%d" % [tag, state.counts[tag], SynergyPanel.get_next_count(state, tag)], HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 15, ink)
 	# 1 / 3 / 5 단계 표시
 	var tiers: Array = DataTables.synergies[tag]
 	for i in tiers.size():
 		var pip := Rect2(rect.position + Vector2(rect.size.x / 2 - 38 + i * 26, 25), Vector2(24, 11))
-		draw_rect(pip, UiStyle.GOLD if tier > i else Color(UnitShape.INK, 0.6))
+		draw_rect(pip, UiStyle.TEXT if tier > i else Color(UnitShape.INK, 0.6))
 		draw_string(font, pip.position + Vector2(0, 9), str(tiers[i].count), HORIZONTAL_ALIGNMENT_CENTER, pip.size.x, 9, UnitShape.INK if tier > i else UiStyle.TEXT_DIM)
 
 
 func _draw_small(font: Font, tag: StringName, rect: Rect2) -> void:
 	var on := state.tiers[tag] > 0
-	draw_rect(rect, BoardView.get_tag_color(tag).darkened(0.65) if on else Color("#171a24"))
+	draw_rect(rect, BoardView.get_tag_color(tag).darkened(0.65) if on else UiStyle.INNER)
 	# 3을 채웠지만 주력이 아니라 켜지지 않은 태그는 금색 테두리로 알린다
 	var waiting := state.get_reached_tier(tag) >= 2
-	draw_rect(rect.grow(-0.5), UiStyle.GOLD if waiting else UiStyle.LINE, false, 1.0)
+	draw_rect(rect.grow(-0.5), BoardView.get_tag_color(tag) if waiting else UiStyle.LINE, false, 1.0)
 	var ink := UiStyle.TEXT if on else UiStyle.TEXT_DIM
 	draw_string(font, rect.position + Vector2(0, 13), tag, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 11 if rect.size.x > 34 else 9, ink)
 	draw_string(font, rect.position + Vector2(0, 26), str(state.counts[tag]), HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 12, ink)

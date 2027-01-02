@@ -21,7 +21,7 @@ var _main: Main
 var _time: float = 0.0
 var _finished := false
 var _mask := Mask.new()
-var _text_panel := UiStyle.panel(Color("#161a24"), UiStyle.GOLD, 8)
+var _text_panel := UiStyle.panel(UiStyle.INNER, UiStyle.TEXT, 8)
 var _text := UiStyle.label("", 14, UiStyle.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 var _end := PopupBox.new()
 
@@ -57,7 +57,7 @@ class Mask extends Control:
 			if x < size.x:
 				draw_rect(Rect2(x, top, size.x - x, height), dim)
 		for r in holes:
-			draw_rect(r, UiStyle.GOLD, false, 2.0)
+			draw_rect(r, UiStyle.TEXT, false, 2.0)
 
 
 func _init(main: Main) -> void:
@@ -181,7 +181,7 @@ func _go(next: StringName) -> void:
 			_text_panel.hide()
 			_end.open("연습 끝")
 			_end.add_text("다른 설화는 설화 책에서 볼 수 있어요.", 13)
-			_end.add_button("본편 시작", UiStyle.GREEN, finish)
+			_end.add_button("본편 시작", UiStyle.BUTTON, finish)
 
 
 func _process(delta: float) -> void:

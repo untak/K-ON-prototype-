@@ -13,7 +13,7 @@ var state: RunState
 
 var _is_whole_run := false
 var _left := 0.0
-var _title := UiStyle.label("", 12, UiStyle.GOLD)
+var _title := UiStyle.label("", 12, UiStyle.TEXT)
 var _toggle: Button
 var _list := Control.new()
 var _legend := Control.new()
@@ -22,14 +22,15 @@ var _total := 0.0
 
 
 func _init() -> void:
-	add_theme_stylebox_override(&"panel", UiStyle.box(Color("#141822"), UiStyle.GOLD, 1, 6))
+	UiStyle.titled(_title)
+	add_theme_stylebox_override(&"panel", UiStyle.box(UiStyle.INNER, UiStyle.LINE, 1, 6))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override(&"separation", 3)
 	add_child(box)
 	var top := HBoxContainer.new()
 	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(_title)
-	_toggle = UiStyle.button("", UiStyle.BLUE, 11, func() -> void:
+	_toggle = UiStyle.button("", UiStyle.BUTTON, 11, func() -> void:
 		_is_whole_run = not _is_whole_run
 		refresh())
 	_toggle.custom_minimum_size = Vector2(84, 28)
@@ -115,7 +116,7 @@ func _draw_list() -> void:
 			_list.draw_rect(Rect2(x, y + bar.position.y, width, bar.size.y), COLORS[kind])
 			x += width
 		_list.draw_string(font, Vector2(right - 80, y + 13), format(sum), HORIZONTAL_ALIGNMENT_RIGHT, 48, 10, UiStyle.TEXT)
-		_list.draw_string(font, Vector2(right - 32, y + 13), "%d%%" % roundi(sum / maxf(_total, 1.0) * 100.0), HORIZONTAL_ALIGNMENT_RIGHT, 32, 10, UiStyle.GOLD)
+		_list.draw_string(font, Vector2(right - 32, y + 13), "%d%%" % roundi(sum / maxf(_total, 1.0) * 100.0), HORIZONTAL_ALIGNMENT_RIGHT, 32, 10, UiStyle.TEXT)
 
 
 ## 12345 -> "12,345"

@@ -3,15 +3,28 @@ extends RefCounted
 
 ## 다크톤 UI 공용 스타일 (정적 함수만). 크기는 기준 해상도 360x720 기준.
 
-const TEXT := Color("#f4ecd8")
-const TEXT_DIM := Color("#9aa0b0")
-const GOLD := Color("#ffcf4a")
-const PANEL := Color("#1c202c")
-const LINE := Color("#3c4458")
-const GREEN := Color("#2c7a56")
-const BLUE := Color("#2f5590")
-const RED := Color("#a83a34")
-const PURPLE := Color("#5e3f94")
+## 동양풍 색: 먹색 바탕, 한지색 글자, 붉은 낙관색 진행 단추. 금색은 양의 자리·태극의 양·엽전에만 쓴다.
+const BG := Color("#171514")
+const INNER := Color("#211f1e")
+const PANEL := Color("#2c2927")
+const LINE := Color("#55504a")
+const TEXT := Color("#f1ebd8")
+const TEXT_DIM := Color("#b3ad9e")
+const GOLD := Color("#c9a24b")
+const ACTION := Color("#c14a50")
+## 붉은 낙관색이 아닌 모든 단추
+const BUTTON := Color("#3a3633")
+## 상점 카드: 한지 바탕에 먹 글씨
+const CARD := Color("#e9e1cb")
+const CARD_INK := Color("#211f1e")
+const YANG_FILL := Color("#5a4820")
+const YIN_FILL := Color("#232c47")
+const YIN_LINE := Color("#8fa3d9")
+## 신화의 오색 (청·적·황·백·녹)
+const FIVE: Array[Color] = [Color("#4c8fd6"), Color("#e0594a"), Color("#f0dc8c"), Color("#f1ebd8"), Color("#5fb074")]
+const MYTH_GRADE := 5
+## 제목·태그 이름·진행 단추의 글꼴
+const TITLE_FONT: Font = preload("res://asset/fonts/GowunBatang-Bold-Subset.ttf")
 
 
 static func get_font() -> Font:
@@ -53,9 +66,9 @@ static func paint_button(b: Button, color: Color) -> void:
 static func paint_slider(slider: HSlider) -> void:
 	slider.add_theme_stylebox_override(&"slider", box(PANEL, LINE, 1, 4))
 	for key: StringName in [&"grabber_area", &"grabber_area_highlight"]:
-		slider.add_theme_stylebox_override(key, box(BLUE, BLUE.lightened(0.3), 1, 4))
+		slider.add_theme_stylebox_override(key, box(TEXT_DIM, TEXT, 1, 4))
 	var image := Image.create_empty(14, 24, false, Image.FORMAT_RGBA8)
-	image.fill(GOLD)
+	image.fill(TEXT)
 	var knob := ImageTexture.create_from_image(image)
 	for key: StringName in [&"grabber", &"grabber_highlight", &"grabber_disabled"]:
 		slider.add_theme_icon_override(key, knob)
@@ -83,3 +96,47 @@ static func place(node: Control, rect: Rect2, parent: Node) -> void:
 	parent.add_child(node)
 	node.position = rect.position
 	node.size = rect.size
+
+
+## 제목 글꼴을 입힌다
+static func titled(node: Control) -> Control:
+	node.add_theme_font_override(&"font", TITLE_FONT)
+	return node
+
+
+## 신화의 오색 원: 먹 테두리 위에 다섯 토막
+static func draw_five_ring(ci: CanvasItem, center: Vector2, radius: float, width: float) -> void:
+	ci.draw_arc(center, radius, 0.0, TAU, 32, UnitShape.INK, width + 2.5)
+	for i in FIVE.size():
+		ci.draw_arc(center, radius, -PI / 2 + TAU * i / FIVE.size(), -PI / 2 + TAU * (i + 1) / FIVE.size(), 8, FIVE[i], width)
+
+
+## 닫힌 도형의 둘레를 다섯 토막으로 칠한다 (points의 끝은 처음과 같다)
+static func draw_five_loop(ci: CanvasItem, points: PackedVector2Array, width: float) -> void:
+	var total := 0.0
+	for i in points.size() - 1:
+		total += points[i].distance_to(points[i + 1])
+	var part := total / FIVE.size()
+	var walked := 0.0
+	for i in points.size() - 1:
+		var length := points[i].distance_to(points[i + 1])
+		var done := 0.0
+		while done < length - 0.01:
+			var index := mini(int((walked + 0.01) / part), FIVE.size() - 1)
+			var step := minf(length - done, maxf((index + 1) * part - walked, 0.01))
+			ci.draw_line(points[i].lerp(points[i + 1], done / length), points[i].lerp(points[i + 1], (done + step) / length), FIVE[index], width)
+			done += step
+			walked += step
+
+
+static func draw_five_band(ci: CanvasItem, rect: Rect2) -> void:
+	var w := rect.size.x / FIVE.size()
+	for i in FIVE.size():
+		ci.draw_rect(Rect2(rect.position.x + i * w, rect.position.y, w, rect.size.y), FIVE[i])
+
+
+## 엽전: 네모 구멍이 뚫린 금색 동전
+static func draw_coin(ci: CanvasItem, center: Vector2, radius: float) -> void:
+	ci.draw_circle(center, radius, GOLD)
+	ci.draw_arc(center, radius, 0.0, TAU, 20, CARD_INK, 1.0)
+	ci.draw_rect(Rect2(center - Vector2.ONE * radius * 0.35, Vector2.ONE * radius * 0.7), CARD_INK)

@@ -11,14 +11,13 @@ signal drag_moved
 ## 상점 카드를 끄는 동안 true
 signal buy_drag_changed(active: bool)
 
-## 배치 칸 바닥: 길이 많이 닿는 칸일수록 진하다
-const GROUND_LOW := Color("#232936")
-const GROUND_HIGH := Color("#3d5470")
-const TRACK_COLOR := Color("#4a443f")
-const TRACK_EDGE := Color("#6b6156")
-const YANG := Color("#ffd24a")
+## 배치 칸 바닥: 길이 많이 닿는 칸일수록 조금 밝다
+const GROUND_LOW := Color("#2a2a2d")
+const GROUND_HIGH := Color("#403f42")
+const TRACK_COLOR := Color("#3b3631")
+const TRACK_EDGE := Color("#5c554d")
+const YANG := UiStyle.GOLD
 const MERGE := Color("#7affb0")
-const YIN := Color("#4452b8")
 const DRAG_THRESHOLD := 6.0
 ## 끄는 기물을 손가락 위로 올려 가려지지 않게 한다
 const DRAG_LIFT := Vector2(0, -20)
@@ -91,7 +90,7 @@ func refresh() -> void:
 
 
 static func get_tag_color(tag: StringName) -> Color:
-	return UnitShape.COLORS.get(tag, Color("#c49aff"))
+	return UnitShape.TAG_COLORS.get(tag, UnitShape.UNIQUE_COLORS.get(tag, UiStyle.TEXT))
 
 
 func get_view(cell: int) -> UnitView:
@@ -225,18 +224,18 @@ func _draw() -> void:
 		var dir := TrackLayout.get_direction(d)
 		draw_polyline([at - dir * 4 + dir.orthogonal() * 7, at + dir * 4, at - dir * 4 - dir.orthogonal() * 7], TRACK_EDGE, 2.0)
 	# 입구와 출구 사이는 놓을 수 없는 빈자리
-	draw_rect(Rect2(Vector2(1, 6) * TrackLayout.CELL, Vector2(3, 1) * TrackLayout.CELL), Color("#13161d"))
+	draw_rect(Rect2(Vector2(1, 6) * TrackLayout.CELL, Vector2(3, 1) * TrackLayout.CELL), UiStyle.BG)
 	if state != null:
 		_draw_field_count(Rect2(Vector2(1, 6) * TrackLayout.CELL, Vector2(3, 1) * TrackLayout.CELL))
 	for cell in TrackLayout.SLOT_COUNT:
 		var rect := TrackLayout.get_rect(cell)
 		if TrackLayout.is_bench(cell):
-			draw_rect(rect, Color("#191d28"))
+			draw_rect(rect, UiStyle.INNER)
 			draw_rect(rect.grow(-0.5), UiStyle.LINE, false, 1.0)
 			draw_string(UiStyle.get_font(), rect.position + Vector2(0, 31), "대기", HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 11, UiStyle.LINE.lightened(0.15))
 			continue
 		draw_rect(rect, GROUND_LOW.lerp(GROUND_HIGH, (TrackLayout.get_coverage(cell, 2) - 2) / 7.0))
-		draw_rect(rect.grow(-0.5), Color("#181c26"), false, 1.0)
+		draw_rect(rect.grow(-0.5), UiStyle.BG, false, 1.0)
 		if state == null:
 			continue
 		# 전투 중에는 옅게 두고 갈 자리 하나만 _draw_harmony_hints가 밝힌다
@@ -273,7 +272,7 @@ func _draw_field_count(rect: Rect2) -> void:
 	var hint := "더 세울 수 있다"
 	if state.is_field_full():
 		hint = "전장이 꽉 찼다" if limit >= TrackLayout.CELL_COUNT else "레벨업하면 +%d" % mini(DataTables.config_int(&"FieldPerLevel"), TrackLayout.CELL_COUNT - limit)
-	var color := UiStyle.TEXT if state.is_field_full() else UiStyle.GOLD
+	var color := UiStyle.TEXT
 	draw_string(UiStyle.get_font(), rect.position + Vector2(0, 25), "출전 %d/%d" % [state.get_field_count(), limit], HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 17, color)
 	draw_string(UiStyle.get_font(), rect.position + Vector2(0, 42), hint, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, 11, UiStyle.TEXT_DIM)
 
@@ -286,32 +285,29 @@ func _draw_gate(distance: float, text: String, color: Color) -> void:
 	draw_string(UiStyle.get_font(), rect.position + Vector2(0, TrackLayout.CELL - 6), text, HORIZONTAL_ALIGNMENT_CENTER, TrackLayout.CELL, 12, color.lightened(0.5))
 
 
-## 양: 금색 테두리와 네 귀퉁이의 햇살. 기물이 놓여도 귀퉁이가 보인다.
-func _draw_yang(ci: CanvasItem, rect: Rect2, fill: float, strength: float) -> void:
-	ci.draw_rect(rect.grow(-1), Color(YANG, fill * strength))
+## 양: 금색 바탕과 테두리, 오른쪽 위의 해. 기물이 놓여도 귀퉁이가 보인다.
+func _draw_yang(ci: CanvasItem, rect: Rect2, _fill: float, strength: float) -> void:
+	ci.draw_rect(rect.grow(-1), Color(UiStyle.YANG_FILL, strength))
 	ci.draw_rect(rect.grow(-2), Color(YANG, strength), false, 2.0)
-	var light := Color(Color("#fff6cc"), strength)
-	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
-		var at := rect.get_center() + corner * 20.0
-		ci.draw_circle(at, 2.5, light)
-		for i in 8:
-			var dir := Vector2.from_angle(TAU * i / 8.0)
-			ci.draw_line(at + dir * 3.5, at + dir * 5.5, light, 1.0)
+	var at := rect.position + Vector2(rect.size.x - 9, 9)
+	ci.draw_circle(at, 3.5, Color(YANG, strength))
+	for i in 8:
+		var dir := Vector2.from_angle(TAU * i / 8.0)
+		ci.draw_line(at + dir * 4.5, at + dir * 6.5, Color(YANG, strength), 1.0)
 
 
-## 음: 남색 바탕에 네 귀퉁이의 초승달
-func _draw_yin(ci: CanvasItem, rect: Rect2, fill: float, strength: float) -> void:
-	ci.draw_rect(rect.grow(-1), Color(Color("#141a52"), (fill + 0.35) * strength))
-	ci.draw_rect(rect.grow(-2), Color(Color("#7c8cff"), strength), false, 2.0)
-	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
-		var at := rect.get_center() + corner * 20.0
-		ci.draw_circle(at, 4.0, Color(Color("#c4ccff"), strength))
-		ci.draw_circle(at + Vector2(2.0, -1.0), 3.4, Color(Color("#1c2260"), strength))
+## 음: 남색 바탕과 테두리, 오른쪽 위의 초승달
+func _draw_yin(ci: CanvasItem, rect: Rect2, _fill: float, strength: float) -> void:
+	ci.draw_rect(rect.grow(-1), Color(UiStyle.YIN_FILL, strength))
+	ci.draw_rect(rect.grow(-2), Color(UiStyle.YIN_LINE, strength), false, 2.0)
+	var at := rect.position + Vector2(rect.size.x - 9, 9)
+	ci.draw_circle(at, 5.0, Color(UiStyle.YIN_LINE, strength))
+	ci.draw_circle(at + Vector2(2.5, -1.5), 4.2, Color(UiStyle.YIN_FILL, strength))
 
 
 ## 다음 웨이브의 자리: 흐린 점선 테두리만
 func _draw_next(cell: int, rect: Rect2) -> void:
-	var color := Color(YANG, 0.35) if state.next_yang.has(cell) else Color(Color("#9aa8ff"), 0.45)
+	var color := Color(YANG, 0.35) if state.next_yang.has(cell) else Color(UiStyle.YIN_LINE, 0.45)
 	if not state.next_yang.has(cell) and not state.next_yin.has(cell):
 		return
 	var inner := rect.grow(-8)
@@ -350,7 +346,7 @@ func _draw_overlay() -> void:
 			elif state.is_yang_cell(c):
 				_mark_cell(c, YANG, "조화!" if piece.charge == &"음" and state.harmony_chances > 0 else "양 공격")
 			elif state.is_yin_cell(c):
-				_mark_cell(c, Color("#9aa8ff"), "조화!" if piece.charge == &"양" and state.harmony_chances > 0 else "음 기운")
+				_mark_cell(c, UiStyle.YIN_LINE, "조화!" if piece.charge == &"양" and state.harmony_chances > 0 else "음 기운")
 		if _hover >= 0:
 			spot = _hover
 			_overlay.draw_rect(TrackLayout.get_rect(_hover).grow(-1), Color.WHITE, false, 2.0)
@@ -395,12 +391,12 @@ func _draw_harmony_hints() -> void:
 	var start := TrackLayout.cells[pair[0]]
 	var goal := TrackLayout.cells[pair[1]]
 	var dir := start.direction_to(goal)
-	var color := YANG if state.units[pair[0]].charge == &"양" else Color("#9aa8ff")
+	var color := YANG if state.units[pair[0]].charge == &"양" else UiStyle.YIN_LINE
 	var d := 22.0 + fposmod(Time.get_ticks_msec() * 0.03, 12.0)
 	while d < start.distance_to(goal) - 16.0:
 		_overlay.draw_line(start + dir * d, start + dir * (d + 6.0), Color(color, 0.85), 2.5)
 		d += 12.0
-	_overlay.draw_rect(TrackLayout.get_rect(pair[1]).grow(-1.0 + 2.0 * pulse), Color("#fff0b0"), false, 2.0 + pulse)
+	_overlay.draw_rect(TrackLayout.get_rect(pair[1]).grow(-1.0 + 2.0 * pulse), UiStyle.TEXT, false, 2.0 + pulse)
 
 
 func _process(_delta: float) -> void:

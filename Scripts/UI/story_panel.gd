@@ -11,14 +11,15 @@ var _list := Control.new()
 
 
 func _init() -> void:
-	add_theme_stylebox_override(&"panel", UiStyle.box(Color("#141822"), UiStyle.GOLD, 1, 7))
+	add_theme_stylebox_override(&"panel", UiStyle.box(UiStyle.INNER, UiStyle.LINE, 1, 7))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override(&"separation", 3)
 	add_child(box)
 	var top := HBoxContainer.new()
-	var title := UiStyle.label("설화 책 · 전투마다 한 번씩, 왼쪽 단추로 발동", 12, UiStyle.GOLD)
+	var title := UiStyle.label("설화 책 · 전투마다 한 번씩, 왼쪽 단추로 발동", 12, UiStyle.TEXT)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(title)
+	UiStyle.titled(title)
 	var close := UiStyle.button("닫기", UiStyle.PANEL.lightened(0.1), 11, hide)
 	close.custom_minimum_size = Vector2(52, 28)
 	top.add_child(close)
@@ -56,7 +57,7 @@ func _draw_list() -> void:
 		var color: Color = info.color
 		_list.draw_rect(Rect2(0, y, _list.size.x, ROW - 3), color.darkened(0.65 if done else 0.84))
 		if done:
-			_list.draw_rect(Rect2(1, y + 1, _list.size.x - 2, ROW - 5), UiStyle.GOLD, false, 1.0)
+			_list.draw_rect(Rect2(1, y + 1, _list.size.x - 2, ROW - 5), UiStyle.TEXT, false, 1.0)
 		_list.draw_string(font, Vector2(6, y + 15), "%s %d/%d" % [info.name, state.story_counts.get(id, 0), state.get_story_need(id)], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, color.lightened(0.3))
 		for i: int in info.units.size():
 			var row: UnitRow = info.units[i]

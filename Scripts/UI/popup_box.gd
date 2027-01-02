@@ -3,7 +3,7 @@ extends Control
 
 ## 가운데 뜨는 대화 상자 하나로 결과·이벤트·보물·메뉴·기록을 모두 보여 준다. 뒤쪽 입력은 막는다.
 
-var _panel := UiStyle.panel(Color("#161a24"), UiStyle.GOLD, 12)
+var _panel := UiStyle.panel(UiStyle.INNER, UiStyle.LINE, 12)
 var _box := VBoxContainer.new()
 
 
@@ -23,11 +23,11 @@ func _init() -> void:
 	hide()
 
 
-func open(title: String, title_color: Color = UiStyle.GOLD) -> void:
+func open(title: String, title_color: Color = UiStyle.TEXT) -> void:
 	for child in _box.get_children():
 		_box.remove_child(child)
 		child.queue_free()
-	add(UiStyle.label(title, 20, title_color, HORIZONTAL_ALIGNMENT_CENTER))
+	add(UiStyle.titled(UiStyle.label(title, 20, title_color, HORIZONTAL_ALIGNMENT_CENTER)))
 	show()
 
 

@@ -7,13 +7,14 @@ const MAX_HEIGHT := 372.0
 
 var state: RunState
 
-var _title := UiStyle.label("", 12, UiStyle.GOLD)
+var _title := UiStyle.label("", 12, UiStyle.TEXT)
 var _scroll := ScrollContainer.new()
 var _text := RichTextLabel.new()
 
 
 func _init() -> void:
-	add_theme_stylebox_override(&"panel", UiStyle.box(Color("#141822"), UiStyle.GOLD, 1, 7))
+	UiStyle.titled(_title)
+	add_theme_stylebox_override(&"panel", UiStyle.box(UiStyle.INNER, UiStyle.LINE, 1, 7))
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override(&"separation", 5)
 	add_child(box)

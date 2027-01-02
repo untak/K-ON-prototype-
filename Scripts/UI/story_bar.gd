@@ -65,7 +65,7 @@ func _draw() -> void:
 		var color: Color = info.color
 		var pulse := 0.5 + 0.5 * sin(_time * 6.0)
 		draw_rect(rect, color.darkened(0.35 - 0.2 * pulse) if ready else color.darkened(0.6) if done and not used else color.darkened(0.82))
-		draw_rect(rect.grow(-1), UiStyle.GOLD.lerp(Color.WHITE, pulse) if ready else UiStyle.GOLD if done and not used else color.darkened(0.5), false, 2.0)
+		draw_rect(rect.grow(-1), UiStyle.TEXT.lerp(Color.WHITE, pulse) if ready else UiStyle.TEXT if done and not used else color.darkened(0.5), false, 2.0)
 		var ink := UiStyle.TEXT_DIM if used or not done else UiStyle.TEXT
 		var state_text := "다 씀" if used else "발동!" if ready else "완성" if done else "%d/%d" % [state.story_counts[shown[i]], state.get_story_need(shown[i])]
 		for line: Array in [[info.short, 22.0, 13], [state_text, 39.0, 11]]:

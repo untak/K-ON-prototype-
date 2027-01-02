@@ -10,7 +10,7 @@ signal skip_requested
 const SIZE := Vector2(94, 176)
 const FLIP := 0.28
 const LEAK := 1.1
-const COLORS: Dictionary[int, Color] = {1: Color("#aab4c8"), 2: Color("#3f8cff"), 3: Color("#ffd21f")}
+const COLORS: Dictionary[int, Color] = {1: Color("#d8d4c8"), 2: Color("#4c8df0"), 3: Color("#b06cf5")}
 const GRADES: Dictionary[int, String] = {1: "일반", 2: "희귀", 3: "전설"}
 
 var offer: Dictionary
@@ -96,11 +96,11 @@ func _draw_light(center: Vector2, glow: float, turn: float) -> void:
 
 
 func _draw_back(glow: float) -> void:
-	draw_rect(Rect2(Vector2.ZERO, SIZE), Color("#2a2236"))
-	draw_rect(Rect2(Vector2.ZERO, SIZE).grow(-1), Color("#6a5a8a").lerp(Color("#ffe27a"), glow), false, 2.0)
-	draw_rect(Rect2(Vector2.ZERO, SIZE).grow(-7), Color("#4a3e62"), false, 1.0)
-	draw_arc(SIZE / 2, 22.0, 0.0, TAU, 32, Color("#6a5a8a").lerp(Color("#ffe27a"), glow), 2.0)
-	draw_string(UiStyle.get_font(), Vector2(0, SIZE.y / 2 + 7), "보", HORIZONTAL_ALIGNMENT_CENTER, SIZE.x, 20, Color("#8a78b0").lerp(Color("#fff0b0"), glow))
+	draw_rect(Rect2(Vector2.ZERO, SIZE), UiStyle.PANEL)
+	draw_rect(Rect2(Vector2.ZERO, SIZE).grow(-1), UiStyle.LINE.lerp(UiStyle.TEXT, glow), false, 2.0)
+	draw_rect(Rect2(Vector2.ZERO, SIZE).grow(-7), UiStyle.BUTTON, false, 1.0)
+	draw_arc(SIZE / 2, 22.0, 0.0, TAU, 32, UiStyle.LINE.lerp(UiStyle.TEXT, glow), 2.0)
+	draw_string(UiStyle.get_font(), Vector2(0, SIZE.y / 2 + 7), "보", HORIZONTAL_ALIGNMENT_CENTER, SIZE.x, 20, UiStyle.TEXT_DIM.lerp(Color("#fff0b0"), glow))
 
 
 func _draw_front() -> void:

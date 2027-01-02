@@ -57,7 +57,7 @@ var _wave_text := UiStyle.label("", 11, UiStyle.TEXT, HORIZONTAL_ALIGNMENT_CENTE
 var _start_button: Button
 var _slow_bar := ProgressBar.new()
 var _slow_text := UiStyle.label("", 9, UiStyle.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-var _detail := UiStyle.panel(Color("#141822"), UiStyle.LINE.lightened(0.3), 6)
+var _detail := UiStyle.panel(UiStyle.INNER, UiStyle.LINE.lightened(0.3), 6)
 var _detail_text := RichTextLabel.new()
 var _detail_sell: Button
 var _detail_row: UnitRow
@@ -147,7 +147,7 @@ func _build_top() -> void:
 	UiStyle.place(_info, Rect2(144, 2, 86, 24), _top)
 	_pause_button = UiStyle.button("멈춤", UiStyle.PANEL.lightened(0.08), 11, pause_pressed.emit)
 	UiStyle.place(_pause_button, Rect2(231, 2, 36, 24), _top)
-	_speed_button = UiStyle.button("1배속", UiStyle.BLUE, 11, func() -> void: set_speed(3 - _speed))
+	_speed_button = UiStyle.button("1배속", UiStyle.BUTTON, 11, func() -> void: set_speed(3 - _speed))
 	UiStyle.place(_speed_button, Rect2(270, 2, 46, 24), _top)
 	UiStyle.place(UiStyle.button("메뉴", UiStyle.PANEL.lightened(0.08), 11, menu_pressed.emit), Rect2(319, 2, 36, 24), _top)
 	_strip.tag_pressed.connect(func(tag: StringName) -> void:
@@ -167,14 +167,15 @@ func _build_bottom() -> void:
 	_treasure_button = UiStyle.button("", UiStyle.PANEL.lightened(0.08), 11, toggle_treasures)
 	UiStyle.place(_treasure_button, Rect2(320, 106, 38, 44), _bottom)
 	UiStyle.place(UiStyle.button("피해\n통계", UiStyle.PANEL.lightened(0.08), 11, toggle_damage), DAMAGE_BUTTON, _bottom)
-	_start_button = UiStyle.button("", UiStyle.RED, 14, start_pressed.emit)
+	_start_button = UiStyle.button("", UiStyle.ACTION, 14, start_pressed.emit)
+	UiStyle.titled(_start_button)
 	UiStyle.place(_start_button, SIDE, _bottom)
 	UiStyle.place(_wave_text, Rect2(SIDE.position, Vector2(SIDE.size.x, 14)), _bottom)
 	# 전투 중에는 부르기 버튼 아래에 '느려지기' 남은 시간을 보여 준다
 	_slow_bar.show_percentage = false
 	_slow_bar.max_value = DataTables.config(&"DragSlowSeconds")
-	_slow_bar.add_theme_stylebox_override(&"background", UiStyle.box(Color("#12141c"), UiStyle.LINE))
-	_slow_bar.add_theme_stylebox_override(&"fill", UiStyle.box(Color("#3a5a8a"), Color.TRANSPARENT, 0))
+	_slow_bar.add_theme_stylebox_override(&"background", UiStyle.box(UiStyle.BG, UiStyle.LINE))
+	_slow_bar.add_theme_stylebox_override(&"fill", UiStyle.box(UiStyle.TEXT_DIM, Color.TRANSPARENT, 0))
 	_slow_bar.add_theme_font_size_override(&"font_size", 1)
 	_slow_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	UiStyle.place(_slow_bar, Rect2(SIDE.position.x, 533, SIDE.size.x, 15), _bottom)
@@ -188,7 +189,7 @@ func _build_bottom() -> void:
 		card.info_requested.connect(show_row)
 		_shop.add_child(card)
 		_cards.append(card)
-	_exp_button = UiStyle.button("", UiStyle.BLUE, 11, func() -> void:
+	_exp_button = UiStyle.button("", UiStyle.BUTTON, 11, func() -> void:
 		if _is_blocked():
 			return
 		if state.myth_pending:
@@ -198,11 +199,11 @@ func _build_bottom() -> void:
 	UiStyle.place(_exp_button, Rect2(6, 668, 128, 46), _bottom)
 	UiStyle.place(_coins, Rect2(136, 670, 88, 26), _bottom)
 	UiStyle.place(_interest, Rect2(136, 696, 88, 16), _bottom)
-	_reroll_button = UiStyle.button("", UiStyle.GREEN, 11, func() -> void:
+	_reroll_button = UiStyle.button("", UiStyle.BUTTON, 11, func() -> void:
 		if not _is_blocked():
 			state.reroll_shop())
 	UiStyle.place(_reroll_button, Rect2(226, 668, 128, 46), _bottom)
-	_pause_frame.add_theme_stylebox_override(&"panel", UiStyle.box(Color(UiStyle.GOLD, 0.06), UiStyle.GOLD, 2, 0))
+	_pause_frame.add_theme_stylebox_override(&"panel", UiStyle.box(Color(UiStyle.TEXT, 0.06), UiStyle.TEXT, 2, 0))
 	_pause_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pause_frame.hide()
 	UiStyle.place(_pause_frame, Rect2(41, 103, 278, 386), _bottom)
@@ -226,7 +227,7 @@ func _build_detail() -> void:
 	var close := UiStyle.button("닫기", UiStyle.PANEL.lightened(0.1), 11, func() -> void: board.select(-1))
 	close.custom_minimum_size.y = 32
 	side.add_child(close)
-	_detail_sell = UiStyle.button("", UiStyle.RED, 11, func() -> void: board.sell_requested.emit(board.selected))
+	_detail_sell = UiStyle.button("", UiStyle.ACTION, 11, func() -> void: board.sell_requested.emit(board.selected))
 	_detail_sell.custom_minimum_size.y = 40
 	side.add_child(_detail_sell)
 	row.add_child(side)
@@ -396,7 +397,7 @@ func _describe_tile_effects(piece: UnitPiece, s: UnitStats) -> String:
 			parts.append("공격 속도 %+d%%" % int(p[&"YangAps"]))
 		if p.get(&"YangTargets", 0.0) > 1.0:
 			parts.append("동시 공격 %d명" % int(p[&"YangTargets"]))
-		text += "\n[color=#ffd24a]양의 자리[/color] " + " · ".join(parts)
+		text += "\n[color=#c9a24b]양의 자리[/color] " + " · ".join(parts)
 	if s.is_yin:
 		var parts: Array[String] = ["기운 회복 %+d%%" % roundi(DataTables.config(&"YinEnergy") * p.get(&"YinEnergyMult", 1.0))]
 		var penalty := roundi(DataTables.config(&"YinAtk") * (1.0 - s.yin_guard / 100.0))
@@ -432,10 +433,10 @@ func _describe(row: UnitRow, star: int, head: String) -> String:
 	var grade: Dictionary = DataTables.grades[row.grade]
 	var tags := row.get_tag_text()
 	if row.unique != &"":
-		tags = tags.replace(String(row.unique), "[color=#ffcf4a]%s[/color]" % row.unique)
+		tags = tags.replace(String(row.unique), "[color=#f1ebd8]%s[/color]" % row.unique)
 	var text := "[color=#%s]%s %s[/color]  %s · %s\n%s\n" % [grade.color.to_html(false), row.name, "★".repeat(star), grade.name, tags, head]
 	if row.unique != &"":
-		text += "[color=#ffcf4a]%s[/color] %s\n" % [row.unique, _describe_unique(row.unique)]
+		text += "[color=#f1ebd8]%s[/color] %s\n" % [row.unique, _describe_unique(row.unique)]
 		if row.unique != &"중심":
 			text += "[color=#f4f0ff]음양의 조화[/color] (태양+달) 태양 강화 · 달 증폭 · 일월 교차 추가 피해\n"
 	text += "[color=#5ab4ff]%s[/color] (기운 %d) %s" % [row.skill, row.max_energy, row.desc]
@@ -443,7 +444,7 @@ func _describe(row: UnitRow, star: int, head: String) -> String:
 		text += "\n[color=#7affb0]항상[/color] " + row.passive_desc
 	if row.star3_desc == "":
 		return text
-	return text + "\n[color=#%s]3성[/color] %s" % ["ffe066" if star >= UnitRow.MAX_STAR else "9aa0b0", row.star3_desc]
+	return text + "\n[color=#%s]3성[/color] %s" % ["f1ebd8" if star >= UnitRow.MAX_STAR else "b3ad9e", row.star3_desc]
 
 
 func _describe_unique(tag: StringName) -> String:
@@ -517,7 +518,7 @@ func _on_tier_raised(tag: StringName, tier: int) -> void:
 		toast("%s %d" % [tag, DataTables.synergies[tag][tier - 1].count], BoardView.get_tag_color(tag).lightened(0.3))
 
 
-func toast(text: String, color: Color = UiStyle.GOLD, seconds: float = 1.0) -> void:
+func toast(text: String, color: Color = UiStyle.TEXT, seconds: float = 1.0) -> void:
 	if state != null and state.practice:
 		return
 	var l := UiStyle.label(text, 17, color, HORIZONTAL_ALIGNMENT_CENTER)
@@ -563,17 +564,17 @@ func add_big_map() -> void:
 
 func show_title(on_start: Callable) -> void:
 	hide_game()
-	popup.open("K-ON", UiStyle.GOLD)
+	popup.open("K-ON")
 	popup.add_text("출구 방어 시험판", 12, UiStyle.TEXT_DIM)
-	popup.add_button("새로 시작", UiStyle.RED, on_start.bind(&"RUN"))
+	popup.add_button("새로 시작", UiStyle.ACTION, on_start.bind(&"RUN"))
 	popup.add_text("3막 열여덟 구간. 처음부터 빌드를 쌓아 목야유광까지 간다.", 11, UiStyle.TEXT_DIM)
-	popup.add_button("후반 체험", UiStyle.PURPLE, on_start.bind(&"TRIAL"))
+	popup.add_button("후반 체험", UiStyle.BUTTON, on_start.bind(&"TRIAL"))
 	popup.add_text("화·저승·목 4에서 5단계를 켜고 목야유광 막기", 11, UiStyle.TEXT_DIM)
-	popup.add_button("튜토리얼 (음양과 설화, 약 2분)", UiStyle.BLUE, tutorial_pressed.emit)
+	popup.add_button("튜토리얼 (음양과 설화, 약 2분)", UiStyle.BUTTON, tutorial_pressed.emit)
 	_add_merge_button(func() -> void:
 		RunState.auto_merge = not RunState.auto_merge
 		show_title(on_start))
-	popup.add_button("출전 수 제한: %s" % ("켬 (레벨에 따라)" if RunState.limit_field else "끔 (15칸 모두)"), UiStyle.BLUE, func() -> void:
+	popup.add_button("출전 수 제한: %s" % ("켬 (레벨에 따라)" if RunState.limit_field else "끔 (15칸 모두)"), UiStyle.BUTTON, func() -> void:
 		RunState.limit_field = not RunState.limit_field
 		show_title(on_start))
 	_add_fx_slider()
@@ -584,7 +585,7 @@ func _add_fx_slider() -> void:
 
 
 func _add_merge_button(on_toggle: Callable) -> void:
-	popup.add_button("합성 방식: %s" % ("자동 (모이면 저절로)" if RunState.auto_merge else "직접 (끌어서 겹치기)"), UiStyle.BLUE, on_toggle)
+	popup.add_button("합성 방식: %s" % ("자동 (모이면 저절로)" if RunState.auto_merge else "직접 (끌어서 겹치기)"), UiStyle.BUTTON, on_toggle)
 
 
 func has_pending() -> bool:
@@ -608,7 +609,7 @@ func show_myth(on_done: Callable) -> void:
 	for row: UnitRow in state.get_myth_choices():
 		var can := state.can_receive(row)
 		has_space = has_space or can
-		var button := popup.add_button("%s · %s\n%s" % [row.name, row.unique, row.desc], UiStyle.PURPLE, func() -> void:
+		var button := popup.add_button("%s · %s\n%s" % [row.name, row.unique, row.desc], UiStyle.BUTTON, func() -> void:
 			if state.claim_myth(row):
 				GameSfx.treasure()
 				state.log.events.append("레벨 %d 보상 - %s" % [state.level, row.name])
@@ -619,7 +620,7 @@ func show_myth(on_done: Callable) -> void:
 		button.custom_minimum_size.x = 270
 	if not has_space:
 		popup.add_text("놓을 자리가 없다. 자리를 비운 뒤 레벨 단추를 누르면 다시 고른다.", 11, Color("#ff8a7a"))
-		popup.add_button("나중에 고르기", UiStyle.BLUE, func() -> void:
+		popup.add_button("나중에 고르기", UiStyle.BUTTON, func() -> void:
 			popup.hide()
 			on_done.call())
 
@@ -642,11 +643,11 @@ func show_reward(title: String, summary: String, on_done: Callable) -> void:
 	popup.open(title)
 	popup.add_text(summary, 12)
 	add_big_map()
-	popup.add_text("보물을 하나 고른다", 12, UiStyle.GOLD)
+	popup.add_text("보물을 하나 고른다", 12, UiStyle.TEXT)
 	_add_cards(false, true, on_done)
 	if not state.log.battles.is_empty():
-		popup.add_button("기물별 피해량", UiStyle.BLUE, toggle_damage)
-	popup.add_button("가진 보물 %d개 보기" % state.get_owned().size(), UiStyle.BLUE, toggle_treasures)
+		popup.add_button("기물별 피해량", UiStyle.BUTTON, toggle_damage)
+	popup.add_button("가진 보물 %d개 보기" % state.get_owned().size(), UiStyle.BUTTON, toggle_treasures)
 	_add_peek_button("내 기물과 시너지 보기")
 
 
@@ -655,9 +656,9 @@ func show_treasure_shop(on_done: Callable, is_first: bool = true) -> void:
 	popup.open("보물 상점")
 	popup.add_text("하나만 살 수 있다. 가진 엽전 %d · 남기면 다음 전투에 이자 +%d" % [state.coins, state.get_interest()], 11, UiStyle.TEXT_DIM)
 	_add_cards(true, is_first, on_done)
-	popup.add_button("가진 보물 %d개 보기" % state.get_owned().size(), UiStyle.BLUE, toggle_treasures)
+	popup.add_button("가진 보물 %d개 보기" % state.get_owned().size(), UiStyle.BUTTON, toggle_treasures)
 	_add_peek_button("내 기물과 시너지 보기")
-	popup.add_button("사지 않고 떠난다", UiStyle.BLUE, _finish_choice.bind(on_done))
+	popup.add_button("사지 않고 떠난다", UiStyle.BUTTON, _finish_choice.bind(on_done))
 
 
 ## 카드 석 장. 차례로 뒤집히고, 덮인 카드를 누르면 모두 바로 열린다.
@@ -699,17 +700,17 @@ func show_event(id: StringName, on_done: Callable) -> void:
 		&"shrine": ["%d엽전을 줍는다" % info.gain, "무작위 영웅 1성을 데려간다"],
 	}[id]
 	for i: int in labels.size():
-		popup.add_button(labels[i], UiStyle.PURPLE, func() -> void:
+		popup.add_button(labels[i], UiStyle.BUTTON, func() -> void:
 			var text := state.choose_event(id, i)
 			state.log.events.append("%s - %s" % [info.name, text])
 			_pending = popup.show
 			popup.open(info.name)
 			popup.add_text(text, 13)
-			popup.add_button("다음", UiStyle.GREEN, _finish_choice.bind(on_done)), state.can_choose(id, i))
+			popup.add_button("다음", UiStyle.BUTTON, _finish_choice.bind(on_done)), state.can_choose(id, i))
 	if not state.has_room() and id != &"bet":
 		popup.add_text("받은 기물을 놓을 자리가 없다. 먼저 자리를 비우자.", 11, Color("#ff8a7a"))
 	_add_peek_button("내 기물 보기")
-	popup.add_button("그냥 지나간다", UiStyle.BLUE, func() -> void:
+	popup.add_button("그냥 지나간다", UiStyle.BUTTON, func() -> void:
 		state.log.events.append("%s - 지나감" % info.name)
 		_finish_choice(on_done))
 
@@ -718,18 +719,18 @@ func show_event(id: StringName, on_done: Callable) -> void:
 func ask_tutorial(on_learn: Callable, on_start: Callable) -> void:
 	popup.open("처음이신가요?")
 	popup.add_text("음양과 설화를 배워 볼까요? (약 2분)", 13)
-	popup.add_button("배우기", UiStyle.GREEN, on_learn)
-	popup.add_button("바로 시작", UiStyle.BLUE, on_start)
+	popup.add_button("배우기", UiStyle.BUTTON, on_learn)
+	popup.add_button("바로 시작", UiStyle.BUTTON, on_start)
 
 
 func show_menu(on_quit: Callable, on_close: Callable) -> void:
 	popup.open("잠시 멈춤")
-	popup.add_button("계속하기", UiStyle.GREEN, func() -> void:
+	popup.add_button("계속하기", UiStyle.BUTTON, func() -> void:
 		treasures.hide()
 		on_close.call())
-	popup.add_button("가진 보물 %d개 보기" % state.get_owned().size(), UiStyle.BLUE, toggle_treasures)
+	popup.add_button("가진 보물 %d개 보기" % state.get_owned().size(), UiStyle.BUTTON, toggle_treasures)
 	var muted := AudioServer.is_bus_mute(0)
-	popup.add_button("소리 켜기" if muted else "소리 끄기", UiStyle.BLUE, func() -> void:
+	popup.add_button("소리 켜기" if muted else "소리 끄기", UiStyle.BUTTON, func() -> void:
 		AudioServer.set_bus_mute(0, not muted)
 		show_menu(on_quit, on_close))
 	_add_fx_slider()
@@ -737,8 +738,8 @@ func show_menu(on_quit: Callable, on_close: Callable) -> void:
 		_add_merge_button(func() -> void:
 			state.set_auto_merge(not RunState.auto_merge)
 			show_menu(on_quit, on_close))
-	popup.add_button("튜토리얼 보기 (이번 판은 끝난다)", UiStyle.BLUE, tutorial_pressed.emit)
-	popup.add_button("이번 판 그만두고 기록 보기", UiStyle.RED, on_quit)
+	popup.add_button("튜토리얼 보기 (이번 판은 끝난다)", UiStyle.BUTTON, tutorial_pressed.emit)
+	popup.add_button("이번 판 그만두고 기록 보기", UiStyle.ACTION, on_quit)
 
 
 func show_record(on_title: Callable) -> void:
@@ -758,19 +759,19 @@ func show_record(on_title: Callable) -> void:
 			var b := UiStyle.button(str(score), UiStyle.PANEL.lightened(0.1), 12, func() -> void:
 				state.log.answers[q] = score
 				for i in buttons.size():
-					UiStyle.paint_button(buttons[i], UiStyle.PURPLE if i < score else UiStyle.PANEL.lightened(0.1))
+					UiStyle.paint_button(buttons[i], UiStyle.BUTTON if i < score else UiStyle.PANEL.lightened(0.1))
 				record.text = state.log.to_text())
 			b.custom_minimum_size = Vector2(44, 26)
 			row.add_child(b)
 			buttons.append(b)
-	popup.add_button("기물별 피해량", UiStyle.BLUE, toggle_damage)
-	var copy := popup.add_button("기록 복사", UiStyle.GREEN, Callable())
+	popup.add_button("기물별 피해량", UiStyle.BUTTON, toggle_damage)
+	var copy := popup.add_button("기록 복사", UiStyle.BUTTON, Callable())
 	copy.pressed.connect(func() -> void:
 		if OS.has_feature("web"):
 			JavaScriptBridge.get_interface("window").showRecord(state.log.to_text())
 			return
 		DisplayServer.clipboard_set(state.log.to_text())
 		copy.text = "복사했다")
-	popup.add_button("처음 화면으로", UiStyle.BLUE, on_title)
+	popup.add_button("처음 화면으로", UiStyle.BUTTON, on_title)
 
 #endregion

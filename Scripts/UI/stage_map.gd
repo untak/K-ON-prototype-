@@ -36,7 +36,7 @@ func _draw() -> void:
 	var act: int = state.get_segment().act
 	var first := _get_first()
 	var font_size := 11 if radius < 8.0 else 14
-	draw_string(UiStyle.get_font(), Vector2(0, y + font_size * 0.38), "%d막" % act, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, UiStyle.GOLD)
+	draw_string(UiStyle.get_font(), Vector2(0, y + font_size * 0.38), "%d막" % act, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, UiStyle.TEXT)
 	for i in range(first, first + _get_count()):
 		var at := Vector2(_get_label_width() + radius + 2 + (i - first) * gap, y)
 		var done := i < state.segment
@@ -49,8 +49,8 @@ func _draw() -> void:
 			continue
 		var seg: Dictionary = state.segments[i]
 		var is_boss: bool = seg.kind == &"BATTLE" and not DataTables.battles[seg.battle].boss.is_empty()
-		draw_circle(at, radius, Color("#7a2a2a") if is_boss else Color("#39415a"))
+		draw_circle(at, radius, UiStyle.ACTION if is_boss else UiStyle.BUTTON)
 		if i == state.segment:
-			draw_arc(at, radius + 1.5, 0.0, TAU, 20, UiStyle.GOLD, 2.0)
+			draw_arc(at, radius + 1.5, 0.0, TAU, 20, UiStyle.TEXT, 2.0)
 		if radius >= 8.0:
 			draw_string(UiStyle.get_font(), at + Vector2(-radius, 4), "주" if is_boss else MARKS[seg.kind], HORIZONTAL_ALIGNMENT_CENTER, radius * 2, 10, UiStyle.TEXT)
