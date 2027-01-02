@@ -390,7 +390,7 @@ func _describe_tile_effects(piece: UnitPiece, s: UnitStats) -> String:
 	var p := piece.get_params()
 	var text := ""
 	if s.is_yang:
-		var parts: Array[String] = ["공격력 %+d%%" % DataTables.config_int(&"YangAtk")]
+		var parts: Array[String] = ["사거리 +%d" % DataTables.config_int(&"YangRange"), "공격력 %+d%%" % DataTables.config_int(&"YangAtk")]
 		if p.get(&"YangAps", 0.0) > 0.0:
 			parts.append("공격 속도 %+d%%" % int(p[&"YangAps"]))
 		if p.get(&"YangTargets", 0.0) > 1.0:

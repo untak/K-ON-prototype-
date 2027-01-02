@@ -326,14 +326,19 @@ func _draw_overlay() -> void:
 	if piece == null:
 		return
 	var spot := -1 if _buy_slot >= 0 else _press_cell if is_dragging else selected
-	var reach_cells := piece.row.range_cells if _buy_slot >= 0 else state.get_stats(state.units.find_key(piece)).range_cells
+	var from: int = -1 if _buy_slot >= 0 else state.units.find_key(piece)
+	# 그 칸에 놓았을 때의 사거리 (양의 자리면 늘어난다)
+	var range_at := func(c: int) -> int:
+		if from >= 0:
+			return state.get_range_at(from, c)
+		return piece.row.range_cells + (DataTables.config_int(&"YangRange") if state.is_yang_cell(c) else 0)
 	if is_dragging:
 		for c in TrackLayout.SLOT_COUNT:
 			if state.units.has(c) and RunState.can_merge(state.units[c], piece):
 				_mark_cell(c, MERGE, "합성")
 			elif TrackLayout.is_bench(c):
 				continue
-			elif not TrackLayout.can_reach_track(c, reach_cells):
+			elif not TrackLayout.can_reach_track(c, range_at.call(c)):
 				_overlay.draw_rect(TrackLayout.get_rect(c).grow(-1), Color(0.05, 0.03, 0.06, 0.55))
 				_mark_cell(c, Color("#d0584a"), "닿지 않음", 1.0)
 			elif state.in_battle and piece.charge != &"" and state.get_tile(c) != Harmony.get_opposite(piece.charge):
@@ -347,7 +352,7 @@ func _draw_overlay() -> void:
 			_overlay.draw_rect(TrackLayout.get_rect(_hover).grow(-1), Color.WHITE, false, 2.0)
 	if spot < 0 or TrackLayout.is_bench(spot):
 		return
-	var reach := TrackLayout.get_reach(reach_cells)
+	var reach := TrackLayout.get_reach(range_at.call(spot))
 	_overlay.draw_circle(TrackLayout.cells[spot], reach, Color(1, 1, 1, 0.07))
 	_overlay.draw_arc(TrackLayout.cells[spot], reach, 0.0, TAU, 64, Color(1, 1, 1, 0.75), 1.5)
 
@@ -360,10 +365,10 @@ func get_ready_pair() -> Array[int]:
 	ready.sort_custom(func(a: int, b: int) -> bool: return state.units[a].order < state.units[b].order)
 	for from: int in ready:
 		var piece := state.units[from]
-		var reach := piece.row.range_cells
 		var best := -1
 		var best_score := -1
 		for to in TrackLayout.CELL_COUNT:
+			var reach := state.get_range_at(from, to)
 			if to == from or state.get_tile(to) != Harmony.get_opposite(piece.charge) or not TrackLayout.can_reach_track(to, reach):
 				continue
 			var score := TrackLayout.get_coverage(to, reach) + (0 if state.units.has(to) else 100)

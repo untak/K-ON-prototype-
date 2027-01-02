@@ -146,7 +146,7 @@ static func _mult(key: StringName) -> String:
 
 
 func _describe_tile(kind: StringName, is_gaze: bool) -> String:
-	var yang := "공격력 %+d%%" % DataTables.config_int(&"YangAtk")
+	var yang := "사거리 +%d · 공격력 %+d%%" % [DataTables.config_int(&"YangRange"), DataTables.config_int(&"YangAtk")]
 	var energy := "기운 회복 %+d%%" % DataTables.config_int(&"YinEnergy")
 	var effect := yang if kind == &"양" else "%s · 공격력 %+d%%" % [energy, DataTables.config_int(&"YinAtk")]
 	if state.treasures.has(&"taegeuk"):

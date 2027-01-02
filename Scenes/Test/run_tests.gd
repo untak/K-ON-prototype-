@@ -268,6 +268,7 @@ func _test_tiles() -> void:
 	var plain := s.get_stats(6).atk_pct
 	s.yang.assign([0, 1])
 	_check(s.get_stats(0).aps_pct == 30.0 and s.get_stats(1).targets == 3, "양의 자리의 화랑과 주작")
+	_check(s.get_stats(0).range_cells == _unit(&"hwarang").range_cells + 1 and s.get_range_at(0, 6) == _unit(&"hwarang").range_cells and s.get_range_at(6, 0) == s.get_stats(6).range_cells + 1, "양의 자리: 사거리 +1")
 	s.yang.clear()
 	s.yin.assign([6, 14])
 	_check(s.get_stats(6).atk_pct == plain - 7.5 and s.get_stats(6).energy_mult == 1.5, "음의 자리와 바리공주")

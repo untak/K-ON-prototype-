@@ -157,11 +157,10 @@ func _play_harmony() -> bool:
 	var field: Array[int] = []
 	field.assign(state.units.keys().filter(func(c: int) -> bool: return not TrackLayout.is_bench(c)))
 	var gain := func(from: int, to: int) -> int:
-		var reach := state.units[from].row.range_cells
-		return TrackLayout.get_coverage(to, reach) - TrackLayout.get_coverage(from, reach)
+		return TrackLayout.get_coverage(to, state.get_range_at(from, to)) - TrackLayout.get_coverage(from, state.get_range_at(from, from))
 	for from in field:
 		for to in TrackLayout.CELL_COUNT:
-			if state.harmony_chances > 0 and state.units[from].charge != &"" and state.get_tile(to) == Harmony.get_opposite(state.units[from].charge) and TrackLayout.can_reach_track(to, state.units[from].row.range_cells):
+			if state.harmony_chances > 0 and state.units[from].charge != &"" and state.get_tile(to) == Harmony.get_opposite(state.units[from].charge) and TrackLayout.can_reach_track(to, state.get_range_at(from, to)):
 				state.move(from, to)
 				return true
 	var best := [0, -1, -1]
@@ -237,6 +236,23 @@ func _pick_slot(keep: int) -> int:
 	return best
 
 
+## 길이 가장 많이 닿는 빈 배치 칸. 양의 자리는 늘어난 사거리로 센다.
+func _best_cell(row: UnitRow) -> int:
+	var best := -1
+	var best_score := -1
+	if state.is_field_full():
+		return best
+	for cell in TrackLayout.CELL_COUNT:
+		if state.units.has(cell):
+			continue
+		var reach := row.range_cells + (DataTables.config_int(&"YangRange") if state.is_yang_cell(cell) else 0)
+		var score := TrackLayout.get_coverage(cell, reach) * 2 + int(state.is_yang_cell(cell))  # 같으면 양의 자리
+		if score > best_score:
+			best = cell
+			best_score = score
+	return best
+
+
 ## 센 기물부터 길이 많이 닿는 칸에 놓고 나머지는 대기석에 둔다. 무작위 봇은 빈칸만 채운다.
 func _arrange() -> void:
 	var pieces: Array = state.units.values()
@@ -250,7 +266,7 @@ func _arrange() -> void:
 	pieces.sort_custom(func(a: UnitPiece, b: UnitPiece) -> bool: return score[a] > score[b])
 	state.units.clear()
 	for p: UnitPiece in pieces:
-		var cell := state.get_best_cell(p.row) if plan == &"tags" else state.find_room(p.row)
+		var cell := _best_cell(p.row) if plan == &"tags" else state.find_room(p.row)
 		if plan == &"random" and not state.is_field_full():
 			var free := range(TrackLayout.CELL_COUNT).filter(func(c: int) -> bool: return not state.units.has(c) and TrackLayout.can_reach_track(c, p.row.range_cells))
 			cell = free[state.rng.randi_range(0, free.size() - 1)] if not free.is_empty() else state.get_best_cell(p.row)

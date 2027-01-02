@@ -906,6 +906,15 @@ func _apply_unique(s: UnitStats, piece: UnitPiece) -> void:
 		s.is_cross = true
 
 
+## from 칸의 기물이 to 칸에 섰을 때의 사거리(칸). 끄는 동안의 표시와 자리 고르기에 쓴다.
+func get_range_at(from: int, to: int) -> int:
+	var now := get_stats(from)
+	var base := now.range_cells - (DataTables.config_int(&"YangRange") if now.is_yang else 0)
+	var there := UnitStats.new()
+	_apply_tile(there, to, units[from])
+	return base + (DataTables.config_int(&"YangRange") if there.is_yang else 0)
+
+
 ## 토 기물이 그 칸에서 주는 버프의 종류: 양의 자리 &"양" / 음의 자리 &"음" / 그 밖 &"평"
 func get_earth_kinds(cell: int) -> Array[StringName]:
 	var s := UnitStats.new()
@@ -971,6 +980,7 @@ func _apply_tile(s: UnitStats, cell: int, piece: UnitPiece) -> void:
 		guard = 100.0
 	s.yin_guard = minf(guard, 100.0)
 	if s.is_yang:
+		s.range_cells += DataTables.config_int(&"YangRange")
 		s.atk_pct += DataTables.config(&"YangAtk")
 		s.aps_pct += p.get(&"YangAps", 0.0)
 		s.targets = maxi(s.targets, int(p.get(&"YangTargets", 0.0)))
