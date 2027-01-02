@@ -1116,7 +1116,7 @@ func _test_myth_level() -> void:
 	s.coins = 10
 	_check(not s.myth_pending and s.buy_exp() and s.level == 7 and s.myth_pending, "레벨 7이 되면 신화 보상")
 	var odds := s.get_shop_odds(1)
-	_check(odds == [45, 28, 7, 0, 20] and s.get_shop_odds(21) == [0, 20, 27, 33, 20], "레벨 7: 신화 20%%, 낮은 등급부터 줄인다 (%s %s)" % [odds, s.get_shop_odds(21)])
+	_check(odds == [55, 28, 7, 0, 10] and s.get_shop_odds(21) == [7, 23, 27, 33, 10], "레벨 7: 신화 10%%, 낮은 등급부터 줄인다 (%s %s)" % [odds, s.get_shop_odds(21)])
 	_check(s.get_myth_choices().size() == 3, "신화 셋")
 	var row := _unit(&"hwangryong")
 	_check(s.claim_myth(row) and not s.myth_pending and s.units.values().any(func(p: UnitPiece) -> bool: return p.row == row and p.star == 1), "골라서 1성")
