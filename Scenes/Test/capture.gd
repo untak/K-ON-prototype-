@@ -143,7 +143,7 @@ func _cell(cell: int) -> Vector2:
 
 func _find_button(text: String) -> Button:
 	for b: Button in hud.find_children("*", "Button", true, false):
-		if b.is_visible_in_tree() and b.text.contains(text):
+		if b.is_visible_in_tree() and (b.text.contains(text) or str(b.get_meta(&"label", "")).contains(text)):
 			return b
 	return null
 
@@ -156,6 +156,12 @@ func _press(text: String) -> void:
 		await _tap(b.get_global_rect().get_center())
 
 #endregion
+
+
+## 메뉴를 열어 그 안의 단추를 누른다.
+func _press_menu(text: String) -> void:
+	await _press("메뉴")
+	await _press(text)
 
 
 ## 튜토리얼 안의 단추까지 찾아 누른다.
@@ -394,7 +400,7 @@ func _test_input() -> void:
 	s.level = 2
 	s._update()
 	# 주력 고르기
-	await _tap(Vector2(60, 46))
+	await _tap(Vector2(60, 64))
 	_check(hud.synergy.visible, "시너지 줄을 눌러 창 열기")
 	var tag := hud.synergy.selected
 	await _press("주력에서 빼기")
@@ -411,6 +417,7 @@ func _test_input() -> void:
 	# 전투: 웨이브 부르기, 끄는 동안 느려지기
 	await _press("시작")
 	_check(main.battle.is_running and main.battle.wave == 1, "전투 시작")
+	await _test_fold()
 	await _wait(0.5)
 	coins = s.coins
 	await _press("다음 웨이브")
@@ -423,10 +430,11 @@ func _test_input() -> void:
 	await _test_tile_detail()
 	_check(s.main_swaps == 1, "전투 중 주력 교체는 한 번")
 	hud.synergy.hide()
-	await _press("보물\n")
+	await _press_menu("가진 보물")
 	_check(hud.treasures.visible and main.battle.is_running, "전투 중 가진 보물 보기")
 	await _tap(hud.treasures.get_global_rect().position + Vector2(315, 20))
 	_check(not hud.treasures.visible, "가진 보물 닫기")
+	await _press("계속하기")
 	await _drag(_cell(0), _cell(1), false)
 	var before := main.battle.elapsed
 	var ticks := Time.get_ticks_msec()
@@ -439,13 +447,13 @@ func _test_input() -> void:
 	await _send("up", _cell(1))
 	await _wait(0.1)
 	_check(Engine.time_scale == 2.0 and s.units.has(1) and s.log.battles.back().moves == 1, "놓으면 원래 속도로, 이동 기록")
-	await _press("피해\n통계")
+	await _press_menu("피해 통계")
 	_check(hud.damage.visible, "전투 중 피해량 열기")
 	await _press("이번 판 전체")
 	await _press("전투 하나만")
 	await _tap(_cell(1))
 	_check(not hud.damage.visible and hud._detail.visible, "기물을 누르면 설명으로 바뀐다")
-	await _press("피해\n통계")
+	await _press_menu("피해 통계")
 	_check(hud.damage.visible and not hud._detail.visible, "다시 열면 설명이 닫힌다")
 	await _tap(hud.damage.get_global_rect().position + Vector2(320, 20))
 	_check(not hud.damage.visible, "피해량 닫기")
@@ -468,6 +476,51 @@ func _test_input() -> void:
 	await _press("기록 복사")
 	await _press("처음 화면으로")
 	_check(_find_button("새로 시작") != null, "처음 화면으로")
+
+
+## 전투 중 상점: 접힌 채 시작하고, 조화 패널은 태극 설명을 띄우고, 접혀 있어도 끌어서 판다. 펼치면 카드를 끌어 산다.
+func _test_fold() -> void:
+	var s := main.state
+	await _wait(0.2)
+	_check(not hud.shop_open and hud.harmony_panel.is_visible_in_tree() and not hud._shop.is_visible_in_tree(), "전투가 시작되면 상점을 접는다")
+	await _shot("i_folded")
+	var at := hud.harmony_panel.get_global_rect().get_center()
+	if _touch:
+		await _tap(at)
+	else:
+		await _send("move", at)
+	await _wait(0.5)
+	_check(hud.tip.visible and hud.tip._text.get_parsed_text().begins_with("태극"), "태극 게이지 도움말")
+	_check(Rect2(0, 0, 360, 720).encloses(hud.tip.get_global_rect()), "도움말이 화면 안에")
+	await _shot("i_tip_gauge")
+	if _touch:
+		await _tap(at)
+	else:
+		await _send("move", Vector2(180, 470))
+	await _wait(0.3)
+	var units := s.units.duplicate()
+	var coins := s.coins
+	s.units[17] = UnitPiece.new(DataTables.units[&"geotaji"])
+	s._update()
+	await _drag(_cell(17), Vector2(180, 640))
+	_check(not s.units.has(17) and s.coins > coins, "접힌 상점 자리로 끌어 판매 (%s %d→%d)" % [s.units.has(17), coins, s.coins])
+	await _press("상점 열기")
+	_check(hud.shop_open and hud._shop.is_visible_in_tree() and not hud.harmony_panel.visible, "상점 열기")
+	await _shot("i_opened")
+	var free: int = range(15).filter(func(c: int) -> bool: return not s.units.has(c))[0]
+	var shop := s.shop.duplicate()
+	s.shop[1] = DataTables.units[&"geotaji"]
+	s.changed.emit()
+	s.has_field_limit = false
+	await _drag(_card(1), _cell(free))
+	_check(s.units.has(free) and s.units[free].row.id == &"geotaji", "전투 중 카드를 끌어 사기")
+	s.has_field_limit = true
+	s.units.assign(units)
+	s.shop.assign(shop)
+	s.coins = coins
+	s._update()
+	await _press("접기")
+	_check(not hud.shop_open and hud.harmony_panel.visible, "상점 접기")
 
 
 ## 이펙트 투명도: 막대를 끝까지 밀어도 70%까지만 옅어지고, 저장된다.
@@ -494,6 +547,7 @@ func _test_pause() -> void:
 	s.changed.emit()
 	await _press("멈춤")
 	_check(hud.is_paused and get_tree().paused, "일시 정지")
+	await _press("상점 열기")
 	var elapsed := main.battle.elapsed
 	var wave := main.battle.wave
 	var cells := s.units.keys()
@@ -512,10 +566,10 @@ func _test_pause() -> void:
 	await _press("새로고침")
 	await _press("레벨업")
 	_check(s.units.keys() == cells and s.coins == 30 and not main.board.is_dragging, "이동·구매·새로고침·레벨업이 막힌다")
-	await _press("피해\n통계")
+	await _press_menu("피해 통계")
 	_check(hud.damage.visible, "멈춘 동안 피해 통계")
-	await _press("피해\n통계")
-	await _press("설화\n책")
+	await _press_menu("피해 통계")
+	await _press_menu("설화 책")
 	_check(hud.stories.visible, "멈춘 동안 설화 책")
 	await _press("닫기")
 	await _press("메뉴")
@@ -539,7 +593,6 @@ func _test_tip() -> void:
 	s.yin.assign([12])
 	s._update()
 	var tip := hud.tip
-	var gauge := hud.gauge.get_global_rect().get_center()
 	var point := func(at: Vector2) -> void:
 		if _touch:
 			await _tap(at)
@@ -553,19 +606,13 @@ func _test_tip() -> void:
 	await point.call(_cell(12))
 	_check(tip.visible and tip._text.get_parsed_text().begins_with("음의 자리"), "음의 자리 도움말")
 	await _shot("i_tip_yin")
-	await point.call(gauge)
-	_check(tip.visible and tip._text.get_parsed_text().begins_with("태극"), "태극 게이지 도움말")
-	_check(Rect2(0, 0, 360, 720).encloses(tip.get_global_rect()), "도움말이 화면 안에")
-	await _shot("i_tip_gauge")
-	await point.call(gauge if _touch else Vector2(180, 470))
-	_check(not tip.visible, "다시 누르거나 벗어나면 닫힌다")
 	# 음의 자리에 끌어다 놓아도 도움말이 끼어들지 않는다
 	var from: int = s.units.keys().filter(func(c: int) -> bool: return c < 15)[0]
 	await _drag(_cell(from), _cell(12))
 	await _wait(0.5)
 	_check(s.units.has(12) and not tip.visible, "끌어다 놓은 뒤에는 뜨지 않는다")
 	await _drag(_cell(12), _cell(from))
-	await _press("설화\n책")
+	await _press_menu("설화 책")
 	await point.call(_cell(10))
 	_check(not tip.visible, "다른 창에 가려지면 뜨지 않는다")
 	await _press("닫기")
@@ -796,7 +843,7 @@ func _shoot_story() -> void:
 	s.coins = 30
 	s._update()
 	await _wait(0.5)
-	await _press("설화\n책")
+	await _press_menu("설화 책")
 	_check(hud.stories.visible, "설화 책 열기")
 	await _wait(1.6)
 	await _shot("s_book")

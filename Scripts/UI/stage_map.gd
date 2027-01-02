@@ -1,10 +1,9 @@
 class_name StageMap
 extends Control
 
-## 지금 막의 구간 지도. 지나온 구간은 묵으로 칠하고, 지금 구간은 금색으로 두른다.
+## 지금 막의 구간 지도. 지나온 길은 굵은 먹붓(한지색) 선, 지금 구간은 큰 고리, 보스는 마름모.
 
 const MARKS: Dictionary[StringName, String] = {&"BATTLE": "전", &"EVENT": "연", &"TREASURE": "상", &"REWARD": "보"}
-const INK := Color("#08070c")
 
 var state: RunState
 var gap: float = 15.0
@@ -22,7 +21,7 @@ func _get_count() -> int:
 
 
 func _get_label_width() -> float:
-	return 22.0 if radius < 8.0 else 34.0
+	return 30.0 if radius < 8.0 else 34.0
 
 
 func get_needed_size() -> Vector2:
@@ -35,22 +34,38 @@ func _draw() -> void:
 	var y := size.y / 2
 	var act: int = state.get_segment().act
 	var first := _get_first()
-	var font_size := 11 if radius < 8.0 else 14
-	draw_string(UiStyle.get_font(), Vector2(0, y + font_size * 0.38), "%d막" % act, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, UiStyle.TEXT)
-	for i in range(first, first + _get_count()):
-		var at := Vector2(_get_label_width() + radius + 2 + (i - first) * gap, y)
-		var done := i < state.segment
-		if i > first:
-			draw_line(at - Vector2(gap - radius, 0), at - Vector2(radius, 0), INK if i <= state.segment else UiStyle.LINE, 3.0 if i <= state.segment else 1.0)
-		if done:  # 묵이 번진 자국: 크기가 다른 얼룩을 겹친다
-			for k in 5:
-				draw_circle(at + Vector2.from_angle(k * 2.4 + i) * radius * 0.45, radius * (0.75 + 0.12 * ((k * 7 + i) % 3)), INK)
-			draw_arc(at, radius + 1.0, 0.0, TAU, 20, UiStyle.TEXT_DIM.darkened(0.3), 1.0)
-			continue
+	var count := _get_count()
+	var big := radius >= 8.0
+	var start := _get_label_width() + radius + (2.0 if big else 8.0)
+	var step := gap if big else (size.x - start - 12.0) / maxf(count - 1, 1.0)
+	var at_of := func(i: int) -> Vector2: return Vector2(start + (i - first) * step, y)
+	var font_size := 14 if big else 15
+	draw_string(UiStyle.TITLE_FONT, Vector2(0, y + font_size * 0.38), "%d막" % act, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, UiStyle.TEXT)
+	draw_line(at_of.call(first), at_of.call(first + count - 1), UiStyle.LINE, 2.0)
+	if state.segment > first:  # 지나온 길: 굵기가 조금씩 흔들리는 붓 선
+		var points := PackedVector2Array()
+		var end: Vector2 = at_of.call(state.segment)
+		var from: Vector2 = at_of.call(first) - Vector2(4, 0)
+		for k in 13:
+			points.append(from.lerp(end, k / 12.0) + Vector2(0, sin(k * 1.7) * 1.2))
+		draw_polyline(points, UiStyle.TEXT, 6.0 if not big else 8.0)
+		draw_circle(from, 3.0, UiStyle.TEXT)
+	for i in range(first, first + count):
+		var at: Vector2 = at_of.call(i)
 		var seg: Dictionary = state.segments[i]
 		var is_boss: bool = seg.kind == &"BATTLE" and not DataTables.battles[seg.battle].boss.is_empty()
-		draw_circle(at, radius, UiStyle.ACTION if is_boss else UiStyle.BUTTON)
-		if i == state.segment:
-			draw_arc(at, radius + 1.5, 0.0, TAU, 20, UiStyle.TEXT, 2.0)
-		if radius >= 8.0:
-			draw_string(UiStyle.get_font(), at + Vector2(-radius, 4), "주" if is_boss else MARKS[seg.kind], HORIZONTAL_ALIGNMENT_CENTER, radius * 2, 10, UiStyle.TEXT)
+		var current := i == state.segment
+		var ring := UiStyle.TEXT if current or i < state.segment else UiStyle.TEXT_DIM
+		if is_boss:
+			var r := radius + (4.0 if big else 5.0)
+			var diamond := PackedVector2Array([at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(0, r), at + Vector2(-r, 0)])
+			draw_colored_polygon(diamond, UiStyle.INNER)
+			diamond.append(diamond[0])
+			draw_polyline(diamond, UiStyle.TEXT, 2.5 if current else 1.5)
+			draw_string(UiStyle.get_font(), at + Vector2(-r, 4), "왕", HORIZONTAL_ALIGNMENT_CENTER, r * 2, 11, UiStyle.TEXT)
+			continue
+		var r := radius + 2.0 if current else radius - 1.0
+		draw_circle(at, r, UiStyle.INNER)
+		draw_arc(at, r, 0.0, TAU, 20, ring, 2.5 if current else 1.4)
+		if big:
+			draw_string(UiStyle.get_font(), at + Vector2(-radius, 4), MARKS[seg.kind], HORIZONTAL_ALIGNMENT_CENTER, radius * 2, 11, ring)

@@ -17,7 +17,10 @@ const NONE := -1
 var state: RunState
 var battle: BattleManager
 var board: BoardView
-var gauge: HarmonyGauge
+## 지금 보이는 태극(작은 게이지나 조화 패널)의 화면 위치. 없으면 빈 Rect2
+var get_gauge_rect: Callable = func() -> Rect2: return Rect2()
+## 전장이 화면에 있는가
+var is_active: Callable = func() -> bool: return false
 ## 화면 좌표가 다른 창에 가려졌는가
 var is_covered: Callable = func(_point: Vector2) -> bool: return false
 
@@ -87,7 +90,7 @@ func _process(delta: float) -> void:
 			_open(_hover)
 	if _shown == NONE:
 		return
-	if not gauge.is_visible_in_tree() or is_covered.call(_get_anchor().get_center()) or (_shown >= 0 and state.get_tile(_shown) != _kind):
+	if not is_active.call() or is_covered.call(_get_anchor().get_center()) or (_shown == GAUGE and not get_gauge_rect.call().has_area()) or (_shown >= 0 and state.get_tile(_shown) != _kind):
 		close()
 		return
 	_refresh()
@@ -96,9 +99,9 @@ func _process(delta: float) -> void:
 
 
 func _get_topic(point: Vector2) -> int:
-	if not gauge.is_visible_in_tree() or is_covered.call(point):
+	if not is_active.call() or is_covered.call(point):
 		return NONE
-	if gauge.get_global_rect().has_point(point):
+	if get_gauge_rect.call().has_point(point):
 		return GAUGE
 	var cell := TrackLayout.get_cell_at(board.to_local(point))
 	return cell if cell >= 0 and state.get_tile(cell) != &"" else NONE
@@ -116,7 +119,7 @@ func _open(topic: int) -> void:
 
 func _get_anchor() -> Rect2:
 	if _shown == GAUGE:
-		return gauge.get_global_rect()
+		return get_gauge_rect.call()
 	var rect := TrackLayout.get_rect(_shown)
 	return Rect2(board.to_global(rect.position), rect.size)
 

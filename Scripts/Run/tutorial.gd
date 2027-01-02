@@ -76,7 +76,7 @@ func _ready() -> void:
 	_text_panel.position = Vector2(18, 56)
 	add_child(_text_panel)
 	var skip := UiStyle.button("건너뛰기", UiStyle.PANEL.lightened(0.15), 12, finish)
-	UiStyle.place(skip, Rect2(268, 6, 86, 30), self)
+	UiStyle.place(skip, Rect2(261, 6, 93, 36), self)
 	add_child(_end)
 	_end.hide()
 	_main.battle.finished.connect(_on_battle_finished)
@@ -162,6 +162,7 @@ func _go(next: StringName) -> void:
 			state.coins = state.shop[0].get_cost()
 			state.changed.emit()
 			_say("백정을 사면 이야기 속 인물이 모여 설화가 깨어나요.")
+			_main.hud.set_shop_open(true)
 			_light([_main.hud.get_card_rect(0)])
 		&"story":
 			# 설화 한 번에 남은 적이 모두 쓰러지게 한다

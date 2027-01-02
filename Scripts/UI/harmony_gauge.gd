@@ -1,13 +1,16 @@
 class_name HarmonyGauge
 extends Control
 
-## 전장 오른쪽 여백의 태극 게이지. 조화가 쌓일 때마다 둘레의 점이 켜지고 아래의 공격력이 오르며, 다 차면 태극이 터진다. 이번 전투의 태극을 다 쓰면 '태극 완료'로 바뀌고 흐려진다.
+## 태극 게이지(전장 오른쪽 여백의 작은 것과 조화 패널의 큰 것). 조화가 쌓일 때마다 둘레의 점이 켜지고 아래의 공격력이 오르며, 다 차면 태극이 터진다. 이번 전투의 태극을 다 쓰면 '태극 완료'로 바뀌고 흐려진다.
 
 const RADIUS := 11.0
 const YANG := UiStyle.GOLD
 const YIN := UiStyle.YIN_LINE
 
 var battle: BattleManager
+## 태극과 둘레의 점만 그린다
+var compact := false
+var show_chances := true
 
 var _angle := 0.0
 
@@ -45,13 +48,13 @@ func _draw() -> void:
 		var dot := at + Vector2.from_angle(-PI / 2 + TAU * i / need) * (RADIUS + 6.0)
 		draw_circle(dot, 3.6, UnitShape.INK)
 		draw_circle(dot, 2.6, UiStyle.TEXT if i < gauge or is_spent else UiStyle.LINE)
-	draw_string(UiStyle.get_font(), Vector2(0, 55), "태극 완료" if is_spent else "태극 %d/%d" % [mini(gauge, need), need], HORIZONTAL_ALIGNMENT_CENTER, size.x, 9, UiStyle.TEXT if gauge > 0 else UiStyle.TEXT_DIM)
-	# 이번 전투에서 조화로 오른 아군 전체 공격력
-	var bonus := battle.harmony.get_atk() if battle.is_running else 0.0
-	draw_string(UiStyle.get_font(), Vector2(0, 68), "공격 +%d%%" % roundi(bonus), HORIZONTAL_ALIGNMENT_CENTER, size.x, 9, UiStyle.TEXT if bonus > 0.0 else UiStyle.TEXT_DIM)
-	if battle.is_running:
+	if not compact:
+		draw_string(UiStyle.get_font(), Vector2(0, 55), "태극 완료" if is_spent else "태극 %d/%d" % [mini(gauge, need), need], HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, UiStyle.TEXT if gauge > 0 else UiStyle.TEXT_DIM)
+	if show_chances and battle.is_running:
 		var chances := battle.harmony.chances
-		draw_string(UiStyle.get_font(), Vector2(0, -3), "기회 %d" % chances, HORIZONTAL_ALIGNMENT_CENTER, size.x, 9, UiStyle.TEXT if chances > 0 else UiStyle.TEXT_DIM)
+		draw_string(UiStyle.get_font(), Vector2(0, 57 if compact else -3), "기회 %d" % chances, HORIZONTAL_ALIGNMENT_CENTER, size.x, 11, UiStyle.TEXT if chances > 0 else UiStyle.TEXT_DIM)
+	if compact:
+		return
 	# 누르면 설명이 뜬다는 표시
 	var badge := Vector2(size.x - 7, 5)
 	draw_circle(badge, 5.5, UiStyle.LINE)

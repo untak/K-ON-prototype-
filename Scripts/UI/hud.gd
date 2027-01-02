@@ -14,10 +14,8 @@ signal tutorial_pressed
 ## 여기부터 아래에 기물을 놓으면 판매
 const BOTTOM_TOP := 550.0
 const BOTTOM := Rect2(6, BOTTOM_TOP + 1, 348, 167)
-## 대기석 오른쪽 자리
-const SIDE := Rect2(184, 492, 170, 56)
-## 길 오른쪽 여백의 피해량 버튼
-const DAMAGE_BUTTON := Rect2(320, 440, 38, 44)
+## 대기석 오른쪽의 진행 단추 자리. 준비 중과 전투 중이 같다
+const SIDE := Rect2(184, 493, 170, 54)
 
 var state: RunState
 var battle: BattleManager
@@ -33,12 +31,14 @@ var stories := StoryPanel.new()
 var treasures := TreasurePanel.new()
 var story_bar := StoryBar.new()
 var gauge := HarmonyGauge.new()
+var harmony_panel := HarmonyPanel.new()
+## 전투 중 상점을 펼쳤는가. 전투가 시작되면 접는다
+var shop_open := false
 var tip := HarmonyTip.new()
 
 var _top := Control.new()
 var _bottom := Control.new()
-var _hp := UiStyle.label("", 11, Color("#ff8a7a"))
-var _info := UiStyle.label("", 11, UiStyle.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+var _hp := UiStyle.label("", 19, UiStyle.TEXT)
 var _map := StageMap.new()
 var _strip := TagStrip.new()
 var _speed_button: Button
@@ -47,23 +47,26 @@ var _pause_button: Button
 var _pause_frame := Panel.new()
 var _shop := HBoxContainer.new()
 var _cards: Array[ShopCard] = []
-var _coins := UiStyle.label("", 16, UiStyle.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
-var _exp_button: Button
+var _coins := UiStyle.label("", 18, UiStyle.GOLD, HORIZONTAL_ALIGNMENT_CENTER)
+var _exp_button := CoinButton.new()
 var _treasure_button: Button
-var _reroll_button: Button
+var _reroll_button := CoinButton.new()
+## 접힌 상점 막대와 펼친 상점을 접는 단추
+var _open_button := Button.new()
+var _fold_button: Button
+var _mergeable := 0
 ## 보드를 보려고 잠깐 닫은 선택 창을 다시 여는 함수
 var _pending := Callable()
-var _wave_text := UiStyle.label("", 11, UiStyle.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-var _start_button: Button
+var _start_button := CoinButton.new()
 var _slow_bar := ProgressBar.new()
-var _slow_text := UiStyle.label("", 9, UiStyle.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
+var _slow_text := UiStyle.label("", 11, UiStyle.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 var _detail := UiStyle.panel(UiStyle.INNER, UiStyle.LINE.lightened(0.3), 6)
 var _detail_text := RichTextLabel.new()
 var _detail_sell: Button
 var _detail_row: UnitRow
 var _sell_zone := UiStyle.panel(Color("#5a1e1e"), Color("#ff7a5a"))
 var _sell_text := UiStyle.label("", 18, UiStyle.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
-var _interest := UiStyle.label("", 10, UiStyle.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
+var _interest := UiStyle.label("", 11, UiStyle.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 var _toasts := VBoxContainer.new()
 var _speed := 1
 
@@ -81,7 +84,12 @@ func _ready() -> void:
 	synergy.hide()
 	UiStyle.place(stories, Rect2(8, 104, 344, 100), self)
 	stories.hide()
-	tip.gauge = gauge
+	tip.is_active = func() -> bool: return _bottom.visible
+	tip.get_gauge_rect = func() -> Rect2:
+		for g: Control in [harmony_panel, gauge]:
+			if g.is_visible_in_tree():
+				return g.get_global_rect()
+		return Rect2()
 	tip.is_covered = func(point: Vector2) -> bool:
 		return popup.visible or [synergy, stories, treasures, damage, _detail].any(func(c: Control) -> bool: return c.visible and c.get_global_rect().has_point(point))
 	add_child(tip)
@@ -108,13 +116,16 @@ func setup(run_state: RunState) -> void:
 	story_bar.state = state
 	story_bar.battle = battle
 	gauge.battle = battle
+	harmony_panel.battle = battle
+	harmony_panel.board = board
+	harmony_panel.gauge.battle = battle
 	tip.state = state
 	tip.battle = battle
 	tip.board = board
 	tip.close()
 	state.changed.connect(refresh)
 	state.tier_raised.connect(_on_tier_raised)
-	state.notice.connect(toast)
+	state.notice.connect(_on_notice)
 	state.story_completed.connect(_on_story_completed)
 	_detail.hide()
 	_sell_zone.hide()
@@ -142,44 +153,58 @@ func hide_game() -> void:
 #region 만들기
 
 func _build_top() -> void:
-	UiStyle.place(_hp, Rect2(6, 2, 56, 24), _top)
-	UiStyle.place(_map, Rect2(58, 2, 98, 24), _top)
-	UiStyle.place(_info, Rect2(144, 2, 86, 24), _top)
-	_pause_button = UiStyle.button("멈춤", UiStyle.PANEL.lightened(0.08), 11, pause_pressed.emit)
-	UiStyle.place(_pause_button, Rect2(231, 2, 36, 24), _top)
-	_speed_button = UiStyle.button("1배속", UiStyle.BUTTON, 11, func() -> void: set_speed(3 - _speed))
-	UiStyle.place(_speed_button, Rect2(270, 2, 46, 24), _top)
-	UiStyle.place(UiStyle.button("메뉴", UiStyle.PANEL.lightened(0.08), 11, menu_pressed.emit), Rect2(319, 2, 36, 24), _top)
+	UiStyle.place(UiStyle.label("생명", 12, UiStyle.TEXT_DIM), Rect2(8, 4, 50, 16), _top)
+	UiStyle.place(_hp, Rect2(8, 20, 50, 24), _top)
+	UiStyle.place(_map, Rect2(58, 2, 146, 44), _top)
+	_pause_button = _icon_button("멈춤", func(b: Button) -> void:
+		var ink := UiStyle.TEXT_DIM if b.disabled else UiStyle.TEXT
+		if is_paused:
+			b.draw_colored_polygon(PackedVector2Array([Vector2(17, 13), Vector2(31, 22), Vector2(17, 31)]), ink)
+		else:
+			b.draw_rect(Rect2(15, 13, 5, 18), ink)
+			b.draw_rect(Rect2(25, 13, 5, 18), ink), pause_pressed.emit)
+	UiStyle.place(_pause_button, Rect2(212, 2, 44, 44), _top)
+	_speed_button = UiStyle.button("1배속", UiStyle.PANEL, 13, func() -> void: set_speed(3 - _speed))
+	UiStyle.place(_speed_button, Rect2(261, 2, 44, 44), _top)
+	var menu := _icon_button("메뉴", func(b: Button) -> void:
+		for y: float in [15.0, 22.0, 29.0]:
+			b.draw_rect(Rect2(13, y - 1.5, 18, 3), UiStyle.TEXT), menu_pressed.emit)
+	UiStyle.place(menu, Rect2(310, 2, 44, 44), _top)
 	_strip.tag_pressed.connect(func(tag: StringName) -> void:
 		if synergy.visible and synergy.selected == tag:
 			synergy.hide()
 		else:
 			treasures.hide()
 			synergy.open(tag))
-	UiStyle.place(_strip, Rect2(5, 28, 350, 73), _top)
+	UiStyle.place(_strip, Rect2(6, 50, 348, 52), _top)
+
+
+## 글 대신 그림을 그리는 단추. 이름(label)은 시험이 단추를 찾는 데 쓴다.
+func _icon_button(label: String, draw: Callable, on_press: Callable) -> Button:
+	var b := UiStyle.button("", UiStyle.PANEL, 13, on_press)
+	b.set_meta(&"label", label)
+	b.draw.connect(draw.bind(b))
+	return b
 
 
 func _build_bottom() -> void:
-	UiStyle.place(UiStyle.button("설화\n책", UiStyle.PANEL.lightened(0.08), 11, _toggle_stories), Rect2(2, 440, 38, 44), _bottom)
 	story_bar.story_pressed.connect(_press_story)
-	UiStyle.place(story_bar, Rect2(2, 106, 38, 330), _bottom)
-	UiStyle.place(gauge, Rect2(318, 364, 42, 74), _bottom)
-	_treasure_button = UiStyle.button("", UiStyle.PANEL.lightened(0.08), 11, toggle_treasures)
-	UiStyle.place(_treasure_button, Rect2(320, 106, 38, 44), _bottom)
-	UiStyle.place(UiStyle.button("피해\n통계", UiStyle.PANEL.lightened(0.08), 11, toggle_damage), DAMAGE_BUTTON, _bottom)
-	_start_button = UiStyle.button("", UiStyle.ACTION, 14, start_pressed.emit)
+	UiStyle.place(story_bar, Rect2(1, 106, 40, 354), _bottom)
+	UiStyle.place(gauge, Rect2(318, 376, 42, 62), _bottom)
+	gauge.compact = true
+	_treasure_button = UiStyle.titled(UiStyle.button("", UiStyle.PANEL, 12, toggle_treasures))
+	UiStyle.place(_treasure_button, Rect2(319, 106, 40, 54), _bottom)
+	_setup_coin_button(_start_button, UiStyle.ACTION, 18, start_pressed.emit)
+	_start_button.framed = true
+	_start_button.line_size = 12
 	UiStyle.titled(_start_button)
 	UiStyle.place(_start_button, SIDE, _bottom)
-	UiStyle.place(_wave_text, Rect2(SIDE.position, Vector2(SIDE.size.x, 14)), _bottom)
-	# 전투 중에는 부르기 버튼 아래에 '느려지기' 남은 시간을 보여 준다
-	_slow_bar.show_percentage = false
-	_slow_bar.max_value = DataTables.config(&"DragSlowSeconds")
-	_slow_bar.add_theme_stylebox_override(&"background", UiStyle.box(UiStyle.BG, UiStyle.LINE))
-	_slow_bar.add_theme_stylebox_override(&"fill", UiStyle.box(UiStyle.TEXT_DIM, Color.TRANSPARENT, 0))
-	_slow_bar.add_theme_font_size_override(&"font_size", 1)
-	_slow_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	UiStyle.place(_slow_bar, Rect2(SIDE.position.x, 533, SIDE.size.x, 15), _bottom)
-	UiStyle.place(_slow_text, Rect2(SIDE.position.x, 533, SIDE.size.x, 15), _bottom)
+	UiStyle.place(harmony_panel, Rect2(6, 553, 348, 104), _bottom)
+	_setup_coin_button(_open_button, UiStyle.PANEL, 15, set_shop_open.bind(true))
+	_open_button.text = "상점 열기"
+	UiStyle.titled(_open_button)
+	_open_button.draw.connect(_draw_fold_bar)
+	UiStyle.place(_open_button, Rect2(6, 664, 348, 52), _bottom)
 	_shop.add_theme_constant_override(&"separation", 3)
 	UiStyle.place(_shop, Rect2(6, 553, 348, 110), _bottom)
 	for i in DataTables.config_int(&"ShopSize"):
@@ -189,20 +214,25 @@ func _build_bottom() -> void:
 		card.info_requested.connect(show_row)
 		_shop.add_child(card)
 		_cards.append(card)
-	_exp_button = UiStyle.button("", UiStyle.BUTTON, 11, func() -> void:
+	_setup_coin_button(_exp_button, UiStyle.PANEL, 12, func() -> void:
 		if _is_blocked():
 			return
 		if state.myth_pending:
 			myth_pressed.emit()
 		else:
 			state.buy_exp())
-	UiStyle.place(_exp_button, Rect2(6, 668, 128, 46), _bottom)
-	UiStyle.place(_coins, Rect2(136, 670, 88, 26), _bottom)
-	UiStyle.place(_interest, Rect2(136, 696, 88, 16), _bottom)
-	_reroll_button = UiStyle.button("", UiStyle.BUTTON, 11, func() -> void:
+	UiStyle.place(_exp_button, Rect2(6, 670, 128, 46), _bottom)
+	_coins.draw.connect(func() -> void:
+		var width := _coins.get_theme_font(&"font").get_string_size(_coins.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+		UiStyle.draw_coin(_coins, Vector2((_coins.size.x - width) / 2.0 - 10, _coins.size.y / 2 + 1), 7.0))
+	UiStyle.place(_coins, Rect2(146, 670, 80, 26), _bottom)
+	UiStyle.place(_interest, Rect2(136, 698, 88, 16), _bottom)
+	_setup_coin_button(_reroll_button, UiStyle.PANEL, 12, func() -> void:
 		if not _is_blocked():
 			state.reroll_shop())
-	UiStyle.place(_reroll_button, Rect2(226, 668, 128, 46), _bottom)
+	UiStyle.place(_reroll_button, Rect2(226, 670, 128, 46), _bottom)
+	_fold_button = UiStyle.button("접기", UiStyle.PANEL, 12, set_shop_open.bind(false))
+	UiStyle.place(_fold_button, Rect2(310, 670, 44, 46), _bottom)
 	_pause_frame.add_theme_stylebox_override(&"panel", UiStyle.box(Color(UiStyle.TEXT, 0.06), UiStyle.TEXT, 2, 0))
 	_pause_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pause_frame.hide()
@@ -211,6 +241,56 @@ func _build_bottom() -> void:
 	_sell_zone.add_child(_sell_text)
 	_sell_zone.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	UiStyle.place(_sell_zone, BOTTOM, _bottom)
+	# 끄는 동안에만 보이는 '느려지기' 남은 시간. 판매 자리 위에 겹쳐 보인다
+	_slow_bar.show_percentage = false
+	_slow_bar.max_value = DataTables.config(&"DragSlowSeconds")
+	_slow_bar.add_theme_stylebox_override(&"background", UiStyle.box(UiStyle.BG, UiStyle.LINE))
+	_slow_bar.add_theme_stylebox_override(&"fill", UiStyle.box(UiStyle.LINE, Color.TRANSPARENT, 0))
+	_slow_bar.add_theme_font_size_override(&"font_size", 1)
+	_slow_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	UiStyle.place(_slow_bar, Rect2(12, 557, 336, 18), _bottom)
+	UiStyle.place(_slow_text, Rect2(12, 557, 336, 18), _bottom)
+
+
+func _setup_coin_button(b: Button, color: Color, font_size: int, on_press: Callable) -> void:
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override(&"font_size", font_size)
+	b.add_theme_color_override(&"font_color", UiStyle.TEXT if color != UiStyle.ACTION else Color.WHITE)
+	b.add_theme_color_override(&"font_disabled_color", UiStyle.TEXT_DIM)
+	b.add_theme_constant_override(&"line_spacing", -6)
+	UiStyle.paint_button(b, color)
+	b.pressed.connect(on_press)
+
+
+## 접힌 상점 막대: 왼쪽에 가진 엽전, 오른쪽에 합성할 수 있는 카드 수
+func _draw_fold_bar() -> void:
+	if state == null:
+		return
+	var font := UiStyle.get_font()
+	UiStyle.draw_coin(_open_button, Vector2(22, 26), 8.0)
+	_open_button.draw_string(font, Vector2(36, 33), str(state.coins), HORIZONTAL_ALIGNMENT_LEFT, -1, 19, UiStyle.GOLD)
+	if _mergeable > 0:
+		_open_button.draw_string(font, Vector2(_open_button.size.x - 150, 31), "합성 가능 %d" % _mergeable, HORIZONTAL_ALIGNMENT_RIGHT, 136, 12, UiStyle.TEXT)
+
+
+func set_shop_open(open: bool) -> void:
+	shop_open = open
+	refresh_info()
+
+
+## 전투 중에는 상점을 접는다. 접으면 조화 패널과 막대, 펼치면 카드와 접기 단추
+func _update_bottom() -> void:
+	var fighting := battle.is_running
+	var folded := fighting and not shop_open
+	for node: CanvasItem in [_shop, _exp_button, _coins, _interest, _reroll_button]:
+		node.visible = not folded
+	_fold_button.visible = fighting and shop_open
+	_reroll_button.size.x = 80 if fighting else 128
+	harmony_panel.visible = folded
+	_open_button.visible = folded
+	gauge.visible = fighting and shop_open
+	_treasure_button.visible = not fighting
+	_pause_button.visible = fighting
 
 
 func _build_detail() -> void:
@@ -249,18 +329,24 @@ func refresh() -> void:
 	var need := state.get_exp_needed()
 	var cost := DataTables.config_coins(&"ExpCostSC")
 	var myth_level := DataTables.config_int(&"MythLevel")
-	var next := "\nLV %d 보상: 신화 선택" % myth_level if state.level < myth_level else ""
-	_exp_button.text = "LV %d · %s" % [state.level, "신화 고르기" if state.myth_pending else "최대"] if need == 0 else "LV %d   EXP %d/%d\n레벨업 %d엽전 (+%d)%s" % [state.level, state.experience, need, cost, DataTables.config_int(&"ExpGain"), next]
-	_exp_button.add_theme_font_size_override(&"font_size", 11 if next.is_empty() else 10)
+	if need == 0:
+		_exp_button.text = "레벨 %d · %s" % [state.level, "신화 고르기" if state.myth_pending else "최대"]
+		_exp_button.show_line("")
+	else:
+		_exp_button.text = "레벨 %d · 경험 %d/%d\n " % [state.level, state.experience, need]
+		_exp_button.show_line("레벨업 ", cost, " · LV%d 신화" % myth_level if state.level < myth_level else "")
+	_exp_button.set_meta(&"label", "레벨업")
 	_exp_button.disabled = not state.myth_pending and (need == 0 or state.coins < cost)
-	_coins.text = "%d 엽전" % state.coins
+	_coins.text = str(state.coins)
+	_coins.queue_redraw()
 	var interest := state.get_interest()
-	_interest.text = "다음 이자 +%d%s" % [interest, " (최대)" if interest >= DataTables.config_coins(&"InterestSC") * state.get_interest_max() else ""] if state.has_next_battle() else ""
-	_interest.add_theme_color_override(&"font_color", UiStyle.GOLD if interest > 0 else UiStyle.TEXT_DIM)
+	_interest.text = "이자 +%d%s" % [interest, " (최대)" if interest >= DataTables.config_coins(&"InterestSC") * state.get_interest_max() else ""] if state.has_next_battle() else ""
 	var reroll_cost := state.get_reroll_cost()
-	_reroll_button.text = "새로고침\n%s" % ("%d엽전" % reroll_cost if reroll_cost > 0 else "무료")
+	_reroll_button.text = "새로고침\n "
+	_reroll_button.show_line("" if reroll_cost > 0 else "무료", reroll_cost if reroll_cost > 0 else -1)
 	_reroll_button.disabled = state.coins < reroll_cost
-	_map.gap = 12.5
+	_mergeable = state.shop.filter(func(r: UnitRow) -> bool: return r != null and state.get_merge_star(r) > 0).size()
+	_open_button.queue_redraw()
 	_map.queue_redraw()
 	_strip.queue_redraw()
 	synergy.refresh()
@@ -273,33 +359,48 @@ func refresh() -> void:
 
 ## 매 프레임 불러도 되는 가벼운 부분
 func refresh_info(slow_left: float = 0.0) -> void:
-	_hp.text = "생명 %d" % state.hp
+	_hp.text = str(state.hp)
 	var fighting := battle.is_running
-	_pause_button.disabled = not fighting
-	_pause_button.text = "계속" if is_paused else "멈춤"
-	for node: CanvasItem in [_wave_text, _slow_bar, _slow_text]:
-		node.visible = fighting
-	_start_button.position.y = SIDE.position.y + (15 if fighting else 2)
-	_start_button.size = Vector2(SIDE.size.x, 25 if fighting else 52)
-	_start_button.add_theme_font_size_override(&"font_size", 11 if fighting else 14)
+	if not fighting:
+		shop_open = false
+	_update_bottom()
+	_pause_button.set_meta(&"label", "계속" if is_paused else "멈춤")
+	_pause_button.queue_redraw()
+	for node: CanvasItem in [_slow_bar, _slow_text]:
+		node.visible = fighting and board.is_dragging
+	var line: Array[String] = []
 	if fighting:
-		_info.text = "적 %d · 놓침 %d" % [battle.enemies.size(), battle.leaked]
-		_wave_text.text = "웨이브 %d/%d" % [battle.wave, BattleManager.WAVES]
-		if battle.can_call_wave():
-			_wave_text.text += " · 다음까지 %d초" % ceili(battle.get_wave_left())
-		_start_button.disabled = not battle.can_call_wave()
-		_start_button.text = "마지막 웨이브" if _start_button.disabled else "다음 웨이브 부르기" + (" (+%d엽전)" % DataTables.config_coins(&"CallBonusSC") if battle.has_call_bonus() else "")
+		line = ["웨이브 %d/%d" % [battle.wave, BattleManager.WAVES], "남은 적 %d" % battle.enemies.size(), "놓침 %d" % battle.leaked]
+		if is_paused:
+			line = ["일시 정지", "보기만 된다"]
 		_slow_bar.value = slow_left
 		_slow_text.text = "끄는 동안 느려지기 %.0f초" % slow_left
-		if is_paused:
-			_wave_text.text = "일시 정지 · 보기만 된다"
-			_start_button.disabled = false
-			_start_button.text = "전투 계속"
-		return
+	if line != _strip.wave_line:
+		_strip.wave_line = line
+		_strip.queue_redraw()
+	var second := ""
+	var bonus := -1
 	var kind: StringName = state.get_segment().kind
-	_info.text = {&"BATTLE": "준비", &"EVENT": "이벤트", &"TREASURE": "상점", &"REWARD": "보물"}[kind]
-	_start_button.disabled = not has_pending() and state.get_field_pieces().is_empty()
-	_start_button.text = "고르러 돌아가기" if has_pending() else "기물을 끌어\n칸에 놓으세요" if _start_button.disabled else "%s 시작" % state.get_battle().name if kind == &"BATTLE" else ""
+	if is_paused:
+		_start_button.disabled = false
+		_start_button.text = "전투 계속"
+	elif fighting:
+		var can := battle.can_call_wave()
+		_start_button.disabled = not can
+		_start_button.text = "다음 웨이브" if can else "마지막 웨이브"
+		if can:
+			second = "%d초 뒤 자동" % ceili(battle.get_wave_left())
+			if battle.has_call_bonus():
+				second += " · "
+				bonus = DataTables.config_coins(&"CallBonusSC")
+	else:
+		_start_button.disabled = not has_pending() and state.get_field_pieces().is_empty()
+		_start_button.text = "고르러 돌아가기" if has_pending() else "기물을 끌어\n칸에 놓으세요" if _start_button.disabled else "%s 시작" % state.get_battle().name if kind == &"BATTLE" else ""
+	if not second.is_empty():
+		_start_button.text += "\n "
+	var big := not _start_button.text.contains("\n") or second != ""
+	_start_button.add_theme_font_size_override(&"font_size", 18 if second.is_empty() and big else 16 if big else 14)
+	_start_button.show_line(second, bonus)
 
 
 ## 멈춘 동안 정보는 볼 수 있고 판을 바꾸는 단추는 흐려진다.
@@ -308,7 +409,7 @@ func set_paused(paused: bool, slow_left: float) -> void:
 	synergy.is_locked = paused
 	synergy.refresh()
 	_pause_frame.visible = paused
-	for node: CanvasItem in [_shop, _exp_button, _reroll_button]:
+	for node: CanvasItem in [_shop, _exp_button, _reroll_button, _open_button, harmony_panel]:
 		node.modulate.a = 0.55 if paused else 1.0
 	if state != null:
 		refresh_info(slow_left)
@@ -516,6 +617,13 @@ func _on_tier_raised(tag: StringName, tier: int) -> void:
 		awaken.play(tag, tier)
 	elif tier > 1:
 		toast("%s %d" % [tag, DataTables.synergies[tag][tier - 1].count], BoardView.get_tag_color(tag).lightened(0.3))
+
+
+## 머금었다는 알림은 접힌 상점 자리의 조화 패널이 대신 보여 준다
+func _on_notice(text: String) -> void:
+	if battle.is_running and not shop_open and text.contains("기운을 머금었다"):
+		return
+	toast(text)
 
 
 func toast(text: String, color: Color = UiStyle.TEXT, seconds: float = 1.0) -> void:
@@ -728,6 +836,10 @@ func show_menu(on_quit: Callable, on_close: Callable) -> void:
 	popup.add_button("계속하기", UiStyle.BUTTON, func() -> void:
 		treasures.hide()
 		on_close.call())
+	for item: Array in [["설화 책", _toggle_stories], ["피해 통계", toggle_damage]]:
+		popup.add_button(item[0], UiStyle.BUTTON, func() -> void:
+			on_close.call()
+			item[1].call())
 	popup.add_button("가진 보물 %d개 보기" % state.get_owned().size(), UiStyle.BUTTON, toggle_treasures)
 	var muted := AudioServer.is_bus_mute(0)
 	popup.add_button("소리 켜기" if muted else "소리 끄기", UiStyle.BUTTON, func() -> void:
