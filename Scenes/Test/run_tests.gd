@@ -19,7 +19,7 @@ func _ready() -> void:
 		RunState.auto_merge = false  # 아래 규칙 테스트는 직접 합성을 기준으로 쓴다
 	RunState.limit_field = not OS.has_environment("NOLIMIT")
 	if args.is_empty():
-		for test: Callable in [_test_track, _test_tables, _test_shop, _test_merge, _test_auto_merge, _test_synergy, _test_main_tags, _test_tiles, _test_enemy, _test_waves, _test_leak, _test_skills, _test_passives, _test_treasures, _test_events, _test_trial, _test_log, _test_field_limit, _test_damage_meter, _test_myth_level, _test_stories, _test_harmony, _test_interest, _test_setback, _test_acts, _test_new_treasures, _test_roster_treasures, _test_move_treasures, _test_move_cast, _test_harmony_treasures, _test_wood_and_metal, _test_legends]:
+		for test: Callable in [_test_track, _test_tables, _test_shop, _test_merge, _test_auto_merge, _test_synergy, _test_main_tags, _test_tiles, _test_enemy, _test_waves, _test_leak, _test_skills, _test_passives, _test_treasures, _test_events, _test_trial, _test_log, _test_field_limit, _test_damage_meter, _test_myth_level, _test_rain, _test_stories, _test_harmony, _test_interest, _test_setback, _test_acts, _test_new_treasures, _test_roster_treasures, _test_move_treasures, _test_move_cast, _test_harmony_treasures, _test_wood_and_metal, _test_legends]:
 			test.call()
 		print("규칙 테스트: %s" % ("전부 통과" if _failed == 0 else "%d개 실패" % _failed))
 	else:
@@ -803,7 +803,10 @@ func _test_leak() -> void:
 
 ## 기물 하나로 스킬을 한 번 쓰고 전투를 돌려준다.
 func _cast(id: StringName, star: int, distances: Array, boss: bool = false) -> BattleManager:
-	var b := _new_battle(_new_state({0: [id, star]}))
+	var placed := {0: [id, star]}
+	if id == &"imugi":  # 비는 다른 아군이 있어야 내린다
+		placed[1] = [&"pojol", 1]
+	var b := _new_battle(_new_state(placed))
 	for d: float in distances:
 		_add_enemy(b, d, 10000.0, boss)
 	b.stats[0].atk_pct = 0.0
@@ -1129,6 +1132,22 @@ func _test_myth_level() -> void:
 	s.units[17] = UnitPiece.new(_unit(&"yeomra"))
 	s.myth_pending = true
 	_check(not s.claim_myth(row) and s.myth_pending, "자리가 없으면 보상이 남는다")
+
+
+func _test_rain() -> void:
+	var s := _new_state({7: [&"imugi", 1], 0: [&"yeomra", 1], 14: [&"pojol", 1]})
+	var b := _new_battle(s)
+	_add_enemy(b, 100.0, 1000000.0)
+	var base := b.stats[0].energy_mult
+	_check(b.use_skill(7, s.units[7]) and b.rains.size() == 1 and b.rains[0].left == 6.0, "운무: 비 6초")
+	_check(b.get_energy_mult(0, s.units[0]) == base + 1.0 and b.get_energy_mult(14, s.units[14]) == b.stats[14].energy_mult, "비 안의 가장 센 아군만 기운 +100%")
+	_check(b.get_energy_mult(7, s.units[7]) == b.stats[7].energy_mult, "이무기는 비를 맞지 않는다")
+	b.use_skill(7, s.units[7])
+	_check(b.get_energy_mult(0, s.units[0]) == base + 1.0, "겹쳐 내려도 한 번")
+	s.move(0, 13)
+	_check(b.get_energy_mult(13, s.units[13]) == b.stats[13].energy_mult, "비 밖으로 나가면 끝")
+	b._step_rains(6.1)
+	_check(b.rains.is_empty(), "비가 그친다")
 
 
 func _test_damage_meter() -> void:

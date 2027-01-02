@@ -30,6 +30,10 @@ var damage_text: DamageText
 var get_view: Callable
 
 var _shots: Array[Dictionary] = []
+## 전투의 비 목록 (BattleManager.rains와 같은 배열)
+var rains: Array[Dictionary] = []
+var _rain_time: float = 0.0
+var _was_raining: bool = false
 
 
 func attack(cell: int, piece: UnitPiece, targets: Array[EnemyUnit]) -> void:
@@ -216,6 +220,10 @@ func add_zone_view(parent: Node2D, zone: Dictionary) -> Node2D:
 
 
 func _process(delta: float) -> void:
+	if not rains.is_empty() or _was_raining:
+		_was_raining = not rains.is_empty()
+		_rain_time += delta
+		queue_redraw()
 	if _shots.is_empty():
 		return
 	for shot in _shots:
@@ -224,8 +232,24 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+## 비 내리는 칸: 옅은 안개와 빗줄기. 겹친 칸은 한 번만 그린다.
+func _draw_rain() -> void:
+	var drawn := {}
+	for r in rains:
+		for c: int in r.cells:
+			if drawn.has(c):
+				continue
+			drawn[c] = true
+			var corner := TrackLayout.cells[c] - Vector2.ONE * TrackLayout.CELL / 2.0
+			draw_rect(Rect2(corner, Vector2.ONE * TrackLayout.CELL), Color(0.55, 0.72, 0.9, 0.1))
+			for i in 5:
+				var from := corner + Vector2(6 + i * 11, fposmod(_rain_time * 70.0 + i * 23 + c * 13, TrackLayout.CELL - 9))
+				draw_line(from, from + Vector2(-2, 8), Color(0.7, 0.85, 1.0, 0.35), 1.0)
+
+
 ## 기본 공격: 기물에서 적까지 살짝 휜 획이 지나간다. 매번 휘는 정도가 다르다.
 func _draw() -> void:
+	_draw_rain()
 	for shot in _shots:
 		if shot.has(&"fire"):
 			_draw_fire_arrow(shot)

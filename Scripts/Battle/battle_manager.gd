@@ -35,6 +35,8 @@ var lost: int = 0
 var calls: int = 0
 var stats: Dictionary[int, UnitStats] = {}
 var fx: BattleFx
+## 이무기의 비: {cells: 칸 번호들, left: 남은 초, pct: 기운 회복(%)}. 기물이 아니라 칸에 남는다
+var rains: Array[Dictionary] = []
 ## 이번(또는 방금 끝난) 전투의 기물별 피해량
 var meter := DamageMeter.new()
 var floor_layer := Node2D.new()
@@ -87,6 +89,7 @@ func clear() -> void:
 		Pools.release(enemy)
 	enemies.clear()
 	_spawns.clear()
+	rains.clear()
 	while not _zones.is_empty():
 		_remove_zone(0)
 	while not ghosts.is_empty():
@@ -95,6 +98,9 @@ func clear() -> void:
 
 func start() -> void:
 	_info = state.get_battle().duplicate()
+	rains.clear()
+	if fx != null:
+		fx.rains = rains
 	if not state.has_field_limit:  # 비교 시험: 15칸을 모두 쓰는 판은 적도 그만큼 단단하다
 		_info.hp = _info.hp_free
 		_info.boss_hp = _info.boss_hp_free
@@ -482,7 +488,7 @@ func _step_timers(cell: int, piece: UnitPiece, delta: float) -> void:
 	var per_sec := DataTables.config(&"EnergyPerSecCaster") if piece.row.is_caster() else 0.0
 	if s.effects.has(&"수"):
 		per_sec += s.effects[&"수"].b
-	piece.add_energy(per_sec * s.energy_mult * delta)
+	piece.add_energy(per_sec * get_energy_mult(cell, piece) * delta)
 	piece.step_buffs(delta)
 	piece.aura_burn_left -= delta
 	var p := piece.get_params()
@@ -492,6 +498,41 @@ func _step_timers(cell: int, piece: UnitPiece, delta: float) -> void:
 			var near := get_near(cell)
 			if not near.is_empty():
 				near[state.rng.randi_range(0, near.size() - 1)].add_energy(p.get(&"EndEnergy", 0.0) * get_bless(piece))
+
+
+## 기운 회복 배수. 비를 맞으면 음의 자리·만파식적처럼 더한다. 겹쳐 내려도 가장 센 것 하나만이고, 이무기는 맞지 않는다.
+func get_energy_mult(cell: int, piece: UnitPiece) -> float:
+	var rain := 0.0
+	if not piece.get_params().has(&"Rain"):
+		for r in rains:
+			if r.cells.has(cell):
+				rain = maxf(rain, r.pct)
+	return stats[cell].energy_mult + rain / 100.0
+
+
+## 공격력이 가장 높은 아군(이무기 제외)을 중심으로 3×3칸에 비를 내린다. 아군이 없으면 false.
+func rain(seconds: float, pct: float) -> bool:
+	var best := -1
+	var best_atk := 0.0
+	for cell: int in stats:
+		var piece := state.units[cell]
+		var atk := stats[cell].get_atk(piece.get_atk_bonus())
+		if not piece.get_params().has(&"Rain") and atk > best_atk:
+			best = cell
+			best_atk = atk
+	if best < 0:
+		return false
+	var cells: Array[int] = [best]
+	cells.append_array(TrackLayout.get_neighbors(best))
+	rains.append({cells = cells, left = seconds, pct = pct})
+	return true
+
+
+func _step_rains(delta: float) -> void:
+	for i in range(rains.size() - 1, -1, -1):
+		rains[i].left -= delta
+		if rains[i].left <= 0.0:
+			rains.remove_at(i)
 
 
 ## 인접 8칸의 아군
@@ -525,7 +566,7 @@ func _attack(cell: int, piece: UnitPiece) -> bool:
 	if p.has(&"NameSlots"):  # 저승사자: 정확히 NameSlots번 때리면 찬다
 		piece.energy = minf(piece.energy + piece.row.max_energy / p[&"NameSlots"], piece.row.max_energy)
 	else:
-		piece.add_energy(gain * s.energy_mult)
+		piece.add_energy(gain * get_energy_mult(cell, piece))
 	return true
 
 
@@ -773,6 +814,7 @@ func _remove_zone(index: int) -> void:
 
 
 func _step_zones(delta: float) -> void:
+	_step_rains(delta)
 	for i in range(_zones.size() - 1, -1, -1):
 		var zone := _zones[i]
 		zone.left -= delta

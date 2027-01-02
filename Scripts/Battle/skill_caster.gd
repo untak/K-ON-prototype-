@@ -7,7 +7,7 @@ extends RefCounted
 ##           LowHp·LowHpMult 체력 낮으면 추가 / RootMult 속박 중이면 추가 / BurnBossMult 화상 중인 보스면 추가
 ##           Splash·SplashRadius·SplashCount 주변에 나눠 주는 피해(%) / Bounce 앞 대상에서 가까운 적으로 튕김
 ## 상태      Knock 밀침(칸) / Weaken 약화 / Slow·SlowSec / Burn·BurnSec / Stun / Root / Freeze (초)
-## 아군      Haste·HasteSec·HasteNear(0 자신, 1 인접, 2 둘 다) / NearEnergy / AuraBurn·AuraBurnSec / EndEnergy
+## 아군      Haste·HasteSec·HasteNear(0 자신, 1 인접, 2 둘 다) / NearEnergy / AuraBurn·AuraBurnSec / EndEnergy / Rain(초)·RainPct 비
 ## 젯부기    BellEnergy 요령 / KnifeCount·KnifeMult 신칼 / BoardAtk·BoardSec 산판 / CycleAll 셋을 한꺼번에
 ## 장판      PuddleSec·Puddles·PuddleRadius / FloorSec·FloorMult·FloorRadius
 
@@ -32,6 +32,8 @@ static func cast(battle: BattleManager, cell: int, piece: UnitPiece, boost: floa
 	elif battle.enemies.is_empty():
 		return false
 	var power: float = boost * (p.get(&"YangSkill", 1.0) if s.is_yang else 1.0) * (1.0 + s.skill_pct / 100.0)
+	if p.has(&"Rain") and not battle.rain(p[&"Rain"], p[&"RainPct"] * battle.get_bless(piece) * power):
+		return false
 	if battle.fx != null:
 		battle.fx.skill(cell, piece, targets)
 	if p.has(&"PuddleSec"):
