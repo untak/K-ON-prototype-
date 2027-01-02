@@ -78,7 +78,8 @@ func play() -> Dictionary:
 			break
 		state.advance()
 	battle.free()
-	return {results = results, hp = state.hp, tiers = state.tiers, myth_battle = state.myth_battle, top_battle = top_battle}
+	var stars3 := state.units.values().filter(func(u: UnitPiece) -> bool: return u.star >= 3).size()
+	return {results = results, stars3 = stars3, coins = state.coins, hp = state.hp, tiers = state.tiers, myth_battle = state.myth_battle, top_battle = top_battle}
 
 
 ## 보물 하나의 세기를 잰다. 다른 보물 없이 앞 전투는 싸우지 않고 준비만 해서 같은 진영을 만들고, number번째 전투 하나만 싸운다.

@@ -271,8 +271,8 @@ func _test_tiles() -> void:
 	_check(s.get_stats(0).range_cells == _unit(&"hwarang").range_cells + 1 and s.get_range_at(0, 6) == _unit(&"hwarang").range_cells and s.get_range_at(6, 0) == s.get_stats(6).range_cells + 1, "양의 자리: 사거리 +1")
 	s.yang.clear()
 	s.yin.assign([6, 14])
-	_check(s.get_stats(6).atk_pct == plain and s.get_stats(6).energy_mult == 2.0, "음의 자리: 공격력 감소 없이 기운 두 배")
-	_check(s.get_stats(14).energy_mult == 3.0 and s.get_stats(14).atk_pct == 0.0, "현무는 음의 자리 기운 회복 두 배")
+	_check(s.get_stats(6).atk_pct == plain and s.get_stats(6).energy_mult == 1.5, "음의 자리: 공격력 감소 없이 기운 +50%")
+	_check(s.get_stats(14).energy_mult == 2.0 and s.get_stats(14).atk_pct == 0.0, "현무는 음의 자리 기운 회복 두 배")
 	s.units[7] = UnitPiece.new(_unit(&"hwangryong"))
 	s._update()
 	_check(s.get_stats(6).is_yang and s.get_stats(6).atk_pct >= 30.0, "황룡 옆 음의 자리는 양 효과도")
@@ -281,7 +281,7 @@ func _test_tiles() -> void:
 	s.yang.assign([6])
 	_check(s.get_stats(6).is_yin and not s.get_stats(6).is_yang and s.get_stats(6).atk_pct == 0.0, "눈빛은 양의 자리도 음으로 바꾼다")
 	s.treasures.append(&"taegeuk")
-	_check(s.get_stats(6).atk_pct == 30.0 and s.get_stats(6).energy_mult == 2.0, "태극패")
+	_check(s.get_stats(6).atk_pct == 30.0 and s.get_stats(6).energy_mult == 1.5, "태극패")
 
 
 func _test_enemy() -> void:
@@ -1217,10 +1217,14 @@ func _simulate(runs: int, mode: StringName, plan: StringName) -> void:
 	var tops := {}
 	var clears := 0
 	var hp := 0.0
+	var stars := 0
+	var coins := 0
 	var tiers := [0, 0, 0, 0]
 	for i in runs:
 		var r := Bot.new(mode, plan, i + 1 + int(OS.get_environment("SEED"))).play()  # SEED로 판 번호를 밀어 다른 판을 잰다
 		hp += r.hp
+		stars += r.stars3
+		coins += r.coins
 		myths[r.myth_battle] = myths.get(r.myth_battle, 0) + 1
 		tops[r.top_battle] = tops.get(r.top_battle, 0) + 1
 		var last: Dictionary = r.results.back()
@@ -1242,6 +1246,7 @@ func _simulate(runs: int, mode: StringName, plan: StringName) -> void:
 			for id: String in x.move_effects:
 				row.moves[id] = row.moves.get(id, 0) + x.move_effects[id]
 	print("[%s %s] %d판 · 남은 생명력 평균 %.0f · 끝날 때 3단계 %.1f개, 5단계 %.1f개" % [mode, plan, runs, hp / runs, float(tiers[2]) / runs, float(tiers[3]) / runs])
+	print("끝날 때 3성 합 %d · 남은 엽전 합 %d" % [stars, coins])
 	print("성장 완주 %d/%d · 신화레벨 %s · 첫5단계 %s" % [clears, runs, JSON.stringify(myths), JSON.stringify(tops)])
 	for number: int in by_battle:
 		var row: Dictionary = by_battle[number]
