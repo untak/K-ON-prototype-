@@ -151,6 +151,9 @@ func _start_wave() -> void:
 	wave += 1
 	wave_time = 0.0
 	_clear_left = -1.0
+	state.start_wave_tiles(wave == 1, wave < WAVES)
+	harmony.start_wave()
+	_refill_moves()
 	var hp: float = _info.hp * DataTables.config(StringName("Wave%dHp" % wave))
 	for i in ids.size():
 		var row := DataTables.enemies[ids[i]]
@@ -482,8 +485,6 @@ func _step_timers(cell: int, piece: UnitPiece, delta: float) -> void:
 	piece.add_energy(per_sec * s.energy_mult * delta)
 	piece.step_buffs(delta)
 	piece.aura_burn_left -= delta
-	piece.move_cooldown -= delta
-	piece.treasure_cooldown -= delta
 	var p := piece.get_params()
 	if piece.end_energy_left > 0.0:
 		piece.end_energy_left -= delta
@@ -674,38 +675,52 @@ func _apply_tags(s: UnitStats, piece: UnitPiece, enemy: EnemyUnit, is_skill: boo
 func _on_unit_moved(piece: UnitPiece) -> void:
 	if not is_running:
 		return
+	_refresh_stats()  # 옮긴 자리의 능력치로 쓴다
 	var p := piece.get_params()
 	piece.moves += 1
 	if piece.moves <= int(p.get(&"MoveCoins", 0.0)):
 		state.add_coins(DataTables.coins(1))
 		if fx != null:
 			state.notice.emit("%s 이동 +%d엽전" % [piece.row.name, DataTables.coins(1)])
-	if p.has(&"MoveEnergy") and piece.move_cooldown <= 0.0:
-		piece.move_cooldown = p[&"MoveCooldown"]
-		piece.add_energy(p[&"MoveEnergy"])
-		_count_move(piece.row.name)
 	piece.stun_next = p.get(&"MoveStun", 0.0)
 	_use_move_treasures(piece)
+	if piece.move_casts <= 0:
+		return
+	piece.move_casts -= 1
+	_count_move(piece.row.name)
+	# 그 자리에서 닿는 적이 없으면 스킬을 아끼고 기운만 가득 채운다
+	if not use_skill(state.units.find_key(piece), piece):
+		piece.energy = piece.row.max_energy
 
 
-## 옮길 때 켜지는 보물. 기물마다 대기 시간을 같이 쓴다.
+## 웨이브마다 이동 횟수를 다시 채우고, 지난 웨이브에 옮겨서 얻은 강화를 지운다. 남은 횟수는 넘기지 않는다.
+func _refill_moves() -> void:
+	for piece: UnitPiece in state.units.values():
+		piece.move_casts = int(piece.get_params().get(&"MoveCast", 0.0))
+		piece.treasure_used = false
+		piece.atk_buffs.erase(&"sandals")
+		piece.atk_buffs.erase(&"sotdae")
+		piece.hastes.erase(&"chukji")
+
+
+## 옮길 때 켜지는 보물. 기물마다 웨이브당 한 번이고, 강화는 웨이브가 끝날 때까지 간다.
 func _use_move_treasures(piece: UnitPiece) -> void:
 	var owned := MOVE_TREASURES.filter(func(id: StringName) -> bool: return state.treasures.has(id))
-	if owned.is_empty() or piece.treasure_cooldown > 0.0:
+	if owned.is_empty() or piece.treasure_used:
 		return
-	piece.treasure_cooldown = DataTables.config(&"MoveTreasureCooldown")
+	piece.treasure_used = true
 	var cell: int = state.units.find_key(piece)
 	for id: StringName in owned:
 		var info: Dictionary = DataTables.treasures[id]
 		_count_move(info.name)
 		match id:
 			&"sandals":
-				piece.add_atk_buff(id, info.value, info.value2)
+				piece.add_atk_buff(id, info.value, INF)
 			&"chukji":
-				piece.add_haste(id, info.value, info.value2)
+				piece.add_haste(id, info.value, INF)
 			&"sotdae":
 				for near in get_near(cell):
-					near.add_atk_buff(id, info.value, info.value2)
+					near.add_atk_buff(id, info.value, INF)
 			&"yut":
 				var throw := _throw_yut()
 				piece.add_energy(info.value * throw)

@@ -5,6 +5,7 @@ extends RefCounted
 ##   tags    가장 많이 모인 태그를 노려 사고, 좋은 자리에 센 기물을 놓는다
 ##   random  살 수 있는 것을 아무거나 산다
 ##   move    tags처럼 사고, 전투 중에 3초에 한 번(사람 손 속도) 옮겨 조화를 낸다
+##   wave    move처럼 하되 조화 기회가 있을 때만 옮긴다 (웨이브당 조화 1번)
 ##   story   tags처럼 사되 설화도 노린다
 ##   active  move + story. casual은 같은데 7초에 한 번만 옮긴다
 ##   idle / fire / both  후반 체험: 그대로 / 화 5단계만 / 화와 저승 5단계 (엽전은 쓰지 않고 필요한 것만 받는다)
@@ -15,6 +16,7 @@ const MOVE_ONLY: Array[StringName] = [&"sandals", &"chukji", &"sotdae", &"yut", 
 var state: RunState
 var battle := BattleManager.new()
 var plan: StringName
+var plan_name: StringName
 ## 전투 중에 손을 쓰는가
 var is_active := false
 var move_every := 3.0
@@ -24,9 +26,10 @@ var saves := int(OS.get_environment("SAVE"))
 
 
 func _init(mode: StringName, bot_plan: StringName, seed_value: int) -> void:
-	is_active = [&"active", &"casual", &"move"].has(bot_plan)
+	is_active = [&"active", &"casual", &"move", &"wave"].has(bot_plan)
 	move_every = 7.0 if bot_plan == &"casual" else 3.0
-	likes_stories = [&"active", &"casual", &"story"].has(bot_plan)
+	plan_name = bot_plan
+	likes_stories = [&"active", &"casual", &"wave", &"story"].has(bot_plan)
 	plan = &"tags" if is_active or likes_stories else bot_plan
 	state = RunState.new(mode, seed_value)
 	for id in OS.get_environment("GIVE").split(",", false):  # 처음부터 갖는 보물. 예: GIVE=irwol,ojakgyo
@@ -124,7 +127,7 @@ func _fight() -> Dictionary:
 	while box.is_empty():
 		battle.step(STEP)
 		wait -= STEP
-		if is_active and wait <= 0.0 and _play_harmony():
+		if is_active and wait <= 0.0 and (plan_name != &"wave" or state.harmony_chances > 0) and _play_harmony():
 			wait = move_every
 	return box[0]
 
@@ -139,7 +142,7 @@ func _play_harmony() -> bool:
 		return TrackLayout.get_coverage(to, reach) - TrackLayout.get_coverage(from, reach)
 	for from in field:
 		for to in TrackLayout.CELL_COUNT:
-			if state.units[from].charge != &"" and state.get_tile(to) == Harmony.get_opposite(state.units[from].charge) and TrackLayout.can_reach_track(to, state.units[from].row.range_cells):
+			if state.harmony_chances > 0 and state.units[from].charge != &"" and state.get_tile(to) == Harmony.get_opposite(state.units[from].charge) and TrackLayout.can_reach_track(to, state.units[from].row.range_cells):
 				state.move(from, to)
 				return true
 	var best := [0, -1, -1]

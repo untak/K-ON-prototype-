@@ -49,6 +49,9 @@ func _draw() -> void:
 	# 이번 전투에서 조화로 오른 아군 전체 공격력
 	var bonus := battle.harmony.get_atk() if battle.is_running else 0.0
 	draw_string(UiStyle.get_font(), Vector2(0, 68), "공격 +%d%%" % roundi(bonus), HORIZONTAL_ALIGNMENT_CENTER, size.x, 9, UiStyle.GOLD if bonus > 0.0 else UiStyle.TEXT_DIM)
+	if battle.is_running:
+		var chances := battle.harmony.chances
+		draw_string(UiStyle.get_font(), Vector2(0, -3), "기회 %d" % chances, HORIZONTAL_ALIGNMENT_CENTER, size.x, 9, Color("#fff0b0") if chances > 0 else UiStyle.TEXT_DIM)
 	# 누르면 설명이 뜬다는 표시
 	var badge := Vector2(size.x - 7, 5)
 	draw_circle(badge, 5.5, UiStyle.LINE)

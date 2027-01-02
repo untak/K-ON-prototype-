@@ -27,9 +27,10 @@ var stay_cell: int = -1
 var stay_time: float
 var orbs: int
 var moves: int
-var move_cooldown: float
-## 옮길 때 켜지는 보물이 다시 걸리기까지 남은 시간
-var treasure_cooldown: float
+## 이번 웨이브에 남은, 옮기면 바로 스킬을 쓰는 횟수
+var move_casts: int
+## 옮길 때 켜지는 보물을 이번 웨이브에 이미 썼는가
+var treasure_used: bool
 ## 젯부기 삼형제가 다음에 쓸 무구
 var tool_next: int
 var stun_next: float
@@ -74,8 +75,8 @@ func reset_battle() -> void:
 	stay_time = 0.0
 	orbs = int(p.get(&"OrbStart", 0.0))
 	moves = 0
-	move_cooldown = 0.0
-	treasure_cooldown = 0.0
+	move_casts = int(p.get(&"MoveCast", 0.0))
+	treasure_used = false
 	tool_next = 0
 	stun_next = 0.0
 	growth = 0.0

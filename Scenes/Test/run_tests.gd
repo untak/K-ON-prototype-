@@ -19,7 +19,7 @@ func _ready() -> void:
 		RunState.auto_merge = false  # 아래 규칙 테스트는 직접 합성을 기준으로 쓴다
 	RunState.limit_field = not OS.has_environment("NOLIMIT")
 	if args.is_empty():
-		for test: Callable in [_test_track, _test_tables, _test_shop, _test_merge, _test_auto_merge, _test_synergy, _test_main_tags, _test_tiles, _test_enemy, _test_waves, _test_leak, _test_skills, _test_passives, _test_treasures, _test_events, _test_trial, _test_log, _test_field_limit, _test_damage_meter, _test_stories, _test_harmony, _test_interest, _test_setback, _test_acts, _test_new_treasures, _test_roster_treasures, _test_move_treasures, _test_harmony_treasures, _test_wood_and_metal, _test_legends]:
+		for test: Callable in [_test_track, _test_tables, _test_shop, _test_merge, _test_auto_merge, _test_synergy, _test_main_tags, _test_tiles, _test_enemy, _test_waves, _test_leak, _test_skills, _test_passives, _test_treasures, _test_events, _test_trial, _test_log, _test_field_limit, _test_damage_meter, _test_stories, _test_harmony, _test_interest, _test_setback, _test_acts, _test_new_treasures, _test_roster_treasures, _test_move_treasures, _test_move_cast, _test_harmony_treasures, _test_wood_and_metal, _test_legends]:
 			test.call()
 		print("규칙 테스트: %s" % ("전부 통과" if _failed == 0 else "%d개 실패" % _failed))
 	else:
@@ -255,6 +255,15 @@ func _test_tiles() -> void:
 	s.treasures.append(&"brush")
 	s.begin_prep()
 	_check(s.yang.size() == DataTables.config_int(&"YangCount") + 1, "묵은 붓")
+	for i in 50:
+		s.begin_prep()
+		_check(s.yin.all(func(c: int) -> bool: return c % 3 == 1) and s.yang.all(func(c: int) -> bool: return c % 3 != 1) and s.yang.any(func(c: int) -> bool: return c % 3 == 0) and s.yang.any(func(c: int) -> bool: return c % 3 == 2), "음은 가운데, 양은 양쪽 바깥 열")
+	var first := [s.yang.duplicate(), s.yin.duplicate()]
+	s.start_wave_tiles(true, true)
+	var next := [s.next_yang.duplicate(), s.next_yin.duplicate()]
+	_check([s.yang, s.yin] == first and next[0].size() == s.yang.size(), "첫 웨이브는 본 자리, 다음 자리는 미리")
+	s.start_wave_tiles(false, false)
+	_check([s.yang, s.yin] == next and s.next_yang.is_empty(), "다음 웨이브에 바뀐다")
 	s = _new_state({6: [&"honggildong", 1], 7: [&"bari", 1], 14: [&"hyeonmu", 1], 1: [&"jujak", 1], 0: [&"hwarang", 1]})
 	var plain := s.get_stats(6).atk_pct
 	s.yang.assign([0, 1])
@@ -364,32 +373,32 @@ func _test_harmony() -> void:
 		b.harmony.step(1.0 / 30.0)
 	_check(yang_piece.charge == &"양" and yin_piece.charge == &"음" and s.units[2].charge == &"", "4초 서면 기운을 머금는다")
 	_check(b.harmony.count == 0 and s.yang == [0], "머물기만 하면 터지지 않는다")
+	b.harmony.chances = 0
 	s.move(0, 1)
 	b.harmony.step(0.01)
-	_check(b.harmony.count == 2 and yang_piece.charge == &"" and yin_piece.charge == &"", "맞바꾸면 둘 다 조화")
-	_check(b.harmony.gauge == 3 and is_equal_approx(b.harmony.get_atk(), 8.0), "맞바꾸면 게이지 3, 공격력은 두 번 몫")
-	_check(s.yang.is_empty() and s.yin.is_empty(), "쓴 칸은 사라진다")
-	for i in 176:
-		b.harmony.step(1.0 / 30.0)
-	_check(s.yang.is_empty(), "6초가 되기 전에는 생기지 않는다")
-	for i in 6:
-		b.harmony.step(1.0 / 30.0)
-	_check(s.yang.size() == 1 and s.yin.size() == 1 and s.yang != s.yin and s.yang != [0] and s.yin != [1], "6초 뒤 다른 자리에 생긴다")
-	s.yang.assign([9])
-	s.yin.assign([10])
+	_check(b.harmony.count == 0 and yang_piece.charge == &"양", "기회가 없으면 반대 자리에서도 머금은 채다")
+	b.harmony.start_wave()
+	b.harmony.step(0.01)
+	_check(b.harmony.count == 1 and yang_piece.charge == &"" and yin_piece.charge == &"", "맞바꾸면 둘 다 터진다")
+	_check(b.harmony.chances == 0 and b.harmony.gauge == 1 and is_equal_approx(b.harmony.get_atk(), 7.0), "기회·게이지·공격력은 한 번 몫")
+	_check(s.yang == [0] and s.yin == [1], "쓴 칸도 웨이브 동안 남는다")
+	for i in 3:
+		b.harmony.start_wave()
+	_check(b.harmony.chances == 2, "기회는 두 번까지 모인다")
 	b.harmony.gauge = DataTables.config_int(&"TaegeukCount") - 1
 	yang_piece.charge = &"양"
-	s.move(s.units.find_key(yang_piece), 10)
+	s.yin.assign([s.units.find_key(yang_piece)])
+	s.yang.clear()
 	b.harmony.step(0.01)
-	_check(b.harmony.taegeuks == 1 and b.harmony.gauge == 0, "다 차면 태극")
+	_check(b.harmony.taegeuks == 1 and b.harmony.gauge == 0 and b.harmony.chances == 1, "세 번째 조화가 태극")
 	b.harmony.count = 9
-	_check(is_equal_approx(b.harmony.get_atk(), 20.0), "공격력은 다섯 번까지만 쌓인다")
-	# 목야유광의 눈빛도 음의 자리로 쓸 수 있고, 다시 생기지 않는다
+	_check(is_equal_approx(b.harmony.get_atk(), 35.0), "공격력은 다섯 번까지만 쌓인다")
+	# 목야유광의 눈빛도 음의 자리로 쓸 수 있고, 쓰면 사라진다
 	yin_piece.charge = &"양"
 	s.set_gaze([s.units.find_key(yin_piece)])
-	b.harmony._returning.clear()
 	b.harmony.step(0.01)
-	_check(s.gaze.is_empty() and b.harmony._returning.is_empty(), "눈빛 칸으로 조화")
+	_check(s.gaze.is_empty() and yin_piece.charge == &"", "눈빛 칸으로 조화")
+	b.harmony.start_wave()
 	b.harmony.gauge = 99
 	b.harmony.step(0.01)
 	_check(b.harmony.taegeuks == 1 and b.harmony.is_spent(), "태극은 전투마다 한 번")
@@ -401,6 +410,7 @@ func _test_harmony() -> void:
 	b.harmony.step(0.01)
 	_check(yin_piece.charge == &"음", "적이 없으면 기다린다")
 	b.harmony.reset()
+	b.harmony.start_wave()
 	b.harmony.gauge = 5
 	b.harmony.step(0.01)
 	_check(b.harmony.taegeuks == 0 and b.harmony.gauge == 5, "적이 없으면 태극도 기다린다")
@@ -568,23 +578,56 @@ func _test_move_treasures() -> void:
 	var b := _new_battle(s)
 	var mover := s.units[0]
 	mover.energy = 0.0
+	b.start()
+	mover.energy = 0.0
 	s.move(0, 6)
-	_check(mover.get_haste() == 30.0, "축지부 공격 속도 +30%")
-	_check(s.units[7].get_atk_bonus() == 12.0 and s.units[14].get_atk_bonus() == 0.0 and mover.get_atk_bonus() == 0.0, "솟대는 도착한 자리의 이웃만")
+	_check(mover.get_haste() == 18.0, "축지부 공격 속도 +18%")
+	_check(s.units[7].get_atk_bonus() == 7.0 and s.units[14].get_atk_bonus() == 0.0 and mover.get_atk_bonus() == 0.0, "솟대는 도착한 자리의 이웃만")
 	_check([10.0, 20.0, 30.0, 40.0, 50.0].has(mover.energy), "윷판 기운 10~50")
 	var got := mover.energy
+	for i in 600:
+		mover.step_buffs(1.0 / 30.0)
+	_check(mover.get_haste() == 18.0, "웨이브 동안 유지")
 	s.move(6, 0)
-	_check(mover.energy == got, "대기 8초")
-	mover.treasure_cooldown = 0.0
+	_check(mover.energy == got and b.move_effects["윷판"] == 1, "웨이브당 한 번")
+	b._start_wave()
+	_check(mover.get_haste() == 0.0 and s.units[7].get_atk_bonus() == 0.0, "다음 웨이브에 지워진다")
 	s.move(0, 1)
-	_check(mover.energy > got and b.move_effects["윷판"] == 2, "대기가 끝나면 다시")
+	_check(b.move_effects["윷판"] == 2, "다음 웨이브에 다시")
 	s.move(14, 1)
-	_check(b.move_effects["윷판"] == 3, "맞바꾸면 대기가 끝난 쪽만")
+	_check(b.move_effects["윷판"] == 3, "맞바꾸면 아직 안 쓴 쪽만")
 	var seen := [0, 0, 0, 0, 0]
 	for i in 16000:
 		seen[b._throw_yut() - 1] += 1
 	for i in 5:
 		_check(absf(seen[i] / 1000.0 - [4, 6, 4, 1, 1][i]) < 0.4, "윷 확률 %s" % [seen])
+	b.free()
+
+
+func _test_move_cast() -> void:
+	var s := _new_state({0: [&"baekho", 1], 14: [&"gamtu", 1]})
+	s.yang.clear()
+	s.yin.clear()
+	var b := _new_battle(s)
+	b.start()
+	var tiger := s.units[0]
+	var nati := s.units[14]
+	var e := _add_enemy(b, TrackLayout.length * 0.5, 1e9)
+	e.position = TrackLayout.cells[3]
+	var hp := e.hp
+	s.move(0, 3)
+	_check(e.hp < hp and tiger.move_casts == 1, "백호: 옮기면 바로 포효")
+	e.position = Vector2(-1000, -1000)
+	tiger.energy = 0.0
+	s.move(3, 4)
+	_check(tiger.energy == tiger.row.max_energy and tiger.move_casts == 0, "닿는 적이 없으면 기운만 채운다")
+	tiger.energy = 0.0
+	s.move(4, 3)
+	_check(tiger.energy == 0.0, "두 번을 다 쓰면 효과 없음")
+	_check(nati.move_casts == 1, "나티는 한 번")
+	b._start_wave()
+	_check(tiger.move_casts == 2 and nati.move_casts == 1, "웨이브마다 다시 채운다")
+	b.clear()
 	b.free()
 
 
@@ -626,11 +669,13 @@ func _test_legends() -> void:
 	b.step(1.0 / 30.0)
 	_check(near.get_slow() == 35.0, "달: 모든 적 느리게")
 	b.cast_story(&"yinyang")
-	_check(b.harmony.get_need() == 4 and is_equal_approx(b.harmony.get_power(), DataTables.config(&"TaegeukPower") * 2.5), "각성: 필요 4, 위력 2.5배")
+	_check(b.harmony.get_need() == 2 and is_equal_approx(b.harmony.get_power(), DataTables.config(&"TaegeukPower") * 2.5), "각성: 필요 2, 위력 2.5배")
 	for i in 3:
-		b.harmony.gauge = 4
+		b.harmony.gauge = 2
 		b.harmony.step(1.0 / 30.0)
 	_check(b.harmony.taegeuks == 3 and not b.harmony.is_spent(), "각성: 태극 횟수 제한 없음")
+	b.harmony.start_wave()
+	_check(b.harmony.chances == 2, "각성: 웨이브당 기회 2번")
 	b.clear()
 	b.free()
 	s = _new_state({0: [&"hwangryong", 1], 1: [&"hwarang", 1], 2: [&"jeonwoochi", 1]})
@@ -658,19 +703,16 @@ func _test_harmony_treasures() -> void:
 	b.hit(0, s.units[0], e, 1.0, false)
 	var stats := b.stats[0]
 	_check(is_equal_approx((e.max_hp - e.hp) / plain, stats.get_atk(20.0) / stats.get_atk()), "청동거울 +20%")
+	b.harmony.start_wave()
 	s.move(0, 1)
 	b.harmony.step(0.01)
-	_check(b.harmony.count == 2 and b.harmony.gauge == 4, "오작교: 맞바꾸면 게이지 4")
-	step.call(116)
-	_check(s.yang.is_empty(), "동지 팥죽: 4초 전")
-	step.call(6)
-	_check(s.yang.size() == 1 and s.yin.size() == 1, "동지 팥죽: 4초면 다시 생긴다")
+	_check(b.harmony.count == 1 and b.harmony.taegeuks == 1, "오작교 + 천문도: 맞바꾸기 한 번으로 태극")
+	for i in 4:
+		b.harmony.start_wave()
+	_check(b.harmony.chances == 3, "동지 팥죽: 기회 3번까지")
+	_check(b.harmony.get_need() == DataTables.config_int(&"TaegeukCount") - 1, "천문도: 태극 필요 -1")
 	b.harmony.count = 30
-	_check(is_equal_approx(b.harmony.get_atk(), 20.0) and s.get_story_need(&"sun") == 2, "일월오봉도: 해 설화 2명")
-	for i in 3:
-		b.harmony.gauge = 5
-		b.harmony.step(0.01)
-	_check(b.harmony.taegeuks == 2 and b.harmony.is_spent(), "천문도: 태극 두 번")
+	_check(is_equal_approx(b.harmony.get_atk(), 35.0) and s.get_story_need(&"sun") == 2, "일월오봉도: 해 설화 2명")
 	b.free()
 
 
@@ -898,11 +940,11 @@ func _test_passives() -> void:
 	_check(s.coins == coins and s.units[16].energy == 0.0, "대기석으로 빼는 것은 옮긴 것이 아니다")
 	s.move(16, 5)
 	s.move(5, 8)
-	_check(s.coins == coins + 1 and s.units[8].energy == 40.0, "감투 도깨비 첫 이동 1엽전, 기운 +40")
+	_check(s.coins == coins + 1 and s.units[8].move_casts == 0, "나티: 첫 이동 1엽전, 이동 스킬 사용")
 	s.move(8, 0)
-	_check(s.coins == coins + 1 and s.units[0].energy == 40.0, "두 번째 이동은 엽전도 기운도 없다")
+	_check(s.coins == coins + 1 and s.units[0].move_casts == 0, "두 번째 이동은 엽전이 없다")
 	s.move(14, 2)
-	_check(s.units[14].row.id == &"baekho" and s.units[14].energy == 40.0, "자리를 바꾼 백호도 옮긴 것으로 친다")
+	_check(s.units[14].row.id == &"baekho" and s.units[14].move_casts == 1, "자리를 바꾼 백호도 옮긴 것으로 친다")
 	s.move(15, 2)
 	_check(s.units[1].energy == 80.0 and s.coins == coins + 2, "도깨비왕: 전투 중 합성")
 	b.free()
@@ -991,7 +1033,7 @@ func _test_treasures() -> void:
 	var b := _new_battle(s)
 	_check(s.units[0].energy == 20.0, "청동 방울")
 	s.move(0, 5)
-	_check(s.units[5].get_atk_bonus() == 25.0, "짚신")
+	_check(s.units[5].get_atk_bonus() == 15.0, "짚신")
 	s.receive(_unit(&"pojol"), 1, 1)
 	_check(s.units[1].energy == 60.0 and s.units[1].get_atk_bonus() == 30.0, "삼신상")
 	b.free()

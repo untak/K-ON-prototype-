@@ -719,14 +719,17 @@ func _shoot_story() -> void:
 	await _send("up", _cell(4))
 	await _wait(0.25)
 	await _shot("s_harmony")
-	_check(main.battle.harmony.count == 2, "맞바꿔 조화 두 번")
-	_check(main.battle.harmony.gauge == 3, "맞바꾸기 보너스")
+	_check(main.battle.harmony.count == 1 and s.units[1].charge == &"" and s.units[4].charge == &"", "맞바꿔 함께 터진다")
+	_check(main.battle.harmony.gauge == 1 and main.battle.harmony.chances == 0, "기회는 한 번만 쓴다")
 	await _wait(3.0)
 	main.battle.harmony.gauge = DataTables.config_int(&"TaegeukCount") - 1
+	main.battle.harmony.chances = 1
 	s.units[0].charge = &"양"
 	s.yin.append(0)
 	await _wait(0.6)
 	await _shot("s_taegeuk")
+	while main.battle.harmony.taegeuks == 0:  # 조화의 스킬에 적이 다 죽었으면 다음 적을 기다린다
+		await _wait(0.1)
 	_check(main.battle.harmony.taegeuks == 1, "태극")
 	await _wait(3.0)
 	var bar := hud.story_bar.get_global_rect().position

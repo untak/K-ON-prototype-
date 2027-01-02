@@ -235,10 +235,14 @@ func _draw() -> void:
 		draw_rect(rect.grow(-0.5), Color("#181c26"), false, 1.0)
 		if state == null:
 			continue
+		# 전투 중에는 옅게 두고 갈 자리 하나만 _draw_harmony_hints가 밝힌다
+		var strength := 0.5 if state.in_battle else 1.0
 		if state.is_yin_cell(cell):
-			_draw_yin(self, rect, 0.55)
+			_draw_yin(self, rect, 0.55, strength)
 		elif state.is_yang_cell(cell):
-			_draw_yang(self, rect, 0.4)
+			_draw_yang(self, rect, 0.4, strength)
+		if state.in_battle:
+			_draw_next(cell, rect)
 	if state != null and state.has_yinyang():
 		_draw_taegeuk_ward()
 	_draw_gate(0.0, "입구", Color("#6f8a5a"))
@@ -279,32 +283,45 @@ func _draw_gate(distance: float, text: String, color: Color) -> void:
 
 
 ## 양: 금색 테두리와 네 귀퉁이의 햇살. 기물이 놓여도 귀퉁이가 보인다.
-func _draw_yang(ci: CanvasItem, rect: Rect2, fill: float) -> void:
-	ci.draw_rect(rect.grow(-1), Color(YANG, fill))
-	ci.draw_rect(rect.grow(-2), YANG, false, 2.0)
+func _draw_yang(ci: CanvasItem, rect: Rect2, fill: float, strength: float) -> void:
+	ci.draw_rect(rect.grow(-1), Color(YANG, fill * strength))
+	ci.draw_rect(rect.grow(-2), Color(YANG, strength), false, 2.0)
+	var light := Color(Color("#fff6cc"), strength)
 	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
 		var at := rect.get_center() + corner * 20.0
-		ci.draw_circle(at, 2.5, Color("#fff6cc"))
+		ci.draw_circle(at, 2.5, light)
 		for i in 8:
 			var dir := Vector2.from_angle(TAU * i / 8.0)
-			ci.draw_line(at + dir * 3.5, at + dir * 5.5, Color("#fff6cc"), 1.0)
+			ci.draw_line(at + dir * 3.5, at + dir * 5.5, light, 1.0)
 
 
 ## 음: 남색 바탕에 네 귀퉁이의 초승달
-func _draw_yin(ci: CanvasItem, rect: Rect2, fill: float) -> void:
-	ci.draw_rect(rect.grow(-1), Color(Color("#141a52"), fill + 0.35))
-	ci.draw_rect(rect.grow(-2), Color("#7c8cff"), false, 2.0)
+func _draw_yin(ci: CanvasItem, rect: Rect2, fill: float, strength: float) -> void:
+	ci.draw_rect(rect.grow(-1), Color(Color("#141a52"), (fill + 0.35) * strength))
+	ci.draw_rect(rect.grow(-2), Color(Color("#7c8cff"), strength), false, 2.0)
 	for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
 		var at := rect.get_center() + corner * 20.0
-		ci.draw_circle(at, 4.0, Color("#c4ccff"))
-		ci.draw_circle(at + Vector2(2.0, -1.0), 3.4, Color("#1c2260"))
+		ci.draw_circle(at, 4.0, Color(Color("#c4ccff"), strength))
+		ci.draw_circle(at + Vector2(2.0, -1.0), 3.4, Color(Color("#1c2260"), strength))
+
+
+## 다음 웨이브의 자리: 흐린 점선 테두리만
+func _draw_next(cell: int, rect: Rect2) -> void:
+	var color := Color(YANG, 0.35) if state.next_yang.has(cell) else Color(Color("#9aa8ff"), 0.45)
+	if not state.next_yang.has(cell) and not state.next_yin.has(cell):
+		return
+	var inner := rect.grow(-8)
+	var corners := [inner.position, Vector2(inner.end.x, inner.position.y), inner.end, Vector2(inner.position.x, inner.end.y)]
+	for i in 4:
+		draw_dashed_line(corners[i], corners[(i + 1) % 4], color, 1.5, 5.0)
 
 
 ## 사거리와, 끄는 동안의 음/양의 자리·합성 짝 강조. 적과 기물 위에 그린다.
 func _draw_overlay() -> void:
 	if state == null:
 		return
-	_draw_harmony_hints()
+	if not is_dragging:
+		_draw_harmony_hints()
 	var piece: UnitPiece = _ghost.piece if _buy_slot >= 0 else state.units.get(_press_cell if is_dragging else selected)
 	if piece == null:
 		return
@@ -319,10 +336,12 @@ func _draw_overlay() -> void:
 			elif not TrackLayout.can_reach_track(c, reach_cells):
 				_overlay.draw_rect(TrackLayout.get_rect(c).grow(-1), Color(0.05, 0.03, 0.06, 0.55))
 				_mark_cell(c, Color("#d0584a"), "닿지 않음", 1.0)
+			elif state.in_battle and piece.charge != &"" and state.get_tile(c) != Harmony.get_opposite(piece.charge):
+				continue  # 머금은 기물을 끌 때는 갈 자리만 밝힌다
 			elif state.is_yang_cell(c):
-				_mark_cell(c, YANG, "조화!" if piece.charge == &"음" else "양 공격")
+				_mark_cell(c, YANG, "조화!" if piece.charge == &"음" and state.harmony_chances > 0 else "양 공격")
 			elif state.is_yin_cell(c):
-				_mark_cell(c, Color("#9aa8ff"), "조화!" if piece.charge == &"양" else "음 기운")
+				_mark_cell(c, Color("#9aa8ff"), "조화!" if piece.charge == &"양" and state.harmony_chances > 0 else "음 기운")
 		if _hover >= 0:
 			spot = _hover
 			_overlay.draw_rect(TrackLayout.get_rect(_hover).grow(-1), Color.WHITE, false, 2.0)
@@ -333,31 +352,57 @@ func _draw_overlay() -> void:
 	_overlay.draw_arc(TrackLayout.cells[spot], reach, 0.0, TAU, 64, Color(1, 1, 1, 0.75), 1.5)
 
 
-## 기운을 머금은 기물에서 갈 수 있는 반대 자리까지 점선을 잇는다.
+## 지금 조화를 낼 수 있는 기물 하나와 갈 자리 하나. 없으면 빈 배열. 먼저 놓인 기물, 빈칸, 길이 많이 닿는 칸 순으로 고른다.
+func get_ready_pair() -> Array[int]:
+	if not state.in_battle or state.harmony_chances <= 0:
+		return []
+	var ready: Array = state.units.keys().filter(func(c: int) -> bool: return state.units[c].charge != &"" and not TrackLayout.is_bench(c))
+	ready.sort_custom(func(a: int, b: int) -> bool: return state.units[a].order < state.units[b].order)
+	for from: int in ready:
+		var piece := state.units[from]
+		var reach := piece.row.range_cells
+		var best := -1
+		var best_score := -1
+		for to in TrackLayout.CELL_COUNT:
+			if to == from or state.get_tile(to) != Harmony.get_opposite(piece.charge) or not TrackLayout.can_reach_track(to, reach):
+				continue
+			var score := TrackLayout.get_coverage(to, reach) + (0 if state.units.has(to) else 100)
+			if score > best_score:
+				best = to
+				best_score = score
+		if best >= 0:
+			return [from, best]
+	return []
+
+
+## 준비된 기물에서 갈 자리까지 점선을 잇고 그 자리를 빛낸다. 나머지 기물의 머금은 표시는 옅게 한다.
 func _draw_harmony_hints() -> void:
-	if not state.in_battle:
+	var pair := get_ready_pair()
+	for cell: int in views:
+		views[cell].is_dim_charge = not pair.is_empty() and cell != pair[0]
+	if pair.is_empty():
 		return
 	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.008)
-	for from in state.units:
-		var piece := state.units[from]
-		if piece.charge == &"" or TrackLayout.is_bench(from):
-			continue
-		for to in TrackLayout.CELL_COUNT:
-			if to == from or state.get_tile(to) != Harmony.get_opposite(piece.charge):
-				continue
-			var start := TrackLayout.cells[from]
-			var dir := start.direction_to(TrackLayout.cells[to])
-			var color := YANG if piece.charge == &"양" else Color("#9aa8ff")
-			var shift := fposmod(Time.get_ticks_msec() * 0.03, 12.0)
-			var d := 22.0 + shift
-			while d < start.distance_to(TrackLayout.cells[to]) - 16.0:
-				_overlay.draw_line(start + dir * d, start + dir * (d + 6.0), Color(color, 0.85), 2.5)
-				d += 12.0
-			_overlay.draw_rect(TrackLayout.get_rect(to).grow(-1.0 + 2.0 * pulse), Color("#fff0b0"), false, 2.0 + pulse)
+	var start := TrackLayout.cells[pair[0]]
+	var goal := TrackLayout.cells[pair[1]]
+	var dir := start.direction_to(goal)
+	var color := YANG if state.units[pair[0]].charge == &"양" else Color("#9aa8ff")
+	var d := 22.0 + fposmod(Time.get_ticks_msec() * 0.03, 12.0)
+	while d < start.distance_to(goal) - 16.0:
+		_overlay.draw_line(start + dir * d, start + dir * (d + 6.0), Color(color, 0.85), 2.5)
+		d += 12.0
+	_overlay.draw_rect(TrackLayout.get_rect(pair[1]).grow(-1.0 + 2.0 * pulse), Color("#fff0b0"), false, 2.0 + pulse)
 
 
 func _process(_delta: float) -> void:
-	if state != null and state.in_battle:
+	if state == null:
+		return
+	var owns := BattleManager.MOVE_TREASURES.any(func(id: StringName) -> bool: return state.treasures.has(id))
+	for cell: int in views:
+		var shown := state.in_battle and not TrackLayout.is_bench(cell)
+		views[cell].show_uses = shown
+		views[cell].has_move_treasure = shown and owns
+	if state.in_battle:
 		_overlay.queue_redraw()
 
 

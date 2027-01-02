@@ -5,4 +5,4 @@ sun,해를 좇는 이들,해,3,samjogo;jumong,#ff9a5a,sun_burst,1.1,Mult=2.5;Bur
 village,마을굿,마을,3,pojol;pungmul;baekjeong,#7ade7a,ring_wood,1.2,Mult=1.5;Haste=60;HasteSec=10;Energy=60,풍물 소리에 아군 모두 기운 +60 · 10초간 공격 속도 +60% · 각자 1.5배 피해,포졸이 길을 트고 풍물패가 모이면 백정도 어깨를 들썩인다,적 대신 아군을 키운다. 가장 만들기 쉬워 첫 설화로 삼는다
 gidam,조선 기담,기담,3,jeonwoochi;amhaeng;dokkaebiwang,#ff8ad0,gold_talisman,1.4,Mult=3;Weaken=8,모든 적의 정체를 밝혀 8초간 약화시킨다 · 각자 3배 피해,전우치의 도술도 도깨비의 장난도 마패 앞에서 드러난다,영웅 기물이 많아 늦게 완성된다. 그만큼 직접 피해가 크다
 sasin,사신수,사신,4,cheongryong;baekho;jujak;hyeonmu;hwangryong,#ffd24a,thunder,1.2,Mult=6;Freeze=2;Burn=15;BurnSec=5;Push=2,네 방위의 신수가 함께 내려와 각자 6배 피해 · 2초 빙결 · 2칸 밀침 · 화상,동서남북과 가운데를 지키는 다섯 신수,전설 넷이 필요한 꿈의 조합. 게임에서 가장 큰 한 방이어야 한다
-yinyang,음양의 조화,음양,2,samjogo;oktokki,#f4f0ff,sun_burst,1.3,TaegeukCount=4;TaegeukMult=2.5,각성: 남은 전투 동안 태극의 위력 2.5배 · 필요한 게이지 4 · 횟수 제한 없음,해를 지닌 삼족오와 달에 사는 옥토끼가 만난다,전설 둘이 필요한 조합. 옮길수록 태극이 거듭 터진다
+yinyang,음양의 조화,음양,2,samjogo;oktokki,#f4f0ff,sun_burst,1.3,TaegeukCount=2;TaegeukMult=2.5;PerWave=2,각성: 남은 전투 동안 태극의 위력 2.5배 · 필요한 게이지 2 · 조화 기회 웨이브당 2번 · 태극 횟수 제한 없음,해를 지닌 삼족오와 달에 사는 옥토끼가 만난다,전설 둘이 필요한 조합. 옮길수록 태극이 거듭 터진다

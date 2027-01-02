@@ -5,7 +5,7 @@ extends RefCounted
 ## 화면을 모르는 순수 로직이라 헤드리스로 테스트할 수 있다.
 
 ## 음양 수치를 바꾸는 보물
-const HARMONY_TREASURES: Dictionary[StringName, StringName] = {&"ChargeSeconds": &"angbu", &"TileReturn": &"patjuk", &"SwapBonus": &"ojakgyo", &"TaegeukMax": &"cheonsang"}
+const HARMONY_TREASURES: Dictionary[StringName, StringName] = {&"ChargeSeconds": &"angbu", &"HarmonyStockMax": &"patjuk", &"SwapBonus": &"ojakgyo", &"TaegeukCount": &"cheonsang"}
 
 signal changed
 signal unit_placed(cell: int)
@@ -40,6 +40,11 @@ var shop: Array[UnitRow] = []
 var units: Dictionary[int, UnitPiece] = {}
 var yang: Array[int] = []
 var yin: Array[int] = []
+## 다음 웨이브의 자리 (미리 흐리게 보인다)
+var next_yang: Array[int] = []
+var next_yin: Array[int] = []
+## 지금 쓸 수 있는 조화 기회 (Harmony가 다룬다)
+var harmony_chances: int
 ## 목야유광의 눈빛으로 잠깐 음이 된 칸
 var gaze: Array[int] = []
 var treasures: Array[StringName] = []
@@ -204,6 +209,8 @@ func end_battle() -> void:
 	setback_coins = get_setback_coins()
 	coins += setback_coins
 	gaze.clear()
+	next_yang.clear()
+	next_yin.clear()
 	_gain_exp(DataTables.config_int(&"ExpPerBattle") + int(get_treasure_value(&"hunmin")))
 	_fill_shop(segment + 1)
 	_update()
@@ -232,6 +239,8 @@ func advance() -> void:
 	offers.clear()
 	yang.clear()
 	yin.clear()
+	next_yang.clear()
+	next_yin.clear()
 	_update()
 
 
@@ -240,14 +249,41 @@ func is_last_segment() -> bool:
 
 
 func _roll_tiles() -> void:
-	var order: Array[int] = []
-	order.assign(range(TrackLayout.CELL_COUNT))
-	_shuffle(order)
-	var yang_count := DataTables.config_int(&"YangCount")
-	if treasures.has(&"brush"):
-		yang_count += int(DataTables.treasures[&"brush"].value)
-	yang = order.slice(0, yang_count)
-	yin = order.slice(yang_count, yang_count + DataTables.config_int(&"YinCount"))
+	var tiles := _pick_tiles()
+	yang = tiles[0]
+	yin = tiles[1]
+
+
+## 웨이브가 시작될 때: 첫 웨이브는 준비 때 본 자리를 쓰고, 그 뒤로는 미리 보인 자리로 바뀐다. has_next면 그다음 자리를 뽑는다.
+func start_wave_tiles(is_first: bool, has_next: bool) -> void:
+	if not is_first:
+		yang = next_yang.duplicate()
+		yin = next_yin.duplicate()
+	next_yang.clear()
+	next_yin.clear()
+	if has_next:
+		var tiles := _pick_tiles()
+		next_yang = tiles[0]
+		next_yin = tiles[1]
+	_update()
+
+
+## [양, 음]. 음은 가운데 열, 양은 바깥 열에만 생긴다. 양은 왼쪽과 오른쪽에 하나씩 두고, 남는 수(묵은 붓)는 바깥 열 아무 곳.
+func _pick_tiles() -> Array:
+	var columns: Array = [[], [], []]
+	for cell in TrackLayout.CELL_COUNT:
+		columns[cell % TrackLayout.COLS].append(cell)
+	for column: Array in columns:
+		_shuffle(column)
+	var yang_count := DataTables.config_int(&"YangCount") + int(get_treasure_value(&"brush"))
+	var picked_yang: Array[int] = [columns[0].pop_back(), columns[2].pop_back()]
+	var rest: Array = columns[0] + columns[2]
+	_shuffle(rest)
+	while picked_yang.size() < yang_count:
+		picked_yang.append(rest.pop_back())
+	var picked_yin: Array[int] = []
+	picked_yin.assign(columns[1].slice(0, DataTables.config_int(&"YinCount")))
+	return [picked_yang, picked_yin]
 
 
 func _shuffle(list: Array) -> void:
@@ -741,27 +777,11 @@ func get_tile(cell: int) -> StringName:
 	return &"음" if is_yin_cell(cell) else &"양" if is_yang_cell(cell) else &""
 
 
-## 조화에 쓴 칸을 없앤다. 다시 생겨야 하는 칸이면 true (목야유광의 눈빛으로 바뀐 자리는 다시 생기지 않는다).
-func use_tile(cell: int) -> bool:
-	var was_gaze := gaze.has(cell)
-	gaze.erase(cell)
-	if not was_gaze:
-		yin.erase(cell)
-		yang.erase(cell)
-	_update()
-	return not was_gaze
-
-
-## 칸이 새 자리에 생긴다. avoid(방금 쓴 칸)는 피한다.
-func add_tile(kind: StringName, avoid: int) -> int:
-	var free: Array[int] = []
-	for cell in TrackLayout.CELL_COUNT:
-		if cell != avoid and not yang.has(cell) and not yin.has(cell):
-			free.append(cell)
-	var cell := free[rng.randi_range(0, free.size() - 1)]
-	(yang if kind == &"양" else yin).append(cell)
-	_update()
-	return cell
+## 목야유광의 눈빛으로 바뀐 자리는 조화에 쓰면 사라진다. 나머지 자리는 웨이브 동안 남는다.
+func use_gaze(cell: int) -> void:
+	if gaze.has(cell):
+		gaze.erase(cell)
+		_update()
 
 
 ## 그 칸에 있는 기물의 능력치. 대기석이면 칸과 시너지를 뺀 기본값이다.

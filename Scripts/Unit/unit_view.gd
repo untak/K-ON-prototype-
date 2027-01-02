@@ -32,6 +32,11 @@ var aura := Color.TRANSPARENT
 
 ## 합성할 짝이 보드에 있으면 초록 화살표를 띄운다
 var has_twin := false
+## 전투 중: 남은 이동 횟수를 점으로 보인다
+var show_uses := false
+var has_move_treasure := false
+## 준비된 다른 기물이 먼저 보이도록 머금은 표시를 옅게
+var is_dim_charge := false
 
 var _lunge := 0.0
 var _power := 1.0
@@ -100,8 +105,24 @@ func _draw() -> void:
 		draw_polyline(arrow, UnitShape.INK, 3.0)
 		draw_colored_polygon(arrow.slice(0, 7), BoardView.MERGE)
 	_draw_charge()
+	_draw_uses()
 	for i in piece.orbs:  # 청룡의 여의주
 		draw_circle(Vector2(-13.5 + i * 9, 14), 3.0, Color("#aef4ff"))
+
+
+## 옮기면 켜지는 것이 이번 웨이브에 남은 수: 금색 점은 바로 쓰는 스킬, 초록 점은 이동 보물
+func _draw_uses() -> void:
+	if not show_uses:
+		return
+	var colors: Array[Color] = []
+	for i in piece.move_casts:
+		colors.append(UiStyle.GOLD)
+	if has_move_treasure and not piece.treasure_used:
+		colors.append(Color("#7affd0"))
+	for i in colors.size():
+		var at := Vector2(-21, 12 - i * 7)
+		draw_circle(at, 3.5, UnitShape.INK)
+		draw_circle(at, 2.4, colors[i])
 
 
 ## 도트 그림: 한 장짜리 그림을 기울이고 늘여 움직인다. 무기는 손을 축으로 돈다.
@@ -210,6 +231,9 @@ func _draw_charge() -> void:
 	var full := piece.charge != &""
 	var at := Vector2(-21, -21 + (sin(_time * 5.0) * 1.5 if full else 0.0))
 	var color := Color("#ffd24a") if kind == &"양" else Color("#9aa8ff")
+	if full and is_dim_charge:
+		draw_circle(at, 5.0, Color(color, 0.45))
+		return
 	draw_circle(at, 9.0, UnitShape.INK)
 	if not full:
 		draw_arc(at, 6.5, -PI / 2, -PI / 2 + TAU * minf(piece.absorb, 1.0), 20, color, 3.0)
