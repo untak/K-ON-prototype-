@@ -8,6 +8,7 @@ signal start_pressed
 signal speed_changed(speed: int)
 signal menu_pressed
 signal pause_pressed
+signal myth_pressed
 
 ## 여기부터 아래에 기물을 놓으면 판매
 const BOTTOM_TOP := 550.0
@@ -187,7 +188,11 @@ func _build_bottom() -> void:
 		_shop.add_child(card)
 		_cards.append(card)
 	_exp_button = UiStyle.button("", UiStyle.BLUE, 11, func() -> void:
-		if not _is_blocked():
+		if _is_blocked():
+			return
+		if state.myth_pending:
+			myth_pressed.emit()
+		else:
 			state.buy_exp())
 	UiStyle.place(_exp_button, Rect2(6, 668, 128, 46), _bottom)
 	UiStyle.place(_coins, Rect2(136, 670, 88, 26), _bottom)
@@ -241,8 +246,11 @@ func refresh() -> void:
 		_cards[i].show_unit(row, row != null and state.coins >= row.get_cost() and (state.has_room() or merge_star > 0), merge_star, state.get_main_gains(row), state.get_story_gains(row))
 	var need := state.get_exp_needed()
 	var cost := DataTables.config_coins(&"ExpCostSC")
-	_exp_button.text = "LV %d · 최대" % state.level if need == 0 else "LV %d   EXP %d/%d\n레벨업 %d엽전 (+%d)" % [state.level, state.experience, need, cost, DataTables.config_int(&"ExpGain")]
-	_exp_button.disabled = need == 0 or state.coins < cost
+	var myth_level := DataTables.config_int(&"MythLevel")
+	var next := "\nLV %d 보상: 신화 선택" % myth_level if state.level < myth_level else ""
+	_exp_button.text = "LV %d · %s" % [state.level, "신화 고르기" if state.myth_pending else "최대"] if need == 0 else "LV %d   EXP %d/%d\n레벨업 %d엽전 (+%d)%s" % [state.level, state.experience, need, cost, DataTables.config_int(&"ExpGain"), next]
+	_exp_button.add_theme_font_size_override(&"font_size", 11 if next.is_empty() else 10)
+	_exp_button.disabled = not state.myth_pending and (need == 0 or state.coins < cost)
 	_coins.text = "%d 엽전" % state.coins
 	var interest := state.get_interest()
 	_interest.text = "다음 이자 +%d%s" % [interest, " (최대)" if interest >= DataTables.config_coins(&"InterestSC") * state.get_interest_max() else ""] if state.has_next_battle() else ""
@@ -572,6 +580,30 @@ func resume_pending() -> void:
 
 func clear_pending() -> void:
 	_pending = Callable()
+
+
+## 레벨 보상: 신화 셋 가운데 하나를 1성으로 받는다. 자리가 없으면 나중에 레벨 단추로 다시 연다.
+func show_myth(on_done: Callable) -> void:
+	popup.open("신화를 맞이한다")
+	popup.add_text("하나를 골라 1성으로 받는다. 이번 판에 한 번뿐이다.", 11, UiStyle.TEXT_DIM)
+	var has_space := false
+	for row: UnitRow in state.get_myth_choices():
+		var can := state.can_receive(row)
+		has_space = has_space or can
+		var button := popup.add_button("%s · %s\n%s" % [row.name, row.unique, row.desc], UiStyle.PURPLE, func() -> void:
+			if state.claim_myth(row):
+				GameSfx.treasure()
+				state.log.events.append("레벨 %d 보상 - %s" % [state.level, row.name])
+				popup.hide()
+				toast("%s을(를) 맞이했다" % row.name)
+				on_done.call(), can)
+		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		button.custom_minimum_size.x = 270
+	if not has_space:
+		popup.add_text("놓을 자리가 없다. 자리를 비운 뒤 레벨 단추를 누르면 다시 고른다.", 11, Color("#ff8a7a"))
+		popup.add_button("나중에 고르기", UiStyle.BLUE, func() -> void:
+			popup.hide()
+			on_done.call())
 
 
 func _add_peek_button(text: String) -> void:

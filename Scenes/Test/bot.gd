@@ -21,6 +21,10 @@ var plan_name: StringName
 var is_active := false
 var move_every := 3.0
 var likes_stories := false
+## 신화 보상 레벨을 노린다 (환경 변수 MYTH): 살 기물을 다 산 뒤 전장에 일곱이 서면 새로고침 대신 레벨을 산다
+var wants_myth := not OS.get_environment("MYTH").is_empty()
+## 5단계가 처음 켜진 전투 번호 (0이면 없음)
+var top_battle: int = 0
 ## 이자를 노려 남겨 두는 엽전 (환경 변수 SAVE). 마지막 전투 전에는 다 쓴다
 var saves := int(OS.get_environment("SAVE"))
 
@@ -50,6 +54,9 @@ func play() -> Dictionary:
 				state.begin_prep()
 				if plan == &"tags" or plan == &"random":
 					_prepare()
+				_claim_myth()
+				if top_battle == 0 and state.has_top_tier():
+					top_battle = state.get_battle().number
 				var result := _fight()
 				state.end_battle()
 				state.log.end_battle(result, 0.0)
@@ -71,7 +78,7 @@ func play() -> Dictionary:
 			break
 		state.advance()
 	battle.free()
-	return {results = results, hp = state.hp, tiers = state.tiers}
+	return {results = results, hp = state.hp, tiers = state.tiers, myth_battle = state.myth_battle, top_battle = top_battle}
 
 
 ## 보물 하나의 세기를 잰다. 다른 보물 없이 앞 전투는 싸우지 않고 준비만 해서 같은 진영을 만들고, number번째 전투 하나만 싸운다.
@@ -103,6 +110,18 @@ func evaluate(id: StringName, seed_value: int, number: int) -> Array[float]:
 			state.end_battle()
 		state.advance()
 	return []
+
+
+## 신화는 중심(아군 전체 강화)을 먼저 고른다. 자리가 없으면 대기석 끝을 판다.
+func _claim_myth() -> void:
+	if not state.myth_pending:
+		return
+	var choices := state.get_myth_choices()
+	var pick: UnitRow = choices.filter(func(r: UnitRow) -> bool: return r.unique == &"중심")[0]
+	if not state.can_receive(pick):
+		state.sell(TrackLayout.SLOT_COUNT - 1)
+	if state.claim_myth(pick):
+		_arrange()
 
 
 func _pick_offer() -> int:
@@ -172,6 +191,9 @@ func _prepare() -> void:
 			if not state.has_room():
 				_arrange()
 				state.sell(TrackLayout.SLOT_COUNT - 1)
+		elif wants_myth and state.level < DataTables.config_int(&"MythLevel") and state.get_field_count() >= 7:
+			if state.coins < DataTables.config_coins(&"ExpCostSC") + keep or not state.buy_exp():
+				break  # 새로고침 대신 남는 엽전을 레벨에 쓴다
 		elif state.level < 4 and state.coins >= DataTables.coins(6) + keep and plan == &"tags":
 			state.buy_exp()
 		elif state.coins < DataTables.config_coins(&"RerollCostSC") + keep or not state.reroll_shop():

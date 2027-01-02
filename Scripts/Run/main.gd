@@ -49,6 +49,7 @@ func _ready() -> void:
 	hud.start_pressed.connect(go)
 	hud.speed_changed.connect(func(speed: int) -> void: _speed = speed)
 	hud.menu_pressed.connect(open_menu)
+	hud.myth_pressed.connect(_show_myth)
 	hud.pause_pressed.connect(func() -> void: set_paused(not hud.is_paused))
 	show_title()
 
@@ -90,6 +91,7 @@ func start_run(mode: StringName, seed_value: int = 0) -> void:
 		GameSfx.star_up())
 	state.unit_sold.connect(GameSfx.coin)
 	state.leveled_up.connect(GameSfx.level_up)
+	state.leveled_up.connect(_on_leveled_up, CONNECT_DEFERRED)
 	hud.setup(state)
 	hud.set_speed(1)
 	_enter_segment()
@@ -164,7 +166,28 @@ func _on_battle_finished(result: Dictionary) -> void:
 		var summary := "%d초 · %s" % [roundi(result.time), "하나도 놓치지 않았다" if result.leaked == 0 else "%d마리를 놓쳐 생명력 -%d" % [result.leaked, result.lost]]
 		if state.setback_coins > 0:
 			summary += "\n밀린 만큼 위로 엽전 +%d" % state.setback_coins
-		hud.show_reward("%d막 돌파" % info.act if not info.boss.is_empty() and not result.boss_leaked else "%s 끝" % info.name, summary, _next_segment)
+		var title := "%d막 돌파" % info.act if not info.boss.is_empty() and not result.boss_leaked else "%s 끝" % info.name
+		var reward := hud.show_reward.bind(title, summary, _next_segment)
+		if state.myth_pending:
+			hud.show_myth(reward)
+		else:
+			reward.call()
+
+
+## 레벨업 단추로 신화 보상 레벨이 되면 바로 고른다. 전투가 끝나며 오른 경우는 _on_battle_finished가 먼저 연다.
+func _on_leveled_up() -> void:
+	if state.myth_pending and not hud.popup.visible:
+		_show_myth()
+
+
+## 고르는 동안에는 전투를 멈춘다.
+func _show_myth() -> void:
+	if hud.popup.visible:
+		return
+	get_tree().paused = true
+	hud.show_myth(func() -> void:
+		get_tree().paused = hud.is_paused
+		hud.refresh())
 
 
 func finish_run(ending: String) -> void:

@@ -19,7 +19,7 @@ func _ready() -> void:
 		RunState.auto_merge = false  # 아래 규칙 테스트는 직접 합성을 기준으로 쓴다
 	RunState.limit_field = not OS.has_environment("NOLIMIT")
 	if args.is_empty():
-		for test: Callable in [_test_track, _test_tables, _test_shop, _test_merge, _test_auto_merge, _test_synergy, _test_main_tags, _test_tiles, _test_enemy, _test_waves, _test_leak, _test_skills, _test_passives, _test_treasures, _test_events, _test_trial, _test_log, _test_field_limit, _test_damage_meter, _test_stories, _test_harmony, _test_interest, _test_setback, _test_acts, _test_new_treasures, _test_roster_treasures, _test_move_treasures, _test_move_cast, _test_harmony_treasures, _test_wood_and_metal, _test_legends]:
+		for test: Callable in [_test_track, _test_tables, _test_shop, _test_merge, _test_auto_merge, _test_synergy, _test_main_tags, _test_tiles, _test_enemy, _test_waves, _test_leak, _test_skills, _test_passives, _test_treasures, _test_events, _test_trial, _test_log, _test_field_limit, _test_damage_meter, _test_myth_level, _test_stories, _test_harmony, _test_interest, _test_setback, _test_acts, _test_new_treasures, _test_roster_treasures, _test_move_treasures, _test_move_cast, _test_harmony_treasures, _test_wood_and_metal, _test_legends]:
 			test.call()
 		print("규칙 테스트: %s" % ("전부 통과" if _failed == 0 else "%d개 실패" % _failed))
 	else:
@@ -658,7 +658,7 @@ func _test_legends() -> void:
 	s = _new_state({0: [&"samjogo", 1], 1: [&"hwarang", 1], 2: [&"oktokki", 1]})
 	_check(s.has_yinyang() and s.get_moon_slow() == 35.0 and s.get_stats(0).is_cross and not s.get_stats(1).is_cross, "음양의 조화: 태양 강화와 일월 교차")
 	_check(s.is_story_done(&"yinyang"), "삼족오와 옥토끼로 음양의 조화")
-	_check(s.get_shop_odds(1)[4] == 0 and s.get_shop_odds(6)[4] == 1 and s.get_shop_odds(21)[4] == 10, "전투 구간별 확률")
+	_check(s.get_shop_odds(1)[4] == 0 and s.get_shop_odds(6)[4] == 0 and s.get_shop_odds(7)[4] == 2 and s.get_shop_odds(21)[4] == 2, "전투 구간별 확률")
 	var b := _new_battle(s)
 	var far := _add_enemy(b, 100.0, 1000.0)
 	var near := _add_enemy(b, 101.0, 100000000.0)
@@ -1108,6 +1108,28 @@ func _test_field_limit() -> void:
 	RunState.limit_field = true
 
 
+func _test_myth_level() -> void:
+	var s := RunState.new(&"RUN", 5)
+	_check(DataTables.level_exp == [4, 6, 10, 16, 20, 24, 0], "레벨 경험치 표")
+	s.level = 6
+	s.experience = 20
+	s.coins = 10
+	_check(not s.myth_pending and s.buy_exp() and s.level == 7 and s.myth_pending, "레벨 7이 되면 신화 보상")
+	var odds := s.get_shop_odds(1)
+	_check(odds == [45, 28, 7, 0, 20] and s.get_shop_odds(21) == [0, 20, 27, 33, 20], "레벨 7: 신화 20%%, 낮은 등급부터 줄인다 (%s %s)" % [odds, s.get_shop_odds(21)])
+	_check(s.get_myth_choices().size() == 3, "신화 셋")
+	var row := _unit(&"hwangryong")
+	_check(s.claim_myth(row) and not s.myth_pending and s.units.values().any(func(p: UnitPiece) -> bool: return p.row == row and p.star == 1), "골라서 1성")
+	_check(not s.claim_myth(row), "한 판에 한 번")
+	s = _new_state({0: [&"pojol", 1], 1: [&"hwarang", 1], 2: [&"geotaji", 1], 3: [&"gamtu", 1], 4: [&"jumong", 1]})
+	s.level = 1
+	s.units[15] = UnitPiece.new(_unit(&"saja"))
+	s.units[16] = UnitPiece.new(_unit(&"bari"))
+	s.units[17] = UnitPiece.new(_unit(&"yeomra"))
+	s.myth_pending = true
+	_check(not s.claim_myth(row) and s.myth_pending, "자리가 없으면 보상이 남는다")
+
+
 func _test_damage_meter() -> void:
 	var s := _new_state({4: [&"yeomra", 1], 7: [&"samjogo", 1]})
 	var b := _new_battle(s)
@@ -1158,11 +1180,18 @@ func _evaluate(runs: int, list: String) -> void:
 
 func _simulate(runs: int, mode: StringName, plan: StringName) -> void:
 	var by_battle: Dictionary = {}
+	var myths := {}
+	var tops := {}
+	var clears := 0
 	var hp := 0.0
 	var tiers := [0, 0, 0, 0]
 	for i in runs:
 		var r := Bot.new(mode, plan, i + 1 + int(OS.get_environment("SEED"))).play()  # SEED로 판 번호를 밀어 다른 판을 잰다
 		hp += r.hp
+		myths[r.myth_battle] = myths.get(r.myth_battle, 0) + 1
+		tops[r.top_battle] = tops.get(r.top_battle, 0) + 1
+		var last: Dictionary = r.results.back()
+		clears += int(r.hp > 0 and DataTables.battles[last.number].is_final and not last.boss_leaked)
 		for tag: StringName in r.tiers:
 			tiers[r.tiers[tag]] += 1
 		for x: Dictionary in r.results:
@@ -1180,6 +1209,7 @@ func _simulate(runs: int, mode: StringName, plan: StringName) -> void:
 			for id: String in x.move_effects:
 				row.moves[id] = row.moves.get(id, 0) + x.move_effects[id]
 	print("[%s %s] %d판 · 남은 생명력 평균 %.0f · 끝날 때 3단계 %.1f개, 5단계 %.1f개" % [mode, plan, runs, hp / runs, float(tiers[2]) / runs, float(tiers[3]) / runs])
+	print("성장 완주 %d/%d · 신화레벨 %s · 첫5단계 %s" % [clears, runs, JSON.stringify(myths), JSON.stringify(tops)])
 	for number: int in by_battle:
 		var row: Dictionary = by_battle[number]
 		var boss := "" if DataTables.battles[number].boss.is_empty() else " · 보스를 막은 판 %d%% (빠져나갈 때 남은 체력 %d%%)" % [row.boss * 100 / row.n, roundi(row.boss_hp * 100 / maxi(row.n - row.boss, 1))]

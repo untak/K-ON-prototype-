@@ -35,6 +35,10 @@ var hp: int
 var coins: int
 var level: int = 1
 var experience: int = 0
+## 레벨 보상인 신화를 아직 고르지 않았다
+var myth_pending: bool = false
+## 신화 보상 레벨에 이른 전투의 번호 (0이면 아직). 밸런스를 잴 때 본다
+var myth_battle: int = 0
 var shop: Array[UnitRow] = []
 ## 칸 번호 -> 기물. 0~14는 배치 칸, 15~17은 대기석(싸우지 않고 시너지에도 세지 않는다)
 var units: Dictionary[int, UnitPiece] = {}
@@ -468,18 +472,49 @@ func _gain_exp(amount: int) -> void:
 	while get_exp_needed() > 0 and experience >= get_exp_needed():
 		experience -= get_exp_needed()
 		level += 1
+		if level == DataTables.config_int(&"MythLevel"):
+			myth_pending = true
+			myth_battle = _get_battle_number(segment)
 		leveled_up.emit()
 	if get_exp_needed() == 0:
 		experience = 0
 
 
-## 그 전투의 등급 확률
+## 그 전투의 등급 확률. 신화 보상 레벨부터는 신화가 크게 오르고, 그만큼 낮은 등급부터 줄어든다.
 func get_shop_odds(number: int) -> Array:
 	var odds: Array = DataTables.shop_odds[0].odds
 	for row in DataTables.shop_odds:
 		if number >= row.from:
 			odds = row.odds
+	if level < DataTables.config_int(&"MythLevel"):
+		return odds
+	odds = odds.duplicate()
+	var left := maxi(DataTables.config_int(&"MythShopPct") - int(odds[-1]), 0)
+	odds[-1] += left
+	for i in odds.size() - 1:
+		var cut := mini(left, int(odds[i]))
+		odds[i] -= cut
+		left -= cut
 	return odds
+
+
+## 신화 보상 후보
+func get_myth_choices() -> Array:
+	return DataTables.units_by_grade[DataTables.grades.size()]
+
+
+## 고른 신화를 1성으로 받는다. 놓을 자리가 없으면 false이고 보상은 남는다.
+func claim_myth(row: UnitRow) -> bool:
+	if not myth_pending or not can_receive(row):
+		return false
+	myth_pending = false
+	receive(row, 1)
+	_update()
+	return true
+
+
+func can_receive(row: UnitRow) -> bool:
+	return has_room() or (auto_merge and _find_twin(row, 1) >= 0)
 
 
 ## from 구간부터 처음 만나는 전투의 번호. 남은 전투가 없으면 마지막 전투.
