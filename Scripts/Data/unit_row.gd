@@ -8,6 +8,7 @@ const MAX_STAR := 3
 const RIGS := {
 	&"gamtu": [[&"body", Vector2(32, 53)], [&"head", Vector2(32, 39)], [&"arm_l", Vector2(27, 41)], [&"arm_r", Vector2(36, 41)]],
 	&"baekho": [[&"tail", Vector2(41, 47)], [&"body", Vector2(32, 53)], [&"head", Vector2(30, 39)], [&"arm_l", Vector2(25, 44)], [&"arm_r", Vector2(34, 44)]],
+	&"hwarang": [[&"body", Vector2(32, 53)], [&"bow", Vector2(22, 41)]],
 	&"jujak": [[&"body", Vector2(34, 53)], [&"head", Vector2(34, 37)], [&"bow", Vector2(31, 43)]],
 }
 

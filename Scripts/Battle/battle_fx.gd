@@ -18,8 +18,12 @@ const CLAW_SPEED := 2.0
 const CLAW_GAP := 0.1
 ## 발톱이 사라진 뒤 검은 잔상이 남는 시간(초)
 const CLAW_SHADOW := 0.25
-## 주작 그림에서 석궁의 볼트 끝 (발끝 가운데 기준, 그림의 점 단위, 왼쪽을 볼 때)
-const BOLT_TIP := Vector2(-15, -11)
+## 화살이 떠나는 자리 (64칸 그림의 점 좌표, 왼쪽을 볼 때): 주작의 석궁 끝, 화랑의 활 손잡이
+const MUZZLES := {&"jujak": Vector2(17, 42), &"hwarang": Vector2(16, 41)}
+## 화랑의 금빛 화살: 날아가는 시간(초), 두께와 길이
+const GOLD_FLIGHT := 0.14
+const GOLD_WIDTH := 5.0
+const GOLD_LENGTH := 22.0
 
 var damage_text: DamageText
 ## 칸 번호로 기물 표시를 찾는다
@@ -34,7 +38,9 @@ func attack(cell: int, piece: UnitPiece, targets: Array[EnemyUnit]) -> void:
 	elif piece.row.attack_fx != &"":
 		_swing(cell, piece, targets, 0.8, 0.5)
 	elif piece.row.id == &"jujak":
-		_shoot_fire(TrackLayout.cells[cell], targets, 1.0)
+		_shoot_fire(TrackLayout.cells[cell], piece.row, targets, 1.0)
+	elif piece.row.id == &"hwarang":
+		_shoot_gold(TrackLayout.cells[cell], piece.row, targets, 0.0)
 	else:
 		_shoot(TrackLayout.cells[cell], piece, targets)
 	_lunge(cell, targets[0].position, 0.6)
@@ -48,12 +54,25 @@ func _shoot(from: Vector2, piece: UnitPiece, targets: Array[EnemyUnit]) -> void:
 
 
 ## 불화살: 쇠뇌 끝에서 떠나 날개 같은 불꽃을 펼치며 날아간다.
-func _shoot_fire(from: Vector2, targets: Array[EnemyUnit], size: float) -> void:
+func _shoot_fire(from: Vector2, row: UnitRow, targets: Array[EnemyUnit], size: float) -> void:
 	for target in targets:
 		var to := target.position + Vector2(0, -4)
-		var flip := -1.0 if to.x > from.x else 1.0
-		var muzzle := from + (Vector2(0, UnitView.FEET_Y) + BOLT_TIP * Vector2(flip, 1.0) * UnitView.ART_SCALE) * UnitView.VIEW_SCALE
-		_shots.append({from = muzzle, to = to, time = 0.0, fire = size})
+		_shots.append({from = _muzzle(from, row, to), to = to, time = 0.0, fire = size})
+	queue_redraw()
+
+
+## 그림 속 무기의 자리를 화면 좌표로 옮긴다. 적이 오른쪽이면 그림이 뒤집힌다.
+func _muzzle(from: Vector2, row: UnitRow, to: Vector2) -> Vector2:
+	var local: Vector2 = MUZZLES[row.id] - Vector2(row.art_rect.get_center().x, row.art_rect.end.y)
+	if to.x > from.x:
+		local.x = -local.x
+	return from + (Vector2(0, UnitView.FEET_Y) + local * UnitView.ART_SCALE) * UnitView.VIEW_SCALE
+
+
+func _shoot_gold(from: Vector2, row: UnitRow, targets: Array[EnemyUnit], delay: float) -> void:
+	for target in targets:
+		var to := target.position + Vector2(0, -4)
+		_shots.append({from = _muzzle(from, row, to), to = to, time = -delay, gold = true})
 	queue_redraw()
 
 
@@ -94,7 +113,10 @@ func skill(cell: int, piece: UnitPiece, targets: Array[EnemyUnit]) -> void:
 	if row.id == &"baekho":
 		_claw(from, targets.slice(0, 5), 1.35)
 	if row.id == &"jujak":
-		_shoot_fire(from, targets.slice(0, 6), 1.5)
+		_shoot_fire(from, row, targets.slice(0, 6), 1.5)
+	if row.id == &"hwarang":
+		for i in int(piece.get_params().get(&"Repeat", 1.0)):
+			_shoot_gold(from, row, targets.slice(0, 1), i * 0.07)
 	_lunge(cell, targets[0].position if not targets.is_empty() else from + Vector2.UP, 1.4)
 	GameSfx.skill(row.fx)
 
@@ -198,7 +220,7 @@ func _process(delta: float) -> void:
 		return
 	for shot in _shots:
 		shot.time += delta
-	_shots = _shots.filter(func(s: Dictionary) -> bool: return s.time < (ARROW_FLIGHT + EMBER_LIFE if s.has(&"fire") else CLAW_LIFE + CLAW_SHADOW if s.has(&"claw") else SHOT_LIFE))
+	_shots = _shots.filter(func(s: Dictionary) -> bool: return s.time < (ARROW_FLIGHT + EMBER_LIFE if s.has(&"fire") else CLAW_LIFE + CLAW_SHADOW if s.has(&"claw") else GOLD_FLIGHT if s.has(&"gold") else SHOT_LIFE))
 	queue_redraw()
 
 
@@ -210,6 +232,9 @@ func _draw() -> void:
 			continue
 		if shot.has(&"claw"):
 			_draw_claw(shot)
+			continue
+		if shot.has(&"gold"):
+			_draw_gold_arrow(shot)
 			continue
 		var u := clampf(shot.time / SHOT_LIFE, 0.0, 1.0)
 		var side: Vector2 = (shot.to - shot.from).normalized().orthogonal() * shot.bend
@@ -285,3 +310,19 @@ func _draw_claw(shot: Dictionary) -> void:
 			var extra: Vector2 = way * float(layer[2]) * size
 			if long * grow > 1.0:
 				draw_colored_polygon(PackedVector2Array([start - extra, mid + side * wide, end + extra, mid - side * wide]), layer[1])
+
+
+## 곧게 날아가는 금빛 화살
+func _draw_gold_arrow(shot: Dictionary) -> void:
+	if shot.time < 0.0:
+		return
+	var way: Vector2 = (shot.to - shot.from).normalized()
+	var side := way.orthogonal() * GOLD_WIDTH / 2.0
+	var head: Vector2 = shot.from.lerp(shot.to, minf(shot.time / GOLD_FLIGHT, 1.0))
+	var neck := head - way * 7.0
+	var tail := head - way * GOLD_LENGTH
+	var alpha := PixelFxSprite.opacity
+	draw_line(tail, neck, Color(0.45, 0.28, 0.02, alpha), GOLD_WIDTH)
+	draw_line(tail, neck, Color(1.0, 0.8, 0.2, alpha), GOLD_WIDTH - 2.0)
+	draw_colored_polygon(PackedVector2Array([head, neck + side * 1.4, neck - side * 1.4]), Color(1.0, 0.86, 0.3, alpha))
+	draw_line(neck, head - way * 2.0, Color(1.0, 0.97, 0.75, alpha), 1.0)
