@@ -54,7 +54,7 @@ func refresh() -> void:
 		var line := "[color=#%s]%s · %s[/color]" % [TreasureCard.COLORS[info.grade].to_html(false), TreasureCard.GRADES[info.grade], RunState.get_treasure_name(offer)]
 		var status := state.get_treasure_status(offer.id)
 		if not status.is_empty():
-			line += "  [color=#%s]%s[/color]" % ["9aa0b0" if status.begins_with("꺼짐") else "7dffb0", status]
+			line += "  [color=#%s]%s[/color]" % ["b3ad9e" if status.begins_with("꺼짐") else "f1ebd8", status]
 		lines.append("%s\n%s" % [line, "%s 태그 +1" % offer.tag if offer.id == &"token" else info.desc])
 	_text.text = "\n\n".join(lines) if not lines.is_empty() else "아직 없다. 전투가 끝날 때마다 하나를 고른다."
 	_fit.call_deferred()

@@ -110,7 +110,7 @@ func _draw_list() -> void:
 		for k: int in entry.star:
 			UnitShape.draw_star(_list, Vector2(84 + k * 7, y + 9.5), 3.2)
 		var x := bar.position.x
-		_list.draw_rect(Rect2(x, y + bar.position.y, bar.size.x, bar.size.y), Color("#0c0e14"))
+		_list.draw_rect(Rect2(x, y + bar.position.y, bar.size.x, bar.size.y), UiStyle.BG)
 		for kind in COLORS.size():
 			var width: float = bar.size.x * entry.amounts[kind] / best
 			_list.draw_rect(Rect2(x, y + bar.position.y, width, bar.size.y), COLORS[kind])

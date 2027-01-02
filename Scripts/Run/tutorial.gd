@@ -182,7 +182,7 @@ func _go(next: StringName) -> void:
 			_text_panel.hide()
 			_end.open("연습 끝")
 			_end.add_text("다른 설화는 설화 책에서 볼 수 있어요.", 13)
-			_end.add_button("본편 시작", UiStyle.BUTTON, finish)
+			_end.add_button("본편 시작", UiStyle.ACTION, finish)
 
 
 func _process(delta: float) -> void:

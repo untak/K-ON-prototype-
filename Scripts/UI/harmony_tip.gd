@@ -8,7 +8,7 @@ const WIDTH := 236.0
 ## 커서가 이만큼(초) 머물러야 뜬다. 지나가기만 할 때는 뜨지 않게
 const HOVER_DELAY := 0.3
 const YANG_TEXT := "c9a24b"
-const YIN_TEXT := "9aa8ff"
+const YIN_TEXT := "8fa3d9"
 
 ## 게이지를 가리키는 주제. 칸은 칸 번호(0 이상)를 쓴다.
 const GAUGE := -2
@@ -155,7 +155,7 @@ func _describe_tile(kind: StringName, is_gaze: bool) -> String:
 	if state.treasures.has(&"taegeuk"):
 		effect = "%s · %s (태극패)" % [yang, energy]
 	var other := Harmony.get_opposite(kind)
-	return "%s의 자리 · %s\n\n[color=#f1ebd8]음양 조화[/color]\n1. 전투 중 이 자리에 %d초 서면 %s 기운을 머금는다. 쓸 때까지 남는다.\n2. 머금은 기물을 %s의 자리로 옮기면 %s배 스킬이 사거리와 상관없이 바로 나가고, 이번 전투 동안 모두 공격력 +%s%%.\n3. 조화는 웨이브마다 %d번. 못 쓴 기회는 %d번까지 모인다. 둘을 맞바꾸면 함께 터지고 기회는 1번만 쓴다.\n[color=#9aa0b0]%s[/color]" % [
+	return "%s의 자리 · %s\n\n[color=#f1ebd8]음양 조화[/color]\n1. 전투 중 이 자리에 %d초 서면 %s 기운을 머금는다. 쓸 때까지 남는다.\n2. 머금은 기물을 %s의 자리로 옮기면 %s배 스킬이 사거리와 상관없이 바로 나가고, 이번 전투 동안 모두 공격력 +%s%%.\n3. 조화는 웨이브마다 %d번. 못 쓴 기회는 %d번까지 모인다. 둘을 맞바꾸면 함께 터지고 기회는 1번만 쓴다.\n[color=#b3ad9e]%s[/color]" % [
 		_name(kind), effect, int(state.get_harmony_config(&"ChargeSeconds")), _name(kind), _name(other), _mult(&"HarmonyPower"), _mult(&"HarmonyAtk"), DataTables.config_int(&"HarmonyPerWave"), int(state.get_harmony_config(&"HarmonyStockMax")),
 		"눈빛으로 바뀐 자리는 조화에 쓰면 사라진다." if is_gaze else "음은 가운데 열, 양은 바깥 열에 생기고 웨이브가 시작될 때 바뀐다."]
 
@@ -172,5 +172,5 @@ func _describe_gauge() -> String:
 	if battle.is_running:
 		text += "\n\n이번 전투: 조화 %d번 · 남은 기회 %d번 · 모두 공격력 +%s%%\n%s" % [battle.harmony.count, battle.harmony.chances, String.num(battle.harmony.get_atk(), 1).trim_suffix(".0"), "태극을 이미 썼다" if battle.harmony.is_spent() else "태극까지 %d" % maxi(need - battle.harmony.gauge, 0)]
 	else:
-		text += "\n[color=#9aa0b0]전투가 끝나면 처음부터 다시 쌓는다.[/color]"
+		text += "\n[color=#b3ad9e]전투가 끝나면 처음부터 다시 쌓는다.[/color]"
 	return text

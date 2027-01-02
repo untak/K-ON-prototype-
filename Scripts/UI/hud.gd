@@ -64,7 +64,7 @@ var _detail := UiStyle.panel(UiStyle.INNER, UiStyle.LINE.lightened(0.3), 6)
 var _detail_text := RichTextLabel.new()
 var _detail_sell: Button
 var _detail_row: UnitRow
-var _sell_zone := UiStyle.panel(Color("#5a1e1e"), Color("#ff7a5a"))
+var _sell_zone := UiStyle.panel(Color(UiStyle.INNER, 0.96), UiStyle.ACTION)
 var _sell_text := UiStyle.label("", 18, UiStyle.TEXT, HORIZONTAL_ALIGNMENT_CENTER)
 var _interest := UiStyle.label("", 11, UiStyle.TEXT_DIM, HORIZONTAL_ALIGNMENT_CENTER)
 var _toasts := VBoxContainer.new()
@@ -307,7 +307,8 @@ func _build_detail() -> void:
 	var close := UiStyle.button("닫기", UiStyle.PANEL.lightened(0.1), 11, func() -> void: board.select(-1))
 	close.custom_minimum_size.y = 32
 	side.add_child(close)
-	_detail_sell = UiStyle.button("", UiStyle.ACTION, 11, func() -> void: board.sell_requested.emit(board.selected))
+	_detail_sell = UiStyle.button("", UiStyle.BUTTON, 11, func() -> void: board.sell_requested.emit(board.selected))
+	UiStyle.paint_danger(_detail_sell)
 	_detail_sell.custom_minimum_size.y = 40
 	side.add_child(_detail_sell)
 	row.add_child(side)
@@ -505,7 +506,7 @@ func _describe_tile_effects(piece: UnitPiece, s: UnitStats) -> String:
 		parts.append("공격력 %d%%" % penalty if penalty != 0 else "공격력 감소 없음")
 		if p.get(&"YinTargets", 0.0) > 1.0:
 			parts.append("동시 공격 %d명" % int(p[&"YinTargets"]))
-		text += "\n[color=#9aa8ff]음의 자리[/color] " + " · ".join(parts)
+		text += "\n[color=#8fa3d9]음의 자리[/color] " + " · ".join(parts)
 	var earth: Array[String] = []
 	if s.earth_atk > 0.0:
 		earth.append("공격력 +%d%%" % int(s.earth_atk))
@@ -727,7 +728,7 @@ func show_myth(on_done: Callable) -> void:
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		button.custom_minimum_size.x = 270
 	if not has_space:
-		popup.add_text("놓을 자리가 없다. 자리를 비운 뒤 레벨 단추를 누르면 다시 고른다.", 11, Color("#ff8a7a"))
+		popup.add_text("놓을 자리가 없다. 자리를 비운 뒤 레벨 단추를 누르면 다시 고른다.", 11, UiStyle.TEXT)
 		popup.add_button("나중에 고르기", UiStyle.BUTTON, func() -> void:
 			popup.hide()
 			on_done.call())
@@ -814,9 +815,9 @@ func show_event(id: StringName, on_done: Callable) -> void:
 			_pending = popup.show
 			popup.open(info.name)
 			popup.add_text(text, 13)
-			popup.add_button("다음", UiStyle.BUTTON, _finish_choice.bind(on_done)), state.can_choose(id, i))
+			popup.add_button("다음", UiStyle.ACTION, _finish_choice.bind(on_done)), state.can_choose(id, i))
 	if not state.has_room() and id != &"bet":
-		popup.add_text("받은 기물을 놓을 자리가 없다. 먼저 자리를 비우자.", 11, Color("#ff8a7a"))
+		popup.add_text("받은 기물을 놓을 자리가 없다. 먼저 자리를 비우자.", 11, UiStyle.TEXT)
 	_add_peek_button("내 기물 보기")
 	popup.add_button("그냥 지나간다", UiStyle.BUTTON, func() -> void:
 		state.log.events.append("%s - 지나감" % info.name)
@@ -827,13 +828,13 @@ func show_event(id: StringName, on_done: Callable) -> void:
 func ask_tutorial(on_learn: Callable, on_start: Callable) -> void:
 	popup.open("처음이신가요?")
 	popup.add_text("음양과 설화를 배워 볼까요? (약 2분)", 13)
-	popup.add_button("배우기", UiStyle.BUTTON, on_learn)
+	popup.add_button("배우기", UiStyle.ACTION, on_learn)
 	popup.add_button("바로 시작", UiStyle.BUTTON, on_start)
 
 
 func show_menu(on_quit: Callable, on_close: Callable) -> void:
 	popup.open("잠시 멈춤")
-	popup.add_button("계속하기", UiStyle.BUTTON, func() -> void:
+	popup.add_button("계속하기", UiStyle.ACTION, func() -> void:
 		treasures.hide()
 		on_close.call())
 	for item: Array in [["설화 책", _toggle_stories], ["피해 통계", toggle_damage]]:
@@ -851,7 +852,7 @@ func show_menu(on_quit: Callable, on_close: Callable) -> void:
 			state.set_auto_merge(not RunState.auto_merge)
 			show_menu(on_quit, on_close))
 	popup.add_button("튜토리얼 보기 (이번 판은 끝난다)", UiStyle.BUTTON, tutorial_pressed.emit)
-	popup.add_button("이번 판 그만두고 기록 보기", UiStyle.ACTION, on_quit)
+	UiStyle.paint_danger(popup.add_button("이번 판 그만두고 기록 보기", UiStyle.BUTTON, on_quit))
 
 
 func show_record(on_title: Callable) -> void:
@@ -871,7 +872,10 @@ func show_record(on_title: Callable) -> void:
 			var b := UiStyle.button(str(score), UiStyle.PANEL.lightened(0.1), 12, func() -> void:
 				state.log.answers[q] = score
 				for i in buttons.size():
-					UiStyle.paint_button(buttons[i], UiStyle.BUTTON if i < score else UiStyle.PANEL.lightened(0.1))
+					UiStyle.paint_button(buttons[i], UiStyle.TEXT if i < score else UiStyle.BUTTON)
+					buttons[i].add_theme_color_override(&"font_color", UiStyle.CARD_INK if i < score else UiStyle.TEXT)
+					buttons[i].add_theme_color_override(&"font_hover_color", UiStyle.CARD_INK if i < score else UiStyle.TEXT)
+					buttons[i].add_theme_color_override(&"font_pressed_color", UiStyle.CARD_INK if i < score else UiStyle.TEXT)
 				record.text = state.log.to_text())
 			b.custom_minimum_size = Vector2(44, 26)
 			row.add_child(b)
@@ -884,6 +888,6 @@ func show_record(on_title: Callable) -> void:
 			return
 		DisplayServer.clipboard_set(state.log.to_text())
 		copy.text = "복사했다")
-	popup.add_button("처음 화면으로", UiStyle.BUTTON, on_title)
+	popup.add_button("처음 화면으로", UiStyle.ACTION, on_title)
 
 #endregion

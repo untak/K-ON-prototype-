@@ -63,6 +63,15 @@ static func paint_button(b: Button, color: Color) -> void:
 	b.add_theme_stylebox_override(&"disabled", box(color.darkened(0.55), color.darkened(0.3), 1, 2))
 
 
+## 팔기·그만두기: 붉게 채우지 않고 붉은 테두리만
+static func paint_danger(b: Button) -> void:
+	paint_button(b, BUTTON)
+	for key: StringName in [&"normal", &"hover", &"pressed"]:
+		var style := b.get_theme_stylebox(key) as StyleBoxFlat
+		style.border_color = ACTION
+		style.set_border_width_all(2)
+
+
 static func paint_slider(slider: HSlider) -> void:
 	slider.add_theme_stylebox_override(&"slider", box(PANEL, LINE, 1, 4))
 	for key: StringName in [&"grabber_area", &"grabber_area_highlight"]:
