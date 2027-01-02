@@ -14,8 +14,6 @@ var energy_mult: float = 1.0
 var skill_pct: float
 var is_yang: bool
 var is_yin: bool
-## 음의 자리의 공격력 감소를 막는 비율(%)
-var yin_guard: float
 ## 토 버프로 받는 공격력·공격 속도·기운 회복(%)
 var earth_atk: float
 var earth_aps: float

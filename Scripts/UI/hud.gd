@@ -502,8 +502,8 @@ func _describe_tile_effects(piece: UnitPiece, s: UnitStats) -> String:
 		text += "\n[color=#c9a24b]양의 자리[/color] " + " · ".join(parts)
 	if s.is_yin:
 		var parts: Array[String] = ["기운 회복 %+d%%" % roundi(DataTables.config(&"YinEnergy") * p.get(&"YinEnergyMult", 1.0))]
-		var penalty := roundi(DataTables.config(&"YinAtk") * (1.0 - s.yin_guard / 100.0))
-		parts.append("공격력 %d%%" % penalty if penalty != 0 else "공격력 감소 없음")
+		if DataTables.config(&"YinAtk") != 0.0:
+			parts.append("공격력 %+d%%" % DataTables.config_int(&"YinAtk"))
 		if p.get(&"YinTargets", 0.0) > 1.0:
 			parts.append("동시 공격 %d명" % int(p[&"YinTargets"]))
 		text += "\n[color=#8fa3d9]음의 자리[/color] " + " · ".join(parts)

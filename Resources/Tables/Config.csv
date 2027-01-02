@@ -38,8 +38,8 @@ YangCount,2,양의 자리 수. 음·양이 둘씩이면 언제나 옮길 곳이 
 YinCount,2,음의 자리 수
 YangAtk,30,양의 자리 공격력(%)
 YangRange,1,양의 자리 사거리(칸). 근거리와 원거리 모두 나갈 이유를 준다
-YinAtk,-15,음의 자리 공격력(%)
-YinEnergy,50,음의 자리 기운 회복(%)
+YinAtk,0,음의 자리 공격력(%)
+YinEnergy,100,음의 자리 기운 회복(%)
 EnergyPerAttack,10,공격 1번마다 기운
 EnergyPerAttackCaster,7,도사·무당의 공격 1번마다 기운
 EnergyPerSecCaster,2,도사·무당의 초당 기운

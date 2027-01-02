@@ -7,7 +7,7 @@ extends RefCounted
 ##           LowHp·LowHpMult 체력 낮으면 추가 / RootMult 속박 중이면 추가 / BurnBossMult 화상 중인 보스면 추가
 ##           Splash·SplashRadius·SplashCount 주변에 나눠 주는 피해(%) / Bounce 앞 대상에서 가까운 적으로 튕김
 ## 상태      Knock 밀침(칸) / Weaken 약화 / Slow·SlowSec / Burn·BurnSec / Stun / Root / Freeze (초)
-## 아군      Haste·HasteSec·HasteNear(0 자신, 1 인접, 2 둘 다) / NearEnergy / AuraBurn·AuraBurnSec / EndEnergy / Rain(초)·RainPct 비
+## 아군      Haste·HasteSec·HasteNear(0 자신, 1 인접, 2 둘 다) / NearEnergy·YinNearEnergy(음의 자리 아군에게 더) / AuraBurn·AuraBurnSec / EndEnergy / Rain(초)·RainPct 비
 ## 젯부기    BellEnergy 요령 / KnifeCount·KnifeMult 신칼 / BoardAtk·BoardSec 산판 / CycleAll 셋을 한꺼번에
 ## 장판      PuddleSec·Puddles·PuddleRadius / FloorSec·FloorMult·FloorRadius
 
@@ -49,6 +49,11 @@ static func cast(battle: BattleManager, cell: int, piece: UnitPiece, boost: floa
 	_support(battle, cell, piece, p, power)
 	_grow(s, piece)
 	return true
+
+
+static func _is_on_yin(battle: BattleManager, ally: UnitPiece) -> bool:
+	var cell: Variant = battle.state.units.find_key(ally)
+	return cell != null and battle.stats.has(cell) and battle.stats[cell].is_yin
 
 
 ## 목: 스킬을 쓸 때마다 이번 전투 동안 자란다.
@@ -168,7 +173,8 @@ static func _support(battle: BattleManager, cell: int, piece: UnitPiece, p: Dict
 		piece.end_energy_left = p[&"HasteSec"]
 	for ally in near:
 		if p.has(&"NearEnergy"):
-			ally.add_energy(p[&"NearEnergy"] * bless * power)
+			var extra: float = p.get(&"YinNearEnergy", 0.0) if _is_on_yin(battle, ally) else 0.0
+			ally.add_energy((p[&"NearEnergy"] + extra) * bless * power)
 		if p.has(&"AuraBurn"):
 			ally.aura_burn_pct = p[&"AuraBurn"] * power
 			ally.aura_burn_by = piece.row.id

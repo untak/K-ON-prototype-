@@ -971,27 +971,19 @@ func _apply_tile(s: UnitStats, cell: int, piece: UnitPiece) -> void:
 	var p := piece.get_params()
 	s.is_yin = is_yin_cell(cell)
 	s.is_yang = is_yang_cell(cell)
-	var guard := 100.0 if p.has(&"YinNoPenalty") else 0.0
 	for near in TrackLayout.get_neighbors(cell):
-		if not units.has(near):
-			continue
-		var q := units[near].get_params()
-		guard = maxf(guard, q.get(&"YinGuardNear", 0.0))
-		if s.is_yin and q.has(&"YinYangNear"):  # 황룡 옆의 음의 자리는 양 효과도 낸다
+		if s.is_yin and units.has(near) and units[near].get_params().has(&"YinYangNear"):  # 황룡 옆의 음의 자리는 양 효과도 낸다
 			s.is_yang = true
-			guard = 100.0
 	if treasures.has(&"taegeuk") and (s.is_yin or s.is_yang):
 		s.is_yin = true
 		s.is_yang = true
-		guard = 100.0
-	s.yin_guard = minf(guard, 100.0)
 	if s.is_yang:
 		s.range_cells += DataTables.config_int(&"YangRange")
 		s.atk_pct += DataTables.config(&"YangAtk")
 		s.aps_pct += p.get(&"YangAps", 0.0)
 		s.targets = maxi(s.targets, int(p.get(&"YangTargets", 0.0)))
 	if s.is_yin:
-		s.atk_pct += DataTables.config(&"YinAtk") * (1.0 - guard / 100.0)
+		s.atk_pct += DataTables.config(&"YinAtk")
 		s.energy_mult += DataTables.config(&"YinEnergy") / 100.0 * p.get(&"YinEnergyMult", 1.0)
 		s.targets = maxi(s.targets, int(p.get(&"YinTargets", 0.0)))
 

@@ -19,7 +19,7 @@ func _ready() -> void:
 		RunState.auto_merge = false  # 아래 규칙 테스트는 직접 합성을 기준으로 쓴다
 	RunState.limit_field = not OS.has_environment("NOLIMIT")
 	if args.is_empty():
-		for test: Callable in [_test_track, _test_tables, _test_shop, _test_merge, _test_auto_merge, _test_synergy, _test_main_tags, _test_tiles, _test_enemy, _test_waves, _test_leak, _test_skills, _test_passives, _test_treasures, _test_events, _test_trial, _test_log, _test_field_limit, _test_damage_meter, _test_myth_level, _test_rain, _test_stories, _test_harmony, _test_interest, _test_setback, _test_acts, _test_new_treasures, _test_roster_treasures, _test_move_treasures, _test_move_cast, _test_harmony_treasures, _test_wood_and_metal, _test_legends]:
+		for test: Callable in [_test_track, _test_tables, _test_shop, _test_merge, _test_auto_merge, _test_synergy, _test_main_tags, _test_tiles, _test_enemy, _test_waves, _test_leak, _test_skills, _test_passives, _test_treasures, _test_events, _test_trial, _test_log, _test_field_limit, _test_damage_meter, _test_myth_level, _test_rain, _test_yin_near, _test_stories, _test_harmony, _test_interest, _test_setback, _test_acts, _test_new_treasures, _test_roster_treasures, _test_move_treasures, _test_move_cast, _test_harmony_treasures, _test_wood_and_metal, _test_legends]:
 			test.call()
 		print("규칙 테스트: %s" % ("전부 통과" if _failed == 0 else "%d개 실패" % _failed))
 	else:
@@ -271,17 +271,17 @@ func _test_tiles() -> void:
 	_check(s.get_stats(0).range_cells == _unit(&"hwarang").range_cells + 1 and s.get_range_at(0, 6) == _unit(&"hwarang").range_cells and s.get_range_at(6, 0) == s.get_stats(6).range_cells + 1, "양의 자리: 사거리 +1")
 	s.yang.clear()
 	s.yin.assign([6, 14])
-	_check(s.get_stats(6).atk_pct == plain - 7.5 and s.get_stats(6).energy_mult == 1.5, "음의 자리와 바리공주")
-	_check(s.get_stats(14).energy_mult == 2.0 and s.get_stats(14).atk_pct == 0.0, "현무는 음의 자리 감소 없음")
+	_check(s.get_stats(6).atk_pct == plain and s.get_stats(6).energy_mult == 2.0, "음의 자리: 공격력 감소 없이 기운 두 배")
+	_check(s.get_stats(14).energy_mult == 3.0 and s.get_stats(14).atk_pct == 0.0, "현무는 음의 자리 기운 회복 두 배")
 	s.units[7] = UnitPiece.new(_unit(&"hwangryong"))
 	s._update()
 	_check(s.get_stats(6).is_yang and s.get_stats(6).atk_pct >= 30.0, "황룡 옆 음의 자리는 양 효과도")
 	s = _new_state({6: [&"pojol", 1]})
 	s.gaze.assign([6])
 	s.yang.assign([6])
-	_check(s.get_stats(6).atk_pct == -15.0, "눈빛은 양의 자리도 음으로 바꾼다")
+	_check(s.get_stats(6).is_yin and not s.get_stats(6).is_yang and s.get_stats(6).atk_pct == 0.0, "눈빛은 양의 자리도 음으로 바꾼다")
 	s.treasures.append(&"taegeuk")
-	_check(s.get_stats(6).atk_pct == 30.0 and s.get_stats(6).energy_mult == 1.5, "태극패")
+	_check(s.get_stats(6).atk_pct == 30.0 and s.get_stats(6).energy_mult == 2.0, "태극패")
 
 
 func _test_enemy() -> void:
@@ -1134,16 +1134,29 @@ func _test_myth_level() -> void:
 	_check(not s.claim_myth(row) and s.myth_pending, "자리가 없으면 보상이 남는다")
 
 
+func _test_yin_near() -> void:
+	# 바리공주의 생명수는 음의 자리에 선 이웃에게 기운을 더 준다
+	var s := _new_state({7: [&"bari", 1], 6: [&"pojol", 1], 8: [&"yeomra", 1]})
+	s.yang.clear()
+	s.yin.assign([6])
+	var b := _new_battle(s)
+	_add_enemy(b, 100.0, 1000000.0)
+	s.units[6].energy = 0.0
+	s.units[8].energy = 0.0
+	b.use_skill(7, s.units[7])
+	_check(is_equal_approx(s.units[6].energy - s.units[8].energy, 10.0), "생명수: 음의 자리 이웃은 +10")
+
+
 func _test_rain() -> void:
 	var s := _new_state({7: [&"imugi", 1], 0: [&"yeomra", 1], 14: [&"pojol", 1]})
 	var b := _new_battle(s)
 	_add_enemy(b, 100.0, 1000000.0)
 	var base := b.stats[0].energy_mult
 	_check(b.use_skill(7, s.units[7]) and b.rains.size() == 1 and b.rains[0].left == 6.0, "운무: 비 6초")
-	_check(b.get_energy_mult(0, s.units[0]) == base + 1.0 and b.get_energy_mult(14, s.units[14]) == b.stats[14].energy_mult, "비 안의 가장 센 아군만 기운 +100%")
+	_check(is_equal_approx(b.get_energy_mult(0, s.units[0]), base + 0.5) and b.get_energy_mult(14, s.units[14]) == b.stats[14].energy_mult, "비 안의 가장 센 아군만 기운 +50%")
 	_check(b.get_energy_mult(7, s.units[7]) == b.stats[7].energy_mult, "이무기는 비를 맞지 않는다")
 	b.use_skill(7, s.units[7])
-	_check(b.get_energy_mult(0, s.units[0]) == base + 1.0, "겹쳐 내려도 한 번")
+	_check(is_equal_approx(b.get_energy_mult(0, s.units[0]), base + 0.5), "겹쳐 내려도 한 번")
 	s.move(0, 13)
 	_check(b.get_energy_mult(13, s.units[13]) == b.stats[13].energy_mult, "비 밖으로 나가면 끝")
 	b._step_rains(6.1)
